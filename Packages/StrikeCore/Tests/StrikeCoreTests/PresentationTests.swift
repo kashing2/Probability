@@ -1,0 +1,160 @@
+import XCTest
+@testable import StrikeCore
+
+final class PresentationTests: XCTestCase {
+    private func run(fps: Double, seconds: Double) -> ViewModelPose {
+        var animator = WeaponAnimator(definition: WeaponCatalog.standard[.vx4])
+        var pose = ViewModelPose()
+        for i in 0..<Int(2 * fps) { pose = animator.update(.init(state: .idle), now: Double(i) / fps, dt: 1 / fps) }
+        animator.fire(reducedMotion: false)
+        for i in 0..<Int((seconds * fps).rounded()) { pose = animator.update(.init(state: .firing(until: 9)), now: 2 + Double(i) / fps, dt: 1 / fps) }
+        return pose
+    }
+
+    func testAnimationIsFrameRateIndependent() {
+        let slow = run(fps: 30, seconds: 0.1), fast = run(fps: 120, seconds: 0.1)
+        XCTAssertEqual(slow.position.z, fast.position.z, accuracy: 0.0005)
+        XCTAssertEqual(slow.pitch, fast.pitch, accuracy: 0.003)
+    }
+
+    func testRecoilPeaksNearProfileAndSettles() {
+        let rest = run(fps: 60, seconds: 3).position.z
+        let peak = stride(from: 0.02, to: 0.2, by: 0.01).map { run(fps: 240, seconds: $0).position.z - rest }.max() ?? 0
+        let kick = WeaponCatalog.standard[.vx4].recoil.kickBack
+        XCTAssertGreaterThan(peak, kick * 0.7)
+        XCTAssertLessThan(peak, kick * 1.4)
+    }
+
+    func testAimCentersWeaponAndReloadMovesMagazine() {
+        var animator = WeaponAnimator(definition: WeaponCatalog.standard[.vx4])
+        var pose = ViewModelPose()
+        for i in 0..<120 { pose = animator.update(.init(state: .idle, isAiming: true), now: Double(i) / 60, dt: 1 / 60) }
+        XCTAssertEqual(pose.aim, 1)
+        XCTAssertEqual(pose.position.x, 0, accuracy: 0.005)
+        let reload = WeaponState.reloading(started: 0, until: 2)
+        XCTAssertFalse(animator.update(.init(state: reload), now: 0.8, dt: 0.016).isMagazineVisible)
+        let end = animator.update(.init(state: reload), now: 2, dt: 0.016)
+        XCTAssertTrue(end.isMagazineVisible)
+        XCTAssertEqual(end.magazineDrop, 0, accuracy: 1e-9)
+    }
+
+    func testEveryCueIsAudibleAndUnclipped() {
+        let synth = SoundSynth()
+        for cue in SoundCue.all {
+            let samples = synth.render(cue)
+            let peak = samples.map(abs).max() ?? 0
+            XCTAssertGreaterThan(peak, 0.1, "\(cue)")
+            XCTAssertLessThanOrEqual(peak, 0.9, "\(cue)")
+            XCTAssertLessThan(abs(samples.last ?? 1), 0.02, "\(cue) must not end with a pop")
+            XCTAssertLessThan(Double(samples.count) / synth.sampleRate, 2, "\(cue)")
+        }
+    }
+
+    func testSettingsSurviveMissingKeysAndGarbage() throws {
+        XCTAssertEqual(GameSettings.decode(nil), GameSettings())
+        XCTAssertEqual(GameSettings.decode(Data("nope".utf8)), GameSettings())
+        XCTAssertTrue(GameSettings.decode(Data(#"{"leftHanded":true}"#.utf8)).leftHanded)
+        var settings = GameSettings()
+        settings.hud.move(.fire, toX: 0.2, y: 0.5, leftHanded: true)
+        settings.reticleStyle = .dot
+        XCTAssertEqual(GameSettings.decode(try JSONEncoder().encode(settings)), settings)
+    }
+
+    func testHUDKeepsAimingAreaClear() {
+        var layout = HUDLayout.standard
+        layout.move(.fire, toX: 0.5, y: 0.5, leftHanded: false)
+        XCTAssertEqual(layout.placement(for: .fire, leftHanded: false).x, 0.66)
+        XCTAssertEqual(layout.placement(for: .fire, leftHanded: true).x, 0.34, accuracy: 1e-9)
+        for (element, placement) in HUDLayout.standard.placements {
+            XCTAssertEqual(placement, placement.constrained(), "\(element)")
+        }
+    }
+
+    func testFrameGateLimitsRateAndDropsWhileBusy() {
+        var gate = FrameGate(rate: 12)
+        var accepted = 0
+        for i in 0..<60 where gate.tryBegin(at: Double(i) / 60) { accepted += 1; gate.finish() }
+        XCTAssertEqual(accepted, 12)
+        XCTAssertTrue(gate.tryBegin(at: 2))
+        XCTAssertFalse(gate.tryBegin(at: 3))
+        XCTAssertEqual(gate.skippedWhileBusy, 1)
+        gate.finish()
+        XCTAssertTrue(gate.tryBegin(at: 3.01))
+    }
+
+    func testThermalPolicy() {
+        XCTAssertEqual(PerformanceProfile.resolve(quality: .auto, thermal: .serious), .preset(.low))
+        XCTAssertEqual(PerformanceProfile.resolve(quality: .ultra, thermal: .serious), .preset(.ultra))
+        XCTAssertEqual(PerformanceProfile.resolve(quality: .ultra, thermal: .critical), .preset(.low))
+    }
+}
+
+final class SimulationTests: XCTestCase {
+    func testProjectionDirections() throws {
+        let camera = SimulatedCamera(position: .zero)
+        let ahead = try XCTUnwrap(camera.project(Vec3(0, 0, -3), aspect: 1.5))
+        XCTAssertEqual(Double(ahead.x), 0.75, accuracy: 1e-9)
+        XCTAssertEqual(Double(ahead.y), 0.5, accuracy: 1e-9)
+        XCTAssertGreaterThan(try XCTUnwrap(camera.project(Vec3(1, 0, -3), aspect: 1.5)).x, 0.75)
+        XCTAssertLessThan(try XCTUnwrap(camera.project(Vec3(0, 1, -3), aspect: 1.5)).y, 0.5)
+        XCTAssertNil(camera.project(Vec3(0, 0, 3), aspect: 1.5))
+        var left = camera
+        left.yaw = 0.3
+        XCTAssertEqual(Double(try XCTUnwrap(left.project(Vec3(-sin(0.3), 0, -cos(0.3)), aspect: 1.5)).x), 0.75, accuracy: 1e-9)
+        var up = camera
+        up.pitch = 0.3
+        XCTAssertEqual(Double(try XCTUnwrap(up.project(Vec3(0, sin(0.3), -cos(0.3)), aspect: 1.5)).y), 0.5, accuracy: 1e-9)
+    }
+
+    func testSimulatedPlayersAreHittableAndBystanderIsNot() {
+        var world = SimulatedWorld()
+        world.setPlayers([PlayerID(2)])
+        let set = MarkerSetID.random()
+        var tracker = PlayerTracker()
+        tracker.register(markerSet: set, players: [PlayerID(1), PlayerID(2)], localPlayer: PlayerID(1))
+        var snapshot = TrackingSnapshot.empty
+        for i in 0..<10 {
+            let seen = world.observe(camera: SimulatedCamera(), aspect: 4.0 / 3, markerSet: set, time: Double(i) / 12)
+            snapshot = tracker.update(detections: seen.detections, markers: seen.markers, timestamp: Double(i) / 12)
+        }
+        XCTAssertEqual(snapshot.people.count, 2)
+        var outcomes: [ShotResolution] = []
+        for person in snapshot.people {
+            guard let center = person.pose.torsoCenter else { return XCTFail() }
+            outcomes.append(HitResolver().resolve(reticle: center, snapshot: snapshot, now: snapshot.timestamp))
+        }
+        XCTAssertEqual(outcomes.filter { if case .hit(let c) = $0 { c.target == PlayerID(2) } else { false } }.count, 1)
+        XCTAssertEqual(outcomes.filter { $0 == .unidentifiedTarget }.count, 1)
+    }
+
+    func testBotsPlayAFullMatchThroughTheRealProtocol() throws {
+        var now = 0.0
+        var host = HostCoordinator(roomName: "Bots", roomCode: "ABC234", config: MatchConfig(duration: 120, scoreLimit: 3))
+        var bots: [Int: BotClient] = [:]
+        var rejections: [ShotRejection] = []
+        func deliver(_ outputs: [HostOutput]) {
+            for case .send(let peer, let envelope) in outputs {
+                if case .events(let events) = envelope.message {
+                    for case .shotRejected(_, _, let reason) in events { rejections.append(reason) }
+                }
+                bots[peer.rawValue]?.receive(envelope, now: now)
+            }
+        }
+        for i in 1...3 {
+            bots[i] = BotClient(seed: UInt64(i), now: now)
+            let join = bots[i]!.join(roomCode: "ABC234", nickname: "BOT \(i)")
+            deliver(host.receive(join, from: PeerID(i), now: now))
+        }
+        var started = false
+        while now < 200, host.engine?.phase != .ended {
+            now += 0.05
+            for i in 1...3 { for envelope in bots[i]!.update(now: now) { deliver(host.receive(envelope, from: PeerID(i), now: now)) } }
+            if !started, host.startProblem() == nil { deliver(try host.startMatch(now: now)); started = true }
+            deliver(host.tick(now: now))
+        }
+        let result = try XCTUnwrap(host.engine?.result)
+        XCTAssertGreaterThan(result.ranking.map(\.stats.damageDealt).reduce(0, +), 0)
+        XCTAssertEqual(result.ranking.map(\.stats.damageDealt).reduce(0, +), result.ranking.map(\.stats.damageReceived).reduce(0, +))
+        XCTAssertTrue(Set(rejections).isSubset(of: [.targetProtected, .targetEliminated]), "\(rejections)")
+    }
+}

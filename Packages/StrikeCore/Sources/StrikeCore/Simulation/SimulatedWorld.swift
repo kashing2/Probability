@@ -1,0 +1,162 @@
+import Foundation
+
+public struct SimulatedCamera: Equatable, Sendable {
+    public var position: Vec3
+    /// Radians; 0 looks down -Z, positive turns left.
+    public var yaw: Double
+    /// Radians; positive looks up.
+    public var pitch: Double
+    /// Vertical field of view, radians.
+    public var fieldOfView: Double
+
+    public init(position: Vec3 = Vec3(0, 1.5, 0), yaw: Double = 0, pitch: Double = 0, fieldOfView: Double = 0.9) {
+        self.position = position
+        self.yaw = yaw
+        self.pitch = pitch
+        self.fieldOfView = fieldOfView
+    }
+
+    /// Projects a world point to tracking space, or nil when behind the camera.
+    public func project(_ point: Vec3, aspect: Double) -> CGPoint? {
+        let d = point - position
+        let x = d.x * cos(yaw) - d.z * sin(yaw)
+        let forward = -d.x * sin(yaw) - d.z * cos(yaw)
+        let depth = forward * cos(pitch) + d.y * sin(pitch)
+        let y = d.y * cos(pitch) - forward * sin(pitch)
+        guard depth > 0.2 else { return nil }
+        let focal = 0.5 / tan(fieldOfView / 2)
+        return CGPoint(x: aspect / 2 + x / depth * focal, y: 0.5 - y / depth * focal)
+    }
+}
+
+/// Synthetic people walking around the camera. Feeds the real tracker and hit resolver so
+/// menus, rules and HUD can be exercised without a camera. Not a substitute for device tests.
+public struct SimulatedWorld: Sendable {
+    private struct Walker {
+        var player: PlayerID?
+        var angle: Double
+        var distance: Double
+        var phase: Double
+    }
+
+    private static let skeleton: [BodyJoint: Vec3] = [
+        .leftShoulder: Vec3(0.2, 1.42, 0), .rightShoulder: Vec3(-0.2, 1.42, 0),
+        .leftElbow: Vec3(0.3, 1.15, 0), .rightElbow: Vec3(-0.3, 1.15, 0),
+        .leftWrist: Vec3(0.32, 0.9, 0), .rightWrist: Vec3(-0.32, 0.9, 0),
+        .leftHip: Vec3(0.13, 0.95, 0), .rightHip: Vec3(-0.13, 0.95, 0),
+        .leftKnee: Vec3(0.14, 0.5, 0), .rightKnee: Vec3(-0.14, 0.5, 0),
+        .leftAnkle: Vec3(0.15, 0.08, 0), .rightAnkle: Vec3(-0.15, 0.08, 0)
+    ]
+
+    private var walkers: [Walker] = []
+
+    public init() {}
+
+    /// Includes one bystander without a marker, who must never be hittable.
+    public mutating func setPlayers(_ players: [PlayerID], includeBystander: Bool = true) {
+        let slots: [PlayerID?] = players.map { $0 } + (includeBystander ? [nil] : [])
+        walkers = slots.enumerated().map { i, player in
+            let spread = Double(i) - Double(slots.count - 1) / 2
+            return Walker(player: player, angle: spread * 0.5, distance: 3.5 + Double(i % 3) * 0.9, phase: Double(i) * 1.7)
+        }
+    }
+
+    public func observe(camera: SimulatedCamera, aspect: Double, markerSet: MarkerSetID,
+                        time: TimeInterval) -> (detections: [PersonDetection], markers: [MarkerObservation]) {
+        var detections: [PersonDetection] = []
+        var markers: [MarkerObservation] = []
+        for walker in walkers {
+            let angle = walker.angle + sin(time * 0.35 + walker.phase) * 0.16
+            let distance = walker.distance + sin(time * 0.22 + walker.phase) * 0.5
+            // Feet stay on a floor 1.5 m below the starting eye height.
+            let foot = Vec3(-sin(angle) * distance, camera.position.y - 1.5, -cos(angle) * distance)
+            var joints: [BodyJoint: JointSample] = [:]
+            for (joint, local) in Self.skeleton {
+                let swing = joint == .leftAnkle || joint == .rightWrist ? 1.0 : joint == .rightAnkle || joint == .leftWrist ? -1.0 : 0
+                let offset = Vec3(local.x * cos(angle) + sin(time * 4 + walker.phase) * 0.06 * swing, local.y, -local.x * sin(angle))
+                guard let p = camera.project(foot + offset, aspect: aspect),
+                      (-0.1...(aspect + 0.1)).contains(Double(p.x)), (-0.1...1.1).contains(Double(p.y)) else { continue }
+                joints[joint] = JointSample(position: p, confidence: 0.9)
+            }
+            let pose = BodyPose(joints: joints)
+            guard let center = pose.torsoCenter, let length = pose.torsoLength else { continue }
+            detections.append(PersonDetection(pose: pose, depth: (foot - camera.position).length))
+            if let player = walker.player {
+                let size = length * 0.4
+                markers.append(MarkerObservation(
+                    payload: MarkerPayload(set: markerSet, player: player, side: .front),
+                    bounds: CGRect(x: Double(center.x) - size / 2, y: Double(center.y) - size / 2, width: size, height: size),
+                    confidence: 0.95))
+            }
+        }
+        return (detections, markers)
+    }
+}
+
+/// A scripted participant that talks to the host through the normal client protocol.
+public struct BotClient: Sendable {
+    public private(set) var session: ClientSession
+    private var generator: SeededGenerator
+    private var nextShot: TimeInterval?
+    private var shotID: UInt32 = 0
+    private var shotsInMagazine: Int
+    private var reloadUntil: TimeInterval = 0
+    private let weapon: WeaponDefinition
+    /// Chance that a shot is aimed well enough to claim a hit.
+    private let skill: Double
+
+    public init(seed: UInt64, skill: Double = 0.35, now: TimeInterval) {
+        session = ClientSession(now: now)
+        generator = SeededGenerator(seed: seed)
+        weapon = WeaponCatalog.standard[.p12]
+        shotsInMagazine = weapon.magazineSize
+        self.skill = skill
+    }
+
+    public mutating func join(roomCode: String, nickname: String) -> Envelope {
+        session.outgoing(.join(JoinRequest(nickname: nickname, accent: .violet,
+                                           loadout: Loadout(primary: .p12, secondary: .vx4), roomCode: roomCode)))
+    }
+
+    public mutating func receive(_ envelope: Envelope, now: TimeInterval) { _ = session.receive(envelope, now: now) }
+
+    public mutating func update(now: TimeInterval) -> [Envelope] {
+        var output: [Envelope] = []
+        if let ping = session.heartbeat(now: now) { output.append(ping) }
+        guard let snapshot = session.snapshot else {
+            nextShot = nil
+            shotsInMagazine = weapon.magazineSize
+            if session.myEntry?.isReady == false { output.append(session.outgoing(.setReady(true))) }
+            return output
+        }
+        guard snapshot.phase.isActive, let me = session.me, me.isAlive, session.clock.isSynchronized else {
+            nextShot = nil
+            if session.me?.isAlive == false { shotsInMagazine = weapon.magazineSize }
+            return output
+        }
+        guard let due = nextShot else {
+            nextShot = now + Double.random(in: 2...4, using: &generator)
+            return output
+        }
+        guard now >= due, now >= reloadUntil else { return output }
+        nextShot = now + Double.random(in: 1.5...3.5, using: &generator)
+        let hostTime = session.clock.hostTime(local: now)
+        if shotsInMagazine == 0 {
+            shotsInMagazine = weapon.magazineSize
+            reloadUntil = now + weapon.reloadDuration
+            return output + [session.outgoing(.reloadStarted(weapon.id, at: hostTime))]
+        }
+        shotsInMagazine -= 1
+        shotID += 1
+        let isTeamMode = snapshot.config.mode.isTeamBased
+        let targets = snapshot.players.filter {
+            $0.id != me.id && $0.isAlive && !$0.hasForfeited && !(isTeamMode && $0.team == me.team)
+        }
+        var claim: HitClaim?
+        if let target = targets.randomElement(using: &generator), Double.random(in: 0...1, using: &generator) < skill {
+            claim = HitClaim(target: target.id, zone: .torso, identityConfidence: 0.9, snapshotAge: 0.05, distance: 4)
+        }
+        output.append(session.outgoing(.shot(ShotReport(shotID: shotID, weapon: weapon.id, firedAt: hostTime, claim: claim))))
+        return output
+    }
+}
