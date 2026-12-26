@@ -36,6 +36,7 @@ enum SecureParameters {
     }
 
     private static func dispatchData(_ data: Data) -> __DispatchData {
-        data.withUnsafeBytes { DispatchData(bytes: $0) } as __DispatchData
+        let copy = data.withUnsafeBytes { DispatchData(bytes: $0) }
+        return copy as __DispatchData
     }
 }

@@ -66,6 +66,7 @@ struct MainMenuView: View {
                 Text(weapon.weaponClass.displayName).font(.label(13)).foregroundStyle(Palette.amber)
                 Text(Self.version).font(.label(11)).foregroundStyle(Palette.muted).padding(.top, 6)
                     .contentShape(Rectangle()).onTapGesture(perform: revealDeveloperMenu)
+                    .accessibilityIdentifier("VERSION")
             }
         }
     }

@@ -38,6 +38,8 @@ public struct TrainingStats: Equatable, Sendable {
     public var reloadTimes: [TimeInterval] = []
     var streak = 0
 
+    public init() {}
+
     public var accuracy: Double { shots > 0 ? Double(hits) / Double(shots) : 0 }
     public var averageReaction: TimeInterval? { Self.mean(reactionTimes) }
     public var bestReaction: TimeInterval? { reactionTimes.min() }

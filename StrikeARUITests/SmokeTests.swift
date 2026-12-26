@@ -1,9 +1,75 @@
 import XCTest
 
+/// Runs in the Simulator with a synthetic room and synthetic players.
+/// These tests say nothing about camera recognition or real networking.
+@MainActor
 final class SmokeTests: XCTestCase {
-    func testLaunches() {
-        let app = XCUIApplication()
+    private var app: XCUIApplication!
+
+    override func setUp() async throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app = XCUIApplication()
+        app.launchArguments = ["-uiTest"]
         app.launch()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
+    }
+
+    func testTrainingShootsAndSpendsAmmo() {
+        tap("TRAINING")
+        tap("START", timeout: 40)
+        let ammo = app.staticTexts["AMMO"]
+        XCTAssertTrue(ammo.waitForExistence(timeout: 5))
+        let full = ammo.label
+        app.descendants(matching: .any)["FIRE"].firstMatch.press(forDuration: 0.6)
+        capture("Training")
+        XCTAssertNotEqual(ammo.label, full, "Firing must use ammunition")
+        tap("PAUSE")
+        tap("LEAVE")
+        XCTAssertTrue(app.buttons["CREATE ROOM"].waitForExistence(timeout: 10))
+    }
+
+    func testSimulatedMatchFromLobbyToResults() {
+        let version = app.staticTexts["VERSION"]
+        XCTAssertTrue(version.waitForExistence(timeout: 20))
+        for _ in 0..<5 { version.tap() }
+        tap("3 BOTS")
+        let start = app.buttons["START MATCH"]
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: start)], timeout: 10), .completed)
+        capture("Lobby")
+        start.tap()
+        XCTAssertTrue(app.staticTexts["SIMULATION"].waitForExistence(timeout: 20), "Synthetic players must be labelled")
+        XCTAssertTrue(app.staticTexts["AMMO"].waitForExistence(timeout: 30))
+        capture("Simulated match")
+        tap("PAUSE")
+        tap("END MATCH")
+        XCTAssertTrue(app.buttons["PLAY AGAIN"].waitForExistence(timeout: 10))
+        capture("Results")
+        tap("MAIN MENU")
+        XCTAssertTrue(app.buttons["CREATE ROOM"].waitForExistence(timeout: 10))
+    }
+
+    func testMenuScreensOpenAndClose() {
+        XCTAssertTrue(app.buttons["CREATE ROOM"].waitForExistence(timeout: 20))
+        capture("Menu")
+        for screen in ["LOADOUT", "SETTINGS", "JOIN ROOM"] {
+            tap(screen)
+            XCTAssertTrue(app.buttons["BACK"].waitForExistence(timeout: 10), "\(screen) did not open")
+            capture(screen)
+            tap("BACK")
+        }
+    }
+
+    private func tap(_ identifier: String, timeout: TimeInterval = 20, file: StaticString = #filePath, line: UInt = #line) {
+        let button = app.buttons[identifier].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: timeout), "No button \(identifier)", file: file, line: line)
+        button.tap()
+    }
+
+    private func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 }

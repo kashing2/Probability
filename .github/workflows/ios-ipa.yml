@@ -1,0 +1,58 @@
+name: Signed IPA
+
+# Manual only, so pull requests and pushes can never reach the signing secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: Bundle ID (must match the provisioning profile)
+        default: com.ks.strikear
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-ipa
+  cancel-in-progress: false
+
+jobs:
+  ipa:
+    name: Archive and sign
+    # Only reviewed code gets the secrets.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: macos-26
+    environment: ios-signing
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test game logic
+        run: Scripts/test-core.sh
+      - name: Generate project
+        run: Scripts/generate-project.sh
+      - name: Archive, sign, export and verify
+        run: Scripts/export-ipa.sh
+        env:
+          STRIKE_BUNDLE_ID: ${{ inputs.bundle_id }}
+          BUILD_NUMBER: ${{ github.run_number }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_DISTRIBUTION_CERTIFICATE_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_BASE64 }}
+          IOS_DISTRIBUTION_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: StrikeAR-ipa
+          path: |
+            build/export/StrikeAR.ipa
+            build/export/StrikeAR.ipa.sha256
+          retention-days: 7
+          if-no-files-found: error
+      - name: Remove build products
+        if: always()
+        run: rm -rf build

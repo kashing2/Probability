@@ -65,10 +65,10 @@ struct PlayAreaGate<Content: View>: View {
         }
     }
 
-    private static let terms = [
+    private static var terms: [String] { [
         "We are in a private, enclosed place we have permission to use.",
         "It is well lit, with no stairs, traffic, water or trip hazards.",
         "Everyone being aimed at has agreed to play.",
         "I will not run while looking at the screen, and I will pause if anyone else walks in."
-    ]
+    ] }
 }

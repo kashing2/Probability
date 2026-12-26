@@ -53,6 +53,7 @@ final class GameScene {
         tracking = simulated
         #else
         view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
+        view.renderOptions.formUnion([.disableMotionBlur, .disableDepthOfField, .disableGroundingShadows, .disablePersonOcclusion])
         isSimulatedWorld = false
         weaponAnchor = AnchorEntity(.camera)
         if simulatedPlayers {
@@ -67,7 +68,6 @@ final class GameScene {
             tracking = camera
         }
         #endif
-        view.renderOptions.formUnion([.disableMotionBlur, .disableDepthOfField, .disableGroundingShadows, .disablePersonOcclusion])
         view.scene.addAnchor(weaponAnchor)
         view.scene.addAnchor(targetsRoot)
         view.scene.addAnchor(effects.root)

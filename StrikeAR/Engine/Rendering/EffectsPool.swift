@@ -69,8 +69,10 @@ final class EffectsPool {
 
     func splash(at point: SIMD3<Float>, strength: Float = 1) {
         for _ in 0..<max(4, budget) {
-            let direction = simd_normalize(SIMD3<Float>(.random(in: -1...1), .random(in: -0.4...1), .random(in: -1...1)) + SIMD3(0, 0.001, 0))
-            droplets[nextDroplet].velocity = direction * .random(in: 0.5...2.1) * strength
+            let spread = SIMD3<Float>(Float.random(in: -1...1), Float.random(in: -0.4...1), Float.random(in: -1...1))
+            // The offset keeps a zero vector from normalizing to NaN.
+            let direction = simd_normalize(spread + SIMD3<Float>(0, 0.001, 0))
+            droplets[nextDroplet].velocity = direction * (Float.random(in: 0.5...2.1) * strength)
             droplets[nextDroplet].age = 0
             droplets[nextDroplet].lifetime = .random(in: 0.3...0.6)
             droplets[nextDroplet].entity.position = point

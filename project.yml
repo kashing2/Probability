@@ -10,8 +10,10 @@ options:
 
 settings:
   base:
-    # Override with PRODUCT_BUNDLE_IDENTIFIER / DEVELOPMENT_TEAM on the xcodebuild command line.
+    # Override on the xcodebuild command line: STRIKE_BUNDLE_ID=com.example.strikear
     STRIKE_BUNDLE_ID: com.ks.strikear
+    # Set by Scripts/export-ipa.sh. Empty means Xcode manages signing.
+    STRIKE_PROFILE: ""
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
@@ -36,6 +38,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(STRIKE_BUNDLE_ID)
         PRODUCT_NAME: StrikeAR
+        # Only the app takes a profile; package targets reject one.
+        PROVISIONING_PROFILE_SPECIFIER: $(STRIKE_PROFILE)
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
