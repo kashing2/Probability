@@ -1,0 +1,326 @@
+import Foundation
+
+/// Authoritative match rules. Runs only on the host; pure value type with injected time.
+public struct MatchEngine: Sendable {
+    public struct Limits: Sendable {
+        public var minimumIdentityConfidence = 0.55
+        public var maximumSnapshotAge: TimeInterval = 0.35
+        public var maximumShotDelay: TimeInterval = 2
+        public var maximumClockLead: TimeInterval = 0.25
+        public var assistWindow: TimeInterval = 10
+        public var assistMinimumDamage = 20
+        public var disconnectGrace: TimeInterval = 30
+        public init() {}
+    }
+
+    private struct Contribution {
+        var amount: Int
+        var at: TimeInterval
+    }
+
+    public let config: MatchConfig
+    public let limits: Limits
+    public private(set) var phase: MatchPhase
+    public private(set) var result: MatchResult?
+    public private(set) var alphaScore = 0
+    public private(set) var bravoScore = 0
+
+    private let catalog: WeaponCatalog
+    private var states: [PlayerID: PlayerState] = [:]
+    private var ledgers: [PlayerID: AmmoLedger] = [:]
+    private var seenShots: [PlayerID: Set<UInt32>] = [:]
+    private var contributions: [PlayerID: [PlayerID: Contribution]] = [:]
+    private var disconnectedAt: [PlayerID: TimeInterval] = [:]
+    private var revision: UInt32 = 0
+    private var activeTime: TimeInterval = 0
+    private var lastTick: TimeInterval
+
+    public init(config: MatchConfig, roster: [RosterEntry], catalog: WeaponCatalog = .standard,
+                limits: Limits = Limits(), now: TimeInterval) {
+        self.config = config
+        self.catalog = catalog
+        self.limits = limits
+        phase = .countdown(startsAt: now + config.countdown)
+        lastTick = now
+        for entry in roster {
+            states[entry.id] = PlayerState(entry: entry, health: config.maxHealth)
+            ledgers[entry.id] = AmmoLedger(loadout: entry.loadout, catalog: catalog)
+        }
+    }
+
+    // MARK: Queries
+
+    public var players: [PlayerState] { states.values.sorted { $0.id < $1.id } }
+    public func player(_ id: PlayerID) -> PlayerState? { states[id] }
+    public func ammo(of id: PlayerID, weapon: WeaponID) -> AmmoCount? { ledgers[id]?.ammo(for: weapon) }
+
+    public mutating func snapshot() -> MatchSnapshot {
+        revision += 1
+        return MatchSnapshot(revision: revision, config: config, phase: phase, players: players,
+                             alphaScore: alphaScore, bravoScore: bravoScore, result: result)
+    }
+
+    // MARK: Time
+
+    public mutating func tick(now: TimeInterval) -> [MatchEvent] {
+        var events: [MatchEvent] = []
+        let elapsed = max(0, now - lastTick)
+        lastTick = now
+
+        switch phase {
+        case .countdown(let startsAt) where now >= startsAt:
+            phase = .active(endsAt: now + config.duration)
+            for id in states.keys { states[id]?.protectedUntil = now + config.spawnProtection }
+            events.append(.phaseChanged(phase))
+        case .active(let endsAt):
+            activeTime += elapsed
+            events += forfeitExpiredDisconnects(now: now)
+            if phase.isActive { events += respawnDuePlayers(now: now) }
+            if phase.isActive, now >= endsAt { events += finish() }
+        default:
+            break
+        }
+        return events
+    }
+
+    private mutating func respawnDuePlayers(now: TimeInterval) -> [MatchEvent] {
+        var events: [MatchEvent] = []
+        for id in states.keys.sorted() {
+            guard var state = states[id], !state.isAlive, let due = state.respawnAt, now >= due else { continue }
+            state.isAlive = true
+            state.respawnAt = nil
+            state.health = config.maxHealth
+            state.protectedUntil = now + config.spawnProtection
+            states[id] = state
+            ledgers[id] = AmmoLedger(loadout: state.loadout, catalog: catalog)
+            contributions[id] = nil
+            events.append(.respawn(id))
+        }
+        return events
+    }
+
+    private mutating func forfeitExpiredDisconnects(now: TimeInterval) -> [MatchEvent] {
+        var events: [MatchEvent] = []
+        for (id, since) in disconnectedAt.sorted(by: { $0.key < $1.key })
+        where now - since >= limits.disconnectGrace {
+            events += forfeit(id)
+        }
+        return events
+    }
+
+    // MARK: Host controls
+
+    public mutating func pause(now: TimeInterval) -> [MatchEvent] {
+        guard case .active(let endsAt) = phase else { return [] }
+        phase = .paused(remaining: max(0, endsAt - now))
+        pausedAt = now
+        return [.phaseChanged(phase)]
+    }
+
+    public mutating func resume(now: TimeInterval) -> [MatchEvent] {
+        guard case .paused(let remaining) = phase else { return [] }
+        let gap = max(0, now - pausedAt)
+        for id in states.keys {
+            if let due = states[id]?.respawnAt { states[id]?.respawnAt = due + gap }
+            states[id]?.protectedUntil += gap
+        }
+        phase = .active(endsAt: now + remaining)
+        lastTick = now
+        return [.phaseChanged(phase)]
+    }
+    private var pausedAt: TimeInterval = 0
+
+    public mutating func endMatch() -> [MatchEvent] {
+        if case .ended = phase { return [] }
+        return finish()
+    }
+
+    // MARK: Connection changes
+
+    public mutating func setConnected(_ connected: Bool, player id: PlayerID, now: TimeInterval) {
+        guard let state = states[id], !state.hasForfeited else { return }
+        states[id]?.isConnected = connected
+        disconnectedAt[id] = connected ? nil : now
+    }
+
+    /// Permanently removes a competitor and ends the match when nobody is left to play against.
+    public mutating func forfeit(_ id: PlayerID) -> [MatchEvent] {
+        guard var state = states[id], !state.hasForfeited, phase != .ended else { return [] }
+        state.hasForfeited = true
+        state.isConnected = false
+        state.isAlive = false
+        state.respawnAt = nil
+        states[id] = state
+        disconnectedAt[id] = nil
+        var events: [MatchEvent] = [.forfeit(id)]
+        let remaining = states.values.filter { !$0.hasForfeited }
+        let sidesLeft = config.mode.isTeamBased ? Set(remaining.map(\.team)).count : remaining.count
+        if sidesLeft <= 1 {
+            events += finish()
+        } else {
+            events += checkVictory()
+        }
+        return events
+    }
+
+    // MARK: Shots
+
+    public mutating func startReload(_ id: PlayerID, weapon: WeaponID, at time: TimeInterval, now: TimeInterval) {
+        guard isPlausible(time, now: now), states[id]?.isAlive == true else { return }
+        ledgers[id]?.startReload(weapon, at: time)
+    }
+
+    public mutating func cancelReload(_ id: PlayerID, weapon: WeaponID, at time: TimeInterval, now: TimeInterval) {
+        guard isPlausible(time, now: now) else { return }
+        ledgers[id]?.cancelReload(weapon, at: time)
+    }
+
+    public mutating func handleShot(_ shot: ShotReport, from shooterID: PlayerID, now: TimeInterval) -> [MatchEvent] {
+        func reject(_ reason: ShotRejection) -> MatchEvent {
+            .shotRejected(shooter: shooterID, shotID: shot.shotID, reason: reason)
+        }
+        guard let shooter = states[shooterID], !shooter.hasForfeited else { return [reject(.unknownShooter)] }
+        guard seenShots[shooterID, default: []].insert(shot.shotID).inserted else { return [reject(.duplicate)] }
+        guard phase.isActive else { return [reject(.matchNotActive)] }
+        guard shooter.isAlive else { return [reject(.shooterEliminated)] }
+        guard isPlausible(shot.firedAt, now: now) else { return [reject(.badTimestamp)] }
+
+        if let reason = ledgers[shooterID]?.consume(shot.weapon, at: shot.firedAt) {
+            var events = [reject(reason)]
+            if let ammo = ledgers[shooterID]?.ammo(for: shot.weapon) {
+                events.append(.ammoSync(player: shooterID, weapon: shot.weapon, ammo: ammo))
+            }
+            return events
+        }
+        states[shooterID]?.stats.shotsFired += 1
+
+        guard let claim = shot.claim else { return [] }
+        if let reason = validate(claim, shooter: shooter, firedAt: shot.firedAt, now: now) { return [reject(reason)] }
+        return applyDamage(claim, shot: shot, shooterID: shooterID, now: now)
+    }
+
+    private func isPlausible(_ time: TimeInterval, now: TimeInterval) -> Bool {
+        time.isFinite && time <= now + limits.maximumClockLead && time >= now - limits.maximumShotDelay
+    }
+
+    private func validate(_ claim: HitClaim, shooter: PlayerState, firedAt: TimeInterval,
+                          now: TimeInterval) -> ShotRejection? {
+        guard claim.target != shooter.id else { return .selfTarget }
+        guard let target = states[claim.target], !target.hasForfeited else { return .unknownTarget }
+        // Written so NaN fails both checks.
+        guard claim.snapshotAge >= 0, claim.snapshotAge <= limits.maximumSnapshotAge else { return .staleTracking }
+        guard claim.identityConfidence >= limits.minimumIdentityConfidence else { return .lowConfidence }
+        guard target.isAlive else { return .targetEliminated }
+        guard now >= target.protectedUntil else { return .targetProtected }
+        if config.mode.isTeamBased, target.team == shooter.team, !config.friendlyFire { return .friendlyFire }
+        return nil
+    }
+
+    private mutating func applyDamage(_ claim: HitClaim, shot: ShotReport, shooterID: PlayerID,
+                                      now: TimeInterval) -> [MatchEvent] {
+        guard var target = states[claim.target] else { return [] }
+        let distance = claim.distance.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+        let amount = min(target.health, catalog[shot.weapon].damage(zone: claim.zone, distance: distance))
+        target.health -= amount
+        target.stats.damageReceived += amount
+        states[target.id] = target
+        states[shooterID]?.stats.hits += 1
+        states[shooterID]?.stats.damageDealt += amount
+
+        var history = contributions[target.id, default: [:]]
+        history[shooterID] = Contribution(amount: (history[shooterID]?.amount ?? 0) + amount, at: now)
+        contributions[target.id] = history
+
+        var events: [MatchEvent] = [
+            .damage(shooter: shooterID, target: target.id, shotID: shot.shotID, amount: amount,
+                    zone: claim.zone, remaining: target.health)
+        ]
+        if target.health == 0 { events += eliminate(target.id, by: shooterID, weapon: shot.weapon, now: now) }
+        return events
+    }
+
+    private mutating func eliminate(_ targetID: PlayerID, by shooterID: PlayerID, weapon: WeaponID,
+                                    now: TimeInterval) -> [MatchEvent] {
+        states[targetID]?.isAlive = false
+        states[targetID]?.stats.deaths += 1
+        states[targetID]?.respawnAt = config.mode.allowsRespawn ? now + config.respawnDelay : nil
+
+        let isTeamKill = config.mode.isTeamBased && states[targetID]?.team == states[shooterID]?.team
+        if !isTeamKill {
+            states[shooterID]?.stats.eliminations += 1
+            if config.mode.isTeamBased {
+                if states[shooterID]?.team == .alpha { alphaScore += 1 } else { bravoScore += 1 }
+            }
+        }
+        let assists = (contributions[targetID] ?? [:])
+            .filter { id, c in
+                id != shooterID && c.amount >= limits.assistMinimumDamage && now - c.at <= limits.assistWindow
+            }
+            .keys.sorted()
+        for id in assists { states[id]?.stats.assists += 1 }
+        contributions[targetID] = nil
+
+        return [.elimination(shooter: shooterID, target: targetID, weapon: weapon, assists: assists)] + checkVictory()
+    }
+
+    // MARK: Victory
+
+    private mutating func checkVictory() -> [MatchEvent] {
+        switch config.mode {
+        case .freeForAll:
+            let best = states.values.map(\.stats.eliminations).max() ?? 0
+            return best >= config.scoreLimit ? finish() : []
+        case .teamDeathmatch:
+            return max(alphaScore, bravoScore) >= config.scoreLimit ? finish() : []
+        case .lastPlayerStanding:
+            return states.values.filter(\.isAlive).count <= 1 ? finish() : []
+        }
+    }
+
+    private mutating func finish() -> [MatchEvent] {
+        let ranking = states.values.sorted(by: ranksHigher)
+        result = MatchResult(mode: config.mode, outcome: outcome(ranking: ranking), ranking: ranking,
+                             alphaScore: alphaScore, bravoScore: bravoScore,
+                             mvp: mostValuable(in: ranking), playedDuration: activeTime)
+        phase = .ended
+        return [.phaseChanged(.ended)]
+    }
+
+    private func ranksHigher(_ a: PlayerState, _ b: PlayerState) -> Bool {
+        if a.hasForfeited != b.hasForfeited { return b.hasForfeited }
+        if config.mode == .lastPlayerStanding, a.isAlive != b.isAlive { return a.isAlive }
+        if a.stats.eliminations != b.stats.eliminations { return a.stats.eliminations > b.stats.eliminations }
+        if a.stats.deaths != b.stats.deaths { return a.stats.deaths < b.stats.deaths }
+        if a.stats.damageDealt != b.stats.damageDealt { return a.stats.damageDealt > b.stats.damageDealt }
+        return a.id < b.id
+    }
+
+    private func outcome(ranking: [PlayerState]) -> MatchOutcome {
+        let remaining = ranking.filter { !$0.hasForfeited }
+        guard let first = remaining.first else { return .draw }
+        switch config.mode {
+        case .teamDeathmatch:
+            let sides = Set(remaining.map(\.team))
+            if sides.count == 1, let side = sides.first { return .team(side) }
+            if alphaScore == bravoScore { return .draw }
+            return .team(alphaScore > bravoScore ? .alpha : .bravo)
+        case .lastPlayerStanding:
+            let alive = remaining.filter(\.isAlive)
+            return alive.count == 1 ? .player(alive[0].id) : .draw
+        case .freeForAll:
+            guard remaining.count > 1 else { return .player(first.id) }
+            let second = remaining[1]
+            let tied = first.stats.eliminations == second.stats.eliminations
+                && first.stats.deaths == second.stats.deaths
+                && first.stats.damageDealt == second.stats.damageDealt
+            return tied ? .draw : .player(first.id)
+        }
+    }
+
+    private func mostValuable(in ranking: [PlayerState]) -> PlayerID? {
+        let candidates = ranking.filter { $0.stats.damageDealt > 0 }
+        guard var best = candidates.first else { return nil }
+        for c in candidates.dropFirst() where c.stats.performanceScore > best.stats.performanceScore { best = c }
+        return best.id
+    }
+}

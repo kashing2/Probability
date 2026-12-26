@@ -1,0 +1,71 @@
+name: iOS CI
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths-ignore: ["**/*.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# macOS minutes are expensive on private repositories: only the newest push matters.
+concurrency:
+  group: ios-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Game logic (Linux)
+    runs-on: ubuntu-24.04
+    container: swift:6.3.3-noble
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run StrikeCore tests
+        run: |
+          set -o pipefail
+          mkdir -p build
+          Scripts/test-core.sh 2>&1 | tee build/core-test.log
+        shell: bash
+      - name: Report errors
+        if: failure()
+        run: Scripts/report-errors.sh
+        shell: bash
+
+  ios:
+    name: iOS app (macOS)
+    needs: core
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show toolchain
+        run: xcodebuild -version && swift --version
+      - name: Install pinned tools
+        run: Scripts/bootstrap.sh
+      - name: Generate project
+        run: Scripts/generate-project.sh
+      - name: Resolve packages
+        run: xcodebuild -resolvePackageDependencies -project StrikeAR.xcodeproj -scheme StrikeAR
+      - name: Build for simulator
+        run: Scripts/build-simulator.sh --build-only
+      - name: Build unsigned for device
+        run: Scripts/build-device.sh
+      - name: Unit and UI tests
+        run: Scripts/build-simulator.sh
+      - name: Report errors
+        if: failure()
+        run: Scripts/report-errors.sh
+      - name: Upload logs and test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-results
+          path: |
+            build/*.log
+            build/TestResults.xcresult
+          retention-days: 7
+          if-no-files-found: ignore

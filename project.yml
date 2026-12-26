@@ -1,0 +1,102 @@
+name: StrikeAR
+options:
+  minimumXcodeGenVersion: 2.44.0
+  bundleIdPrefix: com.ks
+  deploymentTarget:
+    iOS: "18.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    # Override with PRODUCT_BUNDLE_IDENTIFIER / DEVELOPMENT_TEAM on the xcodebuild command line.
+    STRIKE_BUNDLE_ID: com.ks.strikear
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEAD_CODE_STRIPPING: YES
+    GCC_TREAT_WARNINGS_AS_ERRORS: NO
+
+packages:
+  StrikeCore:
+    path: Packages/StrikeCore
+
+targets:
+  StrikeAR:
+    type: application
+    platform: iOS
+    sources:
+      - path: StrikeAR
+        excludes: ["Info.plist"]
+    dependencies:
+      - package: StrikeCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(STRIKE_BUNDLE_ID)
+        PRODUCT_NAME: StrikeAR
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    info:
+      path: StrikeAR/Info.plist
+      properties:
+        CFBundleDisplayName: STRIKE AR
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationLandscapeRight
+          - UIInterfaceOrientationLandscapeLeft
+        UIRequiredDeviceCapabilities: [arm64, arkit]
+        NSCameraUsageDescription: STRIKE AR shows your surroundings behind the game and looks for player marker cards. Frames are processed on this iPhone and never saved or sent.
+        NSLocalNetworkUsageDescription: STRIKE AR finds and connects to friends playing in the same room over your local network.
+        NSBonjourServices: ["_strikear._tcp"]
+
+  StrikeARTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [StrikeARTests]
+    dependencies:
+      - target: StrikeAR
+      - package: StrikeCore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: $(STRIKE_BUNDLE_ID).tests
+
+  StrikeARUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [StrikeARUITests]
+    dependencies:
+      - target: StrikeAR
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: $(STRIKE_BUNDLE_ID).uitests
+
+schemes:
+  StrikeAR:
+    build:
+      targets:
+        StrikeAR: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - StrikeARTests
+        - StrikeARUITests
+    archive:
+      config: Release

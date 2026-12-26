@@ -1,0 +1,138 @@
+[
+  {
+    "id": "vx4",
+    "name": "VX-4",
+    "weaponClass": "assault",
+    "summary": "Balanced automatic marker for every range.",
+    "damage": 24,
+    "magazineSize": 30,
+    "reserveAmmo": 120,
+    "infiniteReserve": false,
+    "isAutomatic": true,
+    "fireInterval": 0.11,
+    "reloadDuration": 2.1,
+    "equipDuration": 0.55,
+    "aimDuration": 0.22,
+    "aimZoom": 1.25,
+    "effectiveRange": 14,
+    "minimumRangeMultiplier": 0.7,
+    "reticle": "cross",
+    "recoil": {
+      "kickBack": 0.022,
+      "kickUp": 0.006,
+      "pitch": 2.2,
+      "yawJitter": 0.7,
+      "stiffness": 210,
+      "damping": 20
+    },
+    "sound": {
+      "bodyFrequency": 150,
+      "bodyDecay": 0.07,
+      "noiseDecay": 0.05,
+      "brightness": 0.55,
+      "gain": 0.8
+    }
+  },
+  {
+    "id": "k9",
+    "name": "K9",
+    "weaponClass": "smg",
+    "summary": "Compact and quick to handle up close.",
+    "damage": 17,
+    "magazineSize": 35,
+    "reserveAmmo": 175,
+    "infiniteReserve": false,
+    "isAutomatic": true,
+    "fireInterval": 0.075,
+    "reloadDuration": 1.6,
+    "equipDuration": 0.38,
+    "aimDuration": 0.16,
+    "aimZoom": 1.15,
+    "effectiveRange": 8,
+    "minimumRangeMultiplier": 0.55,
+    "reticle": "circleDot",
+    "recoil": {
+      "kickBack": 0.014,
+      "kickUp": 0.004,
+      "pitch": 1.4,
+      "yawJitter": 1.0,
+      "stiffness": 260,
+      "damping": 22
+    },
+    "sound": {
+      "bodyFrequency": 210,
+      "bodyDecay": 0.045,
+      "noiseDecay": 0.035,
+      "brightness": 0.75,
+      "gain": 0.65
+    }
+  },
+  {
+    "id": "raptor",
+    "name": "RAPTOR",
+    "weaponClass": "precision",
+    "summary": "Slow, heavy single shots with long reach.",
+    "damage": 85,
+    "magazineSize": 5,
+    "reserveAmmo": 20,
+    "infiniteReserve": false,
+    "isAutomatic": false,
+    "fireInterval": 1.15,
+    "reloadDuration": 2.9,
+    "equipDuration": 0.8,
+    "aimDuration": 0.32,
+    "aimZoom": 1.9,
+    "effectiveRange": 30,
+    "minimumRangeMultiplier": 0.85,
+    "reticle": "chevron",
+    "recoil": {
+      "kickBack": 0.06,
+      "kickUp": 0.018,
+      "pitch": 6.5,
+      "yawJitter": 0.5,
+      "stiffness": 120,
+      "damping": 14
+    },
+    "sound": {
+      "bodyFrequency": 85,
+      "bodyDecay": 0.16,
+      "noiseDecay": 0.11,
+      "brightness": 0.4,
+      "gain": 1.0
+    }
+  },
+  {
+    "id": "p12",
+    "name": "P12",
+    "weaponClass": "sidearm",
+    "summary": "Dependable backup that never runs dry.",
+    "damage": 28,
+    "magazineSize": 12,
+    "reserveAmmo": 0,
+    "infiniteReserve": true,
+    "isAutomatic": false,
+    "fireInterval": 0.17,
+    "reloadDuration": 1.3,
+    "equipDuration": 0.28,
+    "aimDuration": 0.14,
+    "aimZoom": 1.1,
+    "effectiveRange": 9,
+    "minimumRangeMultiplier": 0.6,
+    "reticle": "dot",
+    "recoil": {
+      "kickBack": 0.026,
+      "kickUp": 0.012,
+      "pitch": 4.5,
+      "yawJitter": 0.8,
+      "stiffness": 240,
+      "damping": 20
+    },
+    "sound": {
+      "bodyFrequency": 190,
+      "bodyDecay": 0.055,
+      "noiseDecay": 0.04,
+      "brightness": 0.65,
+      "gain": 0.7
+    }
+  }
+]
