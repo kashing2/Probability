@@ -72,7 +72,11 @@ public struct WeaponAnimator: Sendable {
         }
     }
 
-    static let hipPosition = Vec3(0.115, -0.135, -0.30)
+    // Framed for ARKit's roughly 67 degree horizontal field of view.
+    static let hipPosition = Vec3(0.115, -0.072, -0.42)
+    static let hipPitch = 0.03
+    static let hipYaw = 0.11
+    static let aimPosition = Vec3(0, -0.045, -0.28)
     static let loweredDrop = 0.32
 
     private var definition: WeaponDefinition
@@ -147,12 +151,12 @@ public struct WeaponAnimator: Sendable {
         let hip = Self.hipPosition
         // The model origin is on its sight line. Aiming centres it horizontally but keeps it
         // slightly low, so the reticle area stays clear.
-        pose.position = Vec3(hip.x * (1 - aimed), hip.y * (1 - aimed) - 0.045 * aimed, hip.z + 0.03 * aimed)
+        pose.position = hip + (Self.aimPosition - hip) * aimed
         pose.position = pose.position + Vec3(swayX.value + breathX,
                                              swayY.value + breathY + kickUp.value - lowered.value * Self.loweredDrop,
                                              kickBack.value)
-        pose.pitch = pitch.value * (1 - aimed * 0.4) - lowered.value * 0.7 + swayY.value * 1.5
-        pose.yaw = yaw.value + swayX.value * 1.5
+        pose.pitch = Self.hipPitch * (1 - aimed) + pitch.value * (1 - aimed * 0.4) - lowered.value * 0.7 + swayY.value * 1.5
+        pose.yaw = Self.hipYaw * (1 - aimed) + yaw.value + swayX.value * 1.5
         pose.roll = -swayX.value * 2.5
         pose.boltTravel = sin(bolt * .pi)
         pose.muzzleGlow = glow

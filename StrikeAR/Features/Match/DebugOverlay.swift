@@ -1,0 +1,125 @@
+import StrikeCore
+import SwiftUI
+
+/// Skeletons, hit regions, markers and performance numbers. Off by default.
+struct TrackingOverlay: View {
+    let scene: GameScene
+    let names: [PlayerID: String]
+    let showsDebug: Bool
+
+    var body: some View {
+        // Snapshots are not observable at 60 Hz on purpose; the overlay polls them.
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !showsDebug && !scene.tracking.isSimulated)) { _ in
+            Canvas { context, _ in
+                guard showsDebug || scene.tracking.isSimulated else { return }
+                draw(in: &context)
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+    private func draw(in context: inout GraphicsContext) {
+        let mapper = scene.mapper
+        let snapshot = scene.tracking.snapshot
+        for person in snapshot.people {
+            // In a simulation this figure is the only visible trace of the player.
+            if scene.tracking.isSimulated { drawFigure(person, mapper, &context) }
+            guard showsDebug else { continue }
+            let color = Self.color(person.identity)
+            for region in HitRegionBuilder.regions(for: person.pose) {
+                switch region.shape {
+                case .polygon(let points):
+                    var path = Path()
+                    path.addLines(points.map(mapper.screen(fromTracking:)))
+                    path.closeSubpath()
+                    context.fill(path, with: .color(color.opacity(0.25)))
+                    context.stroke(path, with: .color(color), lineWidth: 1.5)
+                case .capsule(let a, let b, let radius):
+                    var path = Path()
+                    path.addLines([mapper.screen(fromTracking: a), mapper.screen(fromTracking: b)])
+                    context.stroke(path, with: .color(color.opacity(0.25)),
+                                   style: StrokeStyle(lineWidth: radius * 2 * mapper.screenScale, lineCap: .round))
+                }
+            }
+            for joint in person.pose.joints.values {
+                let p = mapper.screen(fromTracking: joint.position)
+                context.fill(Path(ellipseIn: CGRect(x: p.x - 3, y: p.y - 3, width: 6, height: 6)), with: .color(Palette.warmWhite.opacity(joint.confidence)))
+            }
+            if let center = person.pose.torsoCenter {
+                let distance = person.distance.map { String(format: " %.1fm", $0) } ?? ""
+                context.draw(Text("#\(person.id) \(Self.label(person.identity, names)) \(Int(person.confidence * 100))%\(distance)")
+                    .font(.label(12, weight: .bold)).foregroundStyle(color), at: mapper.screen(fromTracking: center))
+            }
+        }
+        guard showsDebug else { return }
+        for marker in snapshot.markers {
+            let rect = mapper.screen(fromTracking: marker.bounds)
+            context.stroke(Path(rect), with: .color(Palette.success), lineWidth: 2)
+            context.draw(Text("\(marker.payload.player.description) \(marker.payload.side.rawValue)").font(.label(12, weight: .bold))
+                .foregroundStyle(Palette.success), at: CGPoint(x: rect.midX, y: rect.minY - 9))
+        }
+    }
+
+    private func drawFigure(_ person: TrackedPerson, _ mapper: CoordinateMapper, _ context: inout GraphicsContext) {
+        let fill = GraphicsContext.Shading.color(person.identity.playerID == nil ? Palette.line : Palette.muted)
+        for region in HitRegionBuilder.regions(for: person.pose) {
+            var path = Path()
+            switch region.shape {
+            case .polygon(let points):
+                path.addLines(points.map(mapper.screen(fromTracking:)))
+                path.closeSubpath()
+                context.fill(path, with: fill)
+            case .capsule(let a, let b, let radius):
+                path.addLines([mapper.screen(fromTracking: a), mapper.screen(fromTracking: b)])
+                context.stroke(path, with: fill, style: StrokeStyle(lineWidth: radius * 2 * mapper.screenScale, lineCap: .round))
+            }
+        }
+        guard let center = person.pose.torsoCenter else { return }
+        let name = person.identity.playerID.flatMap { names[$0] } ?? "BYSTANDER"
+        context.draw(Text(name).font(.label(12, weight: .bold)).foregroundStyle(Palette.obsidian), at: mapper.screen(fromTracking: center))
+    }
+
+    private static func color(_ identity: TrackIdentity) -> Color {
+        switch identity {
+        case .identified: Palette.success
+        case .tentative: Palette.amber
+        case .ambiguous: Palette.damage
+        case .unknown: Palette.muted
+        }
+    }
+
+    private static func label(_ identity: TrackIdentity, _ names: [PlayerID: String]) -> String {
+        switch identity {
+        case .identified(let id, let c): "\(names[id] ?? id.description) \(Int(c * 100))%"
+        case .tentative(let id, let c): "\(id)? \(Int(c * 100))%"
+        case .ambiguous: "AMBIGUOUS"
+        case .unknown: "UNKNOWN"
+        }
+    }
+}
+
+struct DiagnosticsPanel: View {
+    let status: CameraStatus
+    let thermal: ThermalLevel
+    var room: RoomSession?
+
+    var body: some View {
+        let d = status.diagnostics
+        VStack(alignment: .leading, spacing: 2) {
+            line("FPS", String(format: "%.0f", d.framesPerSecond))
+            line("VISION", String(format: "%.0f ms @ %.1f Hz, %d skipped", d.visionMilliseconds, d.visionRate, d.skippedFrames))
+            line("CAMERA", "\(Int(d.cameraResolution.width))×\(Int(d.cameraResolution.height))\(d.hasDepth ? " + DEPTH" : "")")
+            line("THERMAL", "\(thermal)".uppercased())
+            line("MEMORY", String(format: "%.0f MB", PerformanceMonitor.memoryUsage))
+            if let room {
+                line("PING", room.roundTrip.map { String(format: "%.0f ms", $0 * 1000) } ?? "–")
+                line("TRAFFIC", "↑\(room.trafficBytes.sent / 1024) KB ↓\(room.trafficBytes.received / 1024) KB")
+            }
+        }
+        .padding(8).background(Palette.obsidian.opacity(0.7)).allowsHitTesting(false)
+    }
+
+    private func line(_ label: String, _ value: String) -> some View {
+        Text("\(label) \(value)").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundStyle(Palette.success)
+    }
+}

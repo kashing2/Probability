@@ -1,0 +1,134 @@
+import Foundation
+import Observation
+import StrikeCore
+
+/// Runs the solo drill: world-space targets, real weapon handling, local statistics.
+@MainActor
+@Observable
+final class TrainingController {
+    enum Phase: Equatable { case loading, ready, running, paused, finished }
+
+    private(set) var phase = Phase.loading
+    private(set) var stats = TrainingStats()
+    private(set) var secondsLeft: Int
+    private(set) var feedback: ShotFeedback?
+    private(set) var isFiring = false
+    let scene = GameScene(simulatedPlayers: false)
+    let weapon: WeaponController
+
+    @ObservationIgnored private var session: TrainingSession
+    @ObservationIgnored private var feedbackUntil: TimeInterval = 0
+    @ObservationIgnored private var firingUntil: TimeInterval = 0
+    @ObservationIgnored private let app: AppModel
+    private static let duration: TimeInterval = 60
+
+    init(app: AppModel) {
+        self.app = app
+        weapon = WeaponController(loadout: app.profile.loadout, scene: scene, audio: app.audio, haptics: app.haptics, settings: app.settings)
+        session = Self.makeSession()
+        secondsLeft = Int(Self.duration)
+        scene.setDetectsPeople(false)
+        scene.apply(app.performance.profile(for: app.settings.quality), reducedFlash: app.settings.reducedFlash)
+        scene.onFrame = { [weak self] in self?.update($0) }
+        weapon.onShot = { [weak self] in self?.resolveShot($0, $1) }
+        weapon.onEvent = { [weak self] in self?.noteReload($0, $1) }
+    }
+
+    private static func makeSession() -> TrainingSession {
+        TrainingSession(duration: duration, seed: UInt64.random(in: 0...UInt64.max))
+    }
+
+    func load() async {
+        scene.start()
+        await scene.preload(app.profile.loadout.weapons)
+        weapon.respawn()
+        if phase == .loading { phase = .ready }
+    }
+
+    func begin() {
+        scene.removeAllTargets()
+        session = Self.makeSession()
+        session.start(now: GameClock.now)
+        stats = session.stats
+        weapon.respawn()
+        phase = .running
+        app.audio.play(.matchStart)
+    }
+
+    func pause() {
+        guard phase == .running else { return }
+        session.pause(now: GameClock.now)
+        weapon.setEnabled(false)
+        phase = .paused
+    }
+
+    func resume() {
+        guard phase == .paused else { return }
+        session.resume(now: GameClock.now)
+        weapon.setEnabled(true)
+        phase = .running
+    }
+
+    func stop() { scene.stop() }
+
+    private func update(_ frame: GameScene.Frame) {
+        weapon.update(frame)
+        if feedback != nil, frame.now > feedbackUntil { feedback = nil }
+        if isFiring, frame.now > firingUntil { isFiring = false }
+        guard phase == .running else { return }
+
+        for target in session.update(playerPosition: frame.cameraPosition, playerYaw: frame.cameraYaw, now: frame.now) {
+            scene.addTarget(target)
+        }
+        scene.updateTargets(session.targets, now: frame.now, dt: frame.dt)
+        let left = Int(session.remaining(now: frame.now).rounded(.up))
+        if left != secondsLeft { secondsLeft = left }
+        if session.isFinished(now: frame.now) {
+            phase = .finished
+            stats = session.stats
+            scene.removeAllTargets()
+            app.audio.play(.victory)
+        }
+    }
+
+    private func resolveShot(_ definition: WeaponDefinition, _ now: TimeInterval) {
+        firingUntil = now + 0.1
+        if !isFiring { isFiring = true }
+        guard phase == .running, let ray = scene.aimRay else {
+            scene.launchPaintball(to: nil)
+            return
+        }
+        switch session.fire(ray: ray, weapon: definition, now: now) {
+        case .miss:
+            scene.launchPaintball(to: nil)
+        case .hit(_, let point, _):
+            scene.launchPaintball(to: point)
+            show(.confirmed(damage: definition.damage), now)
+            app.audio.play(.hitConfirm)
+            app.haptics.play(.hitConfirmed)
+        case .destroyed(let id, let point):
+            scene.launchPaintball(to: point)
+            scene.removeTarget(id, burstAt: point)
+            show(.confirmed(damage: definition.damage), now)
+            app.audio.play(.targetPop)
+            app.haptics.play(.hitConfirmed)
+        }
+        stats = session.stats
+    }
+
+    private func noteReload(_ event: WeaponEvent, _ now: TimeInterval) {
+        switch event {
+        case .dryFire, .reloadStarted: session.noteEmptyOrReloading(now: now)
+        case .reloadCompleted:
+            session.noteReady(now: now)
+            stats = session.stats
+        case .reloadCancelled: session.noteReloadCancelled()
+        default: break
+        }
+    }
+
+    private func show(_ new: ShotFeedback, _ now: TimeInterval) {
+        feedback = new
+        feedbackUntil = now + new.duration
+    }
+}

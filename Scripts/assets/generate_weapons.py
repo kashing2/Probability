@@ -1,0 +1,596 @@
+"""Builds the four fictional game markers and exports textured USDZ files.
+
+Purely cosmetic view models: outer shells only, with no internal mechanism.
+
+    pip install bpy==5.1.2 numpy pillow
+    python Scripts/assets/generate_weapons.py --out StrikeAR/Resources/Models [--only vx4] [--preview DIR]
+
+Blender axes: +Y is forward (muzzle), +Z is up. The origin is the eye point on the sight
+line, so the app can place every model the same way. Named nodes used by the app:
+Body, Magazine, Bolt, Muzzle.
+"""
+import argparse
+import math
+import os
+import sys
+import tempfile
+
+import bpy
+import bmesh
+import numpy as np
+from mathutils import Vector
+
+TEXTURE_SIZE = 2048
+
+# name: (base colour, roughness, metallic, noise scale, bump, wear colour, wear amount)
+SURFACES = {
+    "steel": ((0.045, 0.048, 0.054), 0.38, 1.0, 260, 0.05, (0.42, 0.43, 0.45), 0.85),
+    "brushed": ((0.105, 0.112, 0.125), 0.32, 1.0, 180, 0.10, (0.55, 0.56, 0.58), 0.7),
+    "polymer": ((0.020, 0.021, 0.024), 0.62, 0.0, 700, 0.22, (0.10, 0.10, 0.11), 0.45),
+    "panel": ((0.060, 0.068, 0.078), 0.55, 0.0, 600, 0.16, (0.16, 0.17, 0.18), 0.5),
+    "rubber": ((0.011, 0.011, 0.012), 0.86, 0.0, 900, 0.35, (0.03, 0.03, 0.03), 0.2),
+    "amber": ((0.80, 0.30, 0.035), 0.42, 0.0, 400, 0.05, (0.30, 0.28, 0.26), 0.6),
+    "glass": ((0.010, 0.025, 0.045), 0.06, 0.6, 50, 0.0, (0.01, 0.02, 0.04), 0.0),
+}
+
+
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+# ---------------------------------------------------------------- surfaces
+
+def make_surface(name):
+    base, rough, metal, scale, bump, wear_color, wear = SURFACES[name]
+    material = bpy.data.materials.new(name)
+    material.use_nodes = True
+    nodes, links = material.node_tree.nodes, material.node_tree.links
+    nodes.clear()
+    out = nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nodes.new("ShaderNodeBsdfPrincipled")
+    emit = nodes.new("ShaderNodeEmission")
+    geometry = nodes.new("ShaderNodeNewGeometry")
+    coords = nodes.new("ShaderNodeTexCoord")
+
+    def noise(s, detail=4.0, stretch=None):
+        node = nodes.new("ShaderNodeTexNoise")
+        node.inputs["Scale"].default_value = s
+        node.inputs["Detail"].default_value = detail
+        source = coords.outputs["Object"]
+        if stretch:
+            mapping = nodes.new("ShaderNodeMapping")
+            mapping.inputs["Scale"].default_value = stretch
+            links.new(source, mapping.inputs["Vector"])
+            source = mapping.outputs["Vector"]
+        links.new(source, node.inputs["Vector"])
+        return node.outputs[0]
+
+    def math_node(op, a, b=None, c=None, clamp=False):
+        node = nodes.new("ShaderNodeMath")
+        node.operation = op
+        node.use_clamp = clamp
+        for i, v in enumerate((a, b, c)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                node.inputs[i].default_value = v
+            else:
+                links.new(v, node.inputs[i])
+        return node.outputs[0]
+
+    def mix_color(factor, a, b):
+        node = nodes.new("ShaderNodeMix")
+        node.data_type = "RGBA"
+        links.new(factor, node.inputs[0])
+        for socket, v in ((node.inputs[6], a), (node.inputs[7], b)):
+            if isinstance(v, tuple):
+                socket.default_value = (*v, 1)
+            else:
+                links.new(v, socket)
+        return node.outputs[2]
+
+    # Edge wear: where a wide bevel normal disagrees with the surface normal.
+    bevel = nodes.new("ShaderNodeBevel")
+    bevel.samples = 8
+    bevel.inputs["Radius"].default_value = 0.0022
+    dot = nodes.new("ShaderNodeVectorMath")
+    dot.operation = "DOT_PRODUCT"
+    links.new(bevel.outputs[0], dot.inputs[0])
+    links.new(geometry.outputs["Normal"], dot.inputs[1])
+    edge = math_node("MULTIPLY", math_node("SUBTRACT", 1.0, dot.outputs["Value"]), 9.0, clamp=True)
+    breakup = math_node("MULTIPLY", math_node("SUBTRACT", noise(55, 6), 0.42), 5.0, clamp=True)
+    worn = math_node("MULTIPLY", math_node("MULTIPLY", edge, breakup), wear, clamp=True)
+
+    occlusion = nodes.new("ShaderNodeAmbientOcclusion")
+    occlusion.samples = 8
+    occlusion.inputs["Distance"].default_value = 0.02
+    shade = math_node("ADD", math_node("MULTIPLY", occlusion.outputs["AO"], 0.55), 0.45)
+
+    mottled = mix_color(noise(9, 5), tuple(c * 0.72 for c in base), tuple(min(1, c * 1.3) for c in base))
+    colored = mix_color(worn, mottled, wear_color)
+    shaded = nodes.new("ShaderNodeVectorMath")
+    shaded.operation = "SCALE"
+    links.new(colored, shaded.inputs[0])
+    links.new(shade, shaded.inputs["Scale"])
+
+    stretch = (1.0, 0.03, 1.0) if name == "brushed" else None
+    grain = noise(scale, 3, stretch)
+    smudge = noise(14, 6)
+    roughness = math_node("ADD", rough - 0.13, math_node("ADD", math_node("MULTIPLY", grain, 0.12),
+                                                         math_node("MULTIPLY", smudge, 0.14)))
+    roughness = math_node("SUBTRACT", roughness, math_node("MULTIPLY", worn, 0.12), clamp=True)
+    metallic = math_node("MAXIMUM", metal, math_node("MULTIPLY", worn, 1.0 if metal else 0.0), clamp=True)
+
+    bump_node = nodes.new("ShaderNodeBump")
+    bump_node.inputs["Strength"].default_value = bump
+    bump_node.inputs["Distance"].default_value = 0.0006
+    links.new(grain, bump_node.inputs["Height"])
+    links.new(bump_node.outputs[0], bsdf.inputs["Normal"])
+    links.new(shaded.outputs[0], bsdf.inputs["Base Color"])
+    links.new(roughness, bsdf.inputs["Roughness"])
+    links.new(metallic, bsdf.inputs["Metallic"])
+    links.new(bsdf.outputs[0], out.inputs[0])
+
+    target = nodes.new("ShaderNodeTexImage")
+    nodes.active = target
+    return {"material": material, "out": out, "bsdf": bsdf, "emit": emit, "target": target,
+            "color": shaded.outputs[0], "roughness": roughness, "metallic": metallic}
+
+
+# ---------------------------------------------------------------- geometry
+
+class Builder:
+    """Collects shapes into named parts. Side profiles are (y, z) outlines in metres."""
+
+    def __init__(self):
+        self.surfaces = {name: make_surface(name) for name in SURFACES}
+        self.order = list(SURFACES)
+        self.parts = {}
+
+    def _add(self, part, bm, surface, bevel, segments=2):
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.normal_update()
+        if bevel:
+            edges = [e for e in bm.edges if e.is_manifold and e.calc_face_angle(0) > math.radians(28)]
+            bmesh.ops.bevel(bm, geom=edges, offset=bevel, segments=segments, profile=0.6, affect="EDGES",
+                            clamp_overlap=True)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        for face in bm.faces:
+            face.material_index = self.order.index(surface)
+            face.smooth = True
+        mesh = bpy.data.meshes.new("shape")
+        bm.to_mesh(mesh)
+        bm.free()
+        for name in self.order:
+            mesh.materials.append(self.surfaces[name]["material"])
+        obj = bpy.data.objects.new("shape", mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        self.parts.setdefault(part, []).append(obj)
+
+    def prism(self, part, outline, width, surface, x=0.0, bevel=0.0015, taper=1.0):
+        """Extrudes a side profile along X. `taper` narrows the upper edge."""
+        bm = bmesh.new()
+        zs = [z for _, z in outline]
+        low, high = min(zs), max(zs)
+
+        def half(z):
+            t = (z - low) / (high - low) if high > low else 0
+            return width / 2 * (1 + (taper - 1) * t)
+        left = [bm.verts.new((x - half(z), y, z)) for y, z in outline]
+        right = [bm.verts.new((x + half(z), y, z)) for y, z in outline]
+        bm.faces.new(left)
+        bm.faces.new(reversed(right))
+        n = len(outline)
+        for i in range(n):
+            j = (i + 1) % n
+            bm.faces.new((left[j], left[i], right[i], right[j]))
+        self._add(part, bm, surface, bevel)
+
+    def box(self, part, y0, y1, z0, z1, width, surface, x=0.0, bevel=0.0012):
+        self.prism(part, [(y0, z0), (y1, z0), (y1, z1), (y0, z1)], width, surface, x, bevel)
+
+    def tube(self, part, y0, y1, z, radius, surface, x=0.0, sides=40, bevel=0.0008, bore=0.0, radius_end=None):
+        """Cylinder along the barrel axis, optionally with a dark recessed bore."""
+        bm = bmesh.new()
+        end = radius if radius_end is None else radius_end
+
+        def ring(y, r):
+            return [bm.verts.new((x + math.cos(a) * r, y, z + math.sin(a) * r))
+                    for a in (2 * math.pi * i / sides for i in range(sides))]
+        rings = [ring(y0, radius), ring(y1, end)]
+        if bore:
+            rings += [ring(y1, bore), ring(max(y0 + 0.001, y1 - 0.03), bore * 0.98)]
+        for a, b in zip(rings, rings[1:]):
+            for i in range(sides):
+                j = (i + 1) % sides
+                bm.faces.new((a[i], a[j], b[j], b[i]))
+        bm.faces.new(reversed(rings[0]))
+        bm.faces.new(rings[-1])
+        self._add(part, bm, surface, bevel, 1)
+
+    def pin(self, part, y, z, width, radius, surface):
+        """Short cylinder along X: screws and pivots."""
+        bm = bmesh.new()
+        rings = []
+        for x in (-width / 2, width / 2):
+            rings.append([bm.verts.new((x, y + math.cos(a) * radius, z + math.sin(a) * radius))
+                          for a in (2 * math.pi * i / 20 for i in range(20))])
+        for i in range(20):
+            j = (i + 1) % 20
+            bm.faces.new((rings[0][i], rings[0][j], rings[1][j], rings[1][i]))
+        bm.faces.new(reversed(rings[0]))
+        bm.faces.new(rings[1])
+        self._add(part, bm, surface, 0.0006, 1)
+
+    def rail(self, part, y0, y1, z, width=0.021, surface="steel"):
+        self.box(part, y0, y1, z - 0.004, z, width * 0.72, surface)
+        y = y0 + 0.002
+        while y + 0.006 < y1:
+            self.box(part, y, y + 0.0058, z - 0.001, z + 0.0042, width, surface, bevel=0.0007)
+            y += 0.0104
+
+    def ribs(self, part, y0, y1, z0, z1, width, count, surface, lean=0.0, thickness=0.004):
+        for i in range(count):
+            y = y0 + (y1 - y0) * i / max(1, count - 1)
+            self.prism(part, [(y, z0), (y + thickness, z0), (y + thickness + lean, z1), (y + lean, z1)], width,
+                       surface, bevel=0.0007)
+
+    def finish(self, muzzle):
+        objects = []
+        for name, shapes in self.parts.items():
+            bpy.ops.object.select_all(action="DESELECT")
+            for shape in shapes:
+                shape.select_set(True)
+            bpy.context.view_layer.objects.active = shapes[0]
+            if len(shapes) > 1:
+                bpy.ops.object.join()
+            obj = bpy.context.view_layer.objects.active
+            obj.name = obj.data.name = name
+            # Rounded-edge shading without extra geometry.
+            obj.modifiers.new("Weighted", "WEIGHTED_NORMAL").keep_sharp = True
+            objects.append(obj)
+        tip = bpy.data.objects.new("Muzzle", None)
+        tip.location = Vector(muzzle)
+        bpy.context.scene.collection.objects.link(tip)
+        return objects, tip
+
+
+def reflex_sight(b, y, z, rail_top):
+    """Open frame sight. Its window is centred on the sight line (z = 0)."""
+    b.box("Body", y - 0.026, y + 0.030, rail_top, rail_top + 0.012, 0.030, "polymer")
+    b.pin("Body", y + 0.015, rail_top + 0.006, 0.036, 0.0045, "brushed")
+    b.pin("Body", y - 0.014, rail_top + 0.006, 0.036, 0.0045, "brushed")
+    for side in (-1, 1):
+        b.prism("Body", [(y - 0.012, rail_top + 0.010), (y + 0.022, rail_top + 0.010), (y + 0.026, z + 0.019),
+                         (y + 0.004, z + 0.019)], 0.0032, "steel", x=side * 0.0165)
+    b.box("Body", y + 0.002, y + 0.027, z + 0.0165, z + 0.0205, 0.036, "steel")
+    b.box("Body", y - 0.020, y - 0.012, rail_top + 0.012, rail_top + 0.016, 0.010, "amber")
+
+
+def grip(b, y, z, height, lean, width=0.030, depth=0.044):
+    """Raked pistol grip with a rubber wrap."""
+    b.prism("Body", [(y, z), (y - depth, z), (y - depth - lean, z - height), (y - lean, z - height)], width, "polymer",
+            bevel=0.006)
+    b.prism("Body", [(y - 0.006 - lean * 0.18, z - height * 0.2), (y - depth + 0.005 - lean * 0.18, z - height * 0.2),
+                     (y - depth + 0.004 - lean * 0.88, z - height * 0.9), (y - 0.006 - lean * 0.88, z - height * 0.9)],
+            width + 0.004, "rubber", bevel=0.003)
+    for i in range(6):
+        t = 0.28 + i * 0.1
+        cy, cz = y - lean * t, z - height * t
+        b.box("Body", cy - depth + 0.010, cy - 0.012, cz - 0.002, cz + 0.002, width + 0.0065, "rubber", bevel=0.0008)
+
+
+def trigger_guard(b, y0, y1, z, drop=0.030):
+    b.box("Body", y0, y1, z - drop, z - drop + 0.004, 0.012, "polymer")
+    b.prism("Body", [(y1 - 0.004, z), (y1, z), (y1 + 0.001, z - drop), (y1 - 0.004, z - drop)], 0.012, "polymer")
+    b.prism("Body", [(y0 + 0.022, z), (y0 + 0.028, z), (y0 + 0.021, z - 0.020), (y0 + 0.017, z - 0.019)], 0.007, "amber",
+            bevel=0.001)
+
+
+# ---------------------------------------------------------------- designs
+
+def build_vx4(b):
+    top = -0.036
+    b.prism("Body", [(-0.115, top - 0.046), (0.130, top - 0.046), (0.150, top - 0.032), (0.150, top - 0.006),
+                     (0.135, top), (-0.100, top), (-0.115, top - 0.012)], 0.040, "steel", taper=0.78, bevel=0.0022)
+    b.prism("Body", [(-0.075, top - 0.084), (0.055, top - 0.084), (0.095, top - 0.066), (0.110, top - 0.046),
+                     (-0.095, top - 0.046)], 0.036, "polymer", bevel=0.0025)
+    for side in (-1, 1):
+        b.prism("Body", [(-0.090, top - 0.040), (0.020, top - 0.040), (0.036, top - 0.028), (0.036, top - 0.016),
+                         (-0.090, top - 0.016)], 0.003, "panel", x=side * 0.0185)
+        b.box("Body", 0.062, 0.122, top - 0.031, top - 0.017, 0.002, "brushed", x=side * 0.0185)
+        b.prism("Body", [(-0.060, top - 0.060), (0.014, top - 0.060), (0.022, top - 0.052), (-0.060, top - 0.052)], 0.002,
+                "amber", x=side * 0.0182, bevel=0.0005)
+    for y in (-0.082, 0.046, 0.090):
+        b.pin("Body", y, top - 0.056, 0.0385, 0.0042, "brushed")
+    b.rail("Body", -0.095, 0.340, top + 0.001)
+    # Hexagonal handguard with slanted vents.
+    b.prism("Body", [(0.150, top - 0.050), (0.330, top - 0.044), (0.345, top - 0.034), (0.345, top - 0.004), (0.150, top)],
+            0.041, "panel", taper=0.62, bevel=0.003)
+    b.ribs("Body", 0.172, 0.300, top - 0.036, top - 0.012, 0.0435, 7, "rubber", lean=0.010, thickness=0.009)
+    b.box("Body", 0.160, 0.335, top - 0.054, top - 0.046, 0.022, "polymer")
+    b.ribs("Body", 0.168, 0.322, top - 0.058, top - 0.053, 0.020, 14, "polymer", thickness=0.0055)
+    b.tube("Body", 0.330, 0.400, top - 0.024, 0.0090, "steel")
+    b.tube("Body", 0.392, 0.452, top - 0.024, 0.0138, "steel", bore=0.0080)
+    for y in (0.402, 0.416, 0.430):
+        b.tube("Body", y, y + 0.006, top - 0.024, 0.0149, "brushed")
+    b.tube("Body", 0.350, 0.356, top - 0.024, 0.0130, "amber")
+    # Stock, kept short: most of it is behind the camera.
+    b.tube("Body", -0.200, -0.110, top - 0.024, 0.0130, "steel")
+    b.prism("Body", [(-0.260, top - 0.098), (-0.238, top - 0.098), (-0.160, top - 0.046), (-0.150, top - 0.010),
+                     (-0.260, top - 0.004)], 0.032, "polymer", bevel=0.004)
+    b.box("Body", -0.270, -0.258, top - 0.102, top, 0.034, "rubber", bevel=0.003)
+    grip(b, -0.052, top - 0.080, 0.092, 0.030)
+    trigger_guard(b, -0.052, 0.008, top - 0.082)
+    reflex_sight(b, 0.030, 0.0, top + 0.004)
+    b.box("Body", 0.296, 0.306, top + 0.004, top + 0.018, 0.005, "steel")
+    # Magazine with a paint-level window.
+    b.prism("Magazine", [(0.016, top - 0.076), (0.066, top - 0.076), (0.080, top - 0.150), (0.098, top - 0.200),
+                         (0.048, top - 0.212), (0.028, top - 0.150)], 0.025, "polymer", bevel=0.0025)
+    b.ribs("Magazine", 0.050, 0.074, top - 0.180, top - 0.105, 0.0268, 3, "rubber", lean=-0.018)
+    b.prism("Magazine", [(0.046, top - 0.205), (0.099, top - 0.193), (0.102, top - 0.204), (0.047, top - 0.219)], 0.029, "rubber")
+    b.prism("Magazine", [(0.064, top - 0.100), (0.069, top - 0.100), (0.078, top - 0.158), (0.073, top - 0.158)], 0.0262, "amber",
+            bevel=0.0005)
+    b.box("Bolt", 0.040, 0.058, top - 0.028, top - 0.018, 0.058, "brushed", bevel=0.002)
+    b.box("Bolt", 0.044, 0.056, top - 0.030, top - 0.016, 0.064, "rubber", bevel=0.002)
+    return (0, 0.452, top - 0.024)
+
+
+def build_k9(b):
+    top = -0.034
+    # One continuous wedge shell with the magazine inside the grip.
+    b.prism("Body", [(-0.110, top - 0.050), (0.120, top - 0.058), (0.185, top - 0.040), (0.190, top - 0.010), (0.160, top),
+                     (-0.095, top), (-0.110, top - 0.016)], 0.044, "panel", taper=0.7, bevel=0.004)
+    b.prism("Body", [(-0.100, top - 0.018), (0.176, top - 0.018), (0.176, top - 0.008), (-0.100, top - 0.008)], 0.041, "steel")
+    for side in (-1, 1):
+        for i in range(5):
+            y = 0.070 + i * 0.020
+            b.prism("Body", [(y, top - 0.046), (y + 0.010, top - 0.046), (y + 0.018, top - 0.024), (y + 0.008, top - 0.024)],
+                    0.002, "rubber", x=side * 0.0195, bevel=0.0006)
+        b.prism("Body", [(-0.086, top - 0.044), (-0.020, top - 0.046), (-0.010, top - 0.034), (-0.086, top - 0.032)], 0.002,
+                "amber", x=side * 0.0195, bevel=0.0005)
+    b.rail("Body", -0.080, 0.150, top + 0.001)
+    b.tube("Body", 0.180, 0.232, top - 0.024, 0.0170, "steel", bore=0.0095)
+    for a in range(4):
+        b.tube("Body", 0.192 + a * 0.009, 0.196 + a * 0.009, top - 0.024, 0.0180, "brushed")
+    # Horizontal air reservoir under the barrel gives the K9 its silhouette.
+    b.tube("Body", 0.075, 0.205, top - 0.074, 0.0150, "brushed", bevel=0.004)
+    b.tube("Body", 0.205, 0.214, top - 0.074, 0.0150, "amber", radius_end=0.0105)
+    b.box("Body", 0.100, 0.116, top - 0.078, top - 0.050, 0.034, "polymer")
+    b.box("Body", 0.160, 0.176, top - 0.078, top - 0.045, 0.034, "polymer")
+    b.prism("Body", [(0.046, top - 0.054), (0.076, top - 0.056), (0.068, top - 0.120), (0.044, top - 0.120)], 0.026, "rubber",
+            bevel=0.005)
+    grip(b, -0.020, top - 0.048, 0.088, 0.018, width=0.033, depth=0.050)
+    trigger_guard(b, -0.020, 0.040, top - 0.052)
+    # Folding wire stock.
+    for side in (-1, 1):
+        b.tube("Body", -0.225, -0.100, top - 0.020, 0.0038, "steel", x=side * 0.0175, sides=16)
+    b.box("Body", -0.236, -0.222, top - 0.070, top - 0.008, 0.043, "rubber", bevel=0.003)
+    b.tube("Body", -0.030, 0.026, 0.0, 0.0185, "polymer", bore=0.0155)
+    b.tube("Body", -0.034, -0.029, 0.0, 0.0200, "steel", bore=0.0155)
+    b.box("Body", -0.018, 0.014, top + 0.003, -0.016, 0.020, "steel")
+    b.prism("Magazine", [(-0.030, top - 0.126), (-0.066, top - 0.126), (-0.084, top - 0.190), (-0.048, top - 0.190)], 0.024,
+            "steel", bevel=0.002)
+    b.prism("Magazine", [(-0.044, top - 0.186), (-0.088, top - 0.186), (-0.091, top - 0.198), (-0.046, top - 0.198)], 0.032, "rubber")
+    b.box("Bolt", 0.020, 0.040, top - 0.016, top - 0.008, 0.056, "amber", bevel=0.002)
+    return (0, 0.232, top - 0.024)
+
+
+def build_raptor(b):
+    top = -0.052
+    b.prism("Body", [(-0.130, top - 0.040), (0.170, top - 0.040), (0.190, top - 0.024), (0.180, top - 0.004), (0.160, top),
+                     (-0.120, top), (-0.130, top - 0.010)], 0.038, "steel", taper=0.7, bevel=0.0025)
+    # Chassis flows into a skeletal stock.
+    b.prism("Body", [(-0.140, top - 0.070), (0.090, top - 0.072), (0.330, top - 0.054), (0.345, top - 0.030),
+                     (-0.140, top - 0.032)], 0.040, "panel", bevel=0.004)
+    b.ribs("Body", 0.180, 0.300, top - 0.052, top - 0.036, 0.0425, 5, "rubber", lean=0.012, thickness=0.012)
+    b.prism("Body", [(-0.300, top - 0.018), (-0.130, top - 0.014), (-0.130, top - 0.034), (-0.300, top - 0.040)], 0.030, "panel",
+            bevel=0.004)
+    b.prism("Body", [(-0.300, top - 0.108), (-0.280, top - 0.112), (-0.130, top - 0.070), (-0.130, top - 0.054),
+                     (-0.300, top - 0.092)], 0.026, "polymer", bevel=0.003)
+    b.box("Body", -0.312, -0.298, top - 0.116, top - 0.010, 0.034, "rubber", bevel=0.003)
+    b.prism("Body", [(-0.250, top - 0.018), (-0.150, top - 0.014), (-0.160, top + 0.006), (-0.240, top + 0.004)], 0.030, "rubber",
+            bevel=0.005)
+    # Long fluted barrel and wide brake.
+    b.tube("Body", 0.180, 0.560, top - 0.020, 0.0115, "steel", radius_end=0.0095)
+    for i in range(6):
+        b.tube("Body", 0.360 + i * 0.026, 0.374 + i * 0.026, top - 0.020, 0.0122, "brushed")
+    b.prism("Body", [(0.556, top - 0.034), (0.618, top - 0.032), (0.618, top - 0.008), (0.556, top - 0.006)], 0.036, "steel",
+            bevel=0.004)
+    for y in (0.568, 0.584, 0.600):
+        b.prism("Body", [(y, top - 0.030), (y + 0.007, top - 0.030), (y + 0.010, top - 0.010), (y + 0.003, top - 0.010)], 0.0368,
+                "rubber", bevel=0.0005)
+    b.tube("Body", 0.612, 0.6195, top - 0.020, 0.0098, "rubber", bore=0.0085)
+    b.rail("Body", -0.100, 0.150, top + 0.001)
+    # Large optic. The tube is hollow at the eye end so the picture stays dark and clean.
+    b.tube("Body", -0.060, 0.120, -0.004, 0.0150, "polymer")
+    b.tube("Body", 0.110, 0.150, -0.004, 0.0150, "polymer", radius_end=0.0235)
+    b.tube("Body", 0.150, 0.196, -0.004, 0.0235, "polymer", bore=0.0210)
+    b.tube("Body", 0.166, 0.170, -0.004, 0.0212, "glass")
+    b.tube("Body", -0.104, -0.058, -0.004, 0.0195, "polymer")
+    b.tube("Body", -0.106, -0.103, -0.004, 0.0165, "glass")
+    b.tube("Body", -0.074, -0.064, -0.004, 0.0208, "rubber")
+    b.tube("Body", 0.188, 0.192, -0.004, 0.0243, "amber")
+    b.box("Body", 0.018, 0.042, 0.010, 0.022, 0.016, "brushed", bevel=0.003)
+    b.box("Body", 0.022, 0.038, -0.012, 0.004, 0.046, "brushed", bevel=0.003)
+    for y in (-0.040, 0.078):
+        b.box("Body", y, y + 0.018, top + 0.002, -0.014, 0.024, "steel")
+        b.tube("Body", y, y + 0.018, -0.004, 0.0172, "steel")
+    grip(b, -0.070, top - 0.064, 0.090, 0.016)
+    trigger_guard(b, -0.070, -0.008, top - 0.070)
+    for side in (-1, 1):
+        b.prism("Body", [(-0.110, top - 0.060), (0.060, top - 0.062), (0.074, top - 0.050), (-0.110, top - 0.048)], 0.002, "amber",
+                x=side * 0.0200, bevel=0.0005)
+    b.prism("Magazine", [(0.012, top - 0.066), (0.082, top - 0.066), (0.080, top - 0.116), (0.014, top - 0.120)], 0.026, "steel",
+            bevel=0.0025)
+    b.prism("Magazine", [(0.008, top - 0.114), (0.086, top - 0.110), (0.086, top - 0.122), (0.008, top - 0.127)], 0.030, "rubber")
+    b.box("Bolt", -0.052, -0.040, top - 0.024, top - 0.012, 0.070, "brushed", bevel=0.003)
+    b.tube("Bolt", -0.055, -0.037, top - 0.018, 0.0085, "rubber", x=0.039, bevel=0.003)
+    return (0, 0.619, top - 0.020)
+
+
+def build_p12(b):
+    top = -0.014
+    b.prism("Body", [(-0.082, top - 0.052), (0.118, top - 0.052), (0.126, top - 0.044), (0.126, top - 0.030), (-0.082, top - 0.030)],
+            0.029, "polymer", bevel=0.002)
+    b.box("Body", 0.054, 0.120, top - 0.056, top - 0.050, 0.020, "polymer")
+    b.ribs("Body", 0.060, 0.112, top - 0.060, top - 0.055, 0.019, 5, "polymer", thickness=0.0055)
+    b.tube("Body", 0.110, 0.137, top - 0.019, 0.0088, "brushed", bore=0.0066)
+    grip(b, -0.028, top - 0.048, 0.096, 0.026, width=0.030, depth=0.050)
+    trigger_guard(b, -0.028, 0.040, top - 0.050, drop=0.032)
+    b.pin("Body", 0.030, top - 0.042, 0.031, 0.0035, "brushed")
+    b.pin("Body", -0.052, top - 0.042, 0.031, 0.0035, "brushed")
+    # The slide is the moving part on the sidearm.
+    b.prism("Bolt", [(-0.088, top - 0.031), (0.122, top - 0.031), (0.130, top - 0.022), (0.126, top - 0.002), (0.120, top), (-0.082, top),
+                     (-0.088, top - 0.008)], 0.028, "steel", taper=0.74, bevel=0.0018)
+    b.ribs("Bolt", -0.076, -0.042, top - 0.027, top - 0.004, 0.0275, 6, "rubber", lean=0.005, thickness=0.0032)
+    b.ribs("Bolt", 0.086, 0.106, top - 0.027, top - 0.006, 0.0272, 4, "rubber", lean=0.005, thickness=0.0032)
+    for side in (-1, 1):
+        b.box("Bolt", -0.026, 0.062, top - 0.025, top - 0.017, 0.0015, "panel", x=side * 0.0132, bevel=0.0004)
+        b.box("Bolt", 0.034, 0.062, top - 0.025, top - 0.017, 0.0018, "amber", x=side * 0.0133, bevel=0.0004)
+    for x in (-0.0065, 0.0065):
+        b.box("Bolt", -0.078, -0.070, top - 0.001, 0.000, 0.0058, "steel", x=x, bevel=0.0006)
+    b.box("Bolt", 0.110, 0.116, top - 0.001, -0.001, 0.0040, "amber", bevel=0.0005)
+    b.prism("Magazine", [(-0.040, top - 0.132), (-0.080, top - 0.132), (-0.084, top - 0.148), (-0.038, top - 0.146)], 0.032, "rubber",
+            bevel=0.002)
+    b.prism("Magazine", [(-0.036, top - 0.070), (-0.066, top - 0.070), (-0.078, top - 0.140), (-0.048, top - 0.140)], 0.021, "steel")
+    return (0, 0.137, top - 0.019)
+
+
+DESIGNS = {"vx4": build_vx4, "k9": build_k9, "raptor": build_raptor, "p12": build_p12}
+
+
+# ---------------------------------------------------------------- baking and export
+
+def unwrap(objects):
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in objects:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.003, scale_to_bounds=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def bake(builder, objects, folder):
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.render.bake.margin = 4
+    images = {}
+    for channel in ("color", "roughness", "metallic", "normal"):
+        image = bpy.data.images.new(channel, TEXTURE_SIZE, TEXTURE_SIZE)
+        image.colorspace_settings.name = "sRGB" if channel == "color" else "Non-Color"
+        for surface in builder.surfaces.values():
+            surface["target"].image = image
+            links = surface["material"].node_tree.links
+            if channel == "normal":
+                links.new(surface["bsdf"].outputs[0], surface["out"].inputs[0])
+            else:
+                links.new(surface[channel], surface["emit"].inputs[0])
+                links.new(surface["emit"].outputs[0], surface["out"].inputs[0])
+        scene.cycles.samples = 12 if channel == "color" else 4
+        bpy.ops.object.bake(type="NORMAL" if channel == "normal" else "EMIT")
+        image.filepath_raw = os.path.join(folder, f"{channel}.jpg")
+        image.file_format = "JPEG"
+        scene.render.image_settings.quality = 92
+        image.save(quality=92)
+        images[channel] = image
+    return images
+
+
+def baked_material(name, images):
+    material = bpy.data.materials.new(f"{name}_surface")
+    material.use_nodes = True
+    nodes, links = material.node_tree.nodes, material.node_tree.links
+    bsdf = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
+    uv = nodes.new("ShaderNodeUVMap")
+    uv.uv_map = "UVMap"
+
+    def texture(channel):
+        node = nodes.new("ShaderNodeTexImage")
+        node.image = images[channel]
+        links.new(uv.outputs[0], node.inputs[0])
+        return node.outputs["Color"]
+    links.new(texture("color"), bsdf.inputs["Base Color"])
+    links.new(texture("roughness"), bsdf.inputs["Roughness"])
+    links.new(texture("metallic"), bsdf.inputs["Metallic"])
+    normal = nodes.new("ShaderNodeNormalMap")
+    normal.uv_map = "UVMap"
+    links.new(texture("normal"), normal.inputs["Color"])
+    links.new(normal.outputs[0], bsdf.inputs["Normal"])
+    return material
+
+
+def render_preview(path, camera_location, look_at, lens):
+    scene = bpy.context.scene
+    world = bpy.data.worlds.new("w")
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs[0].default_value = (0.035, 0.04, 0.05, 1)
+    scene.world = world
+    for location, energy, size, color in (((0.7, 0.3, 0.8), 14, 0.5, (1, 0.9, 0.78)), ((-0.9, 0.1, 0.3), 9, 0.7, (0.6, 0.75, 1)),
+                                          ((0.1, -0.6, 0.7), 6, 0.4, (1, 1, 1))):
+        light = bpy.data.lights.new("l", "AREA")
+        light.energy, light.size, light.color = energy, size, color
+        obj = bpy.data.objects.new("l", light)
+        obj.location = location
+        obj.rotation_euler = (Vector((0, 0.1, -0.05)) - Vector(location)).to_track_quat("-Z", "Y").to_euler()
+        scene.collection.objects.link(obj)
+    camera = bpy.data.objects.new("c", bpy.data.cameras.new("c"))
+    camera.data.lens = lens
+    camera.data.clip_start = 0.005
+    camera.location = camera_location
+    camera.rotation_euler = (Vector(look_at) - Vector(camera_location)).to_track_quat("-Z", "Y").to_euler()
+    scene.collection.objects.link(camera)
+    scene.camera = camera
+    scene.render.resolution_x, scene.render.resolution_y = 1100, 560
+    scene.cycles.samples = 48
+    scene.cycles.use_denoising = False
+    scene.view_settings.view_transform = "AgX"
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+
+
+def generate(name, out, preview):
+    reset()
+    builder = Builder()
+    muzzle = DESIGNS[name](builder)
+    objects, tip = builder.finish(muzzle)
+    unwrap(objects)
+    with tempfile.TemporaryDirectory() as folder:
+        images = bake(builder, objects, folder)
+        material = baked_material(name, images)
+        for obj in objects:
+            obj.data.materials.clear()
+            obj.data.materials.append(material)
+            for polygon in obj.data.polygons:
+                polygon.material_index = 0
+        root = bpy.data.objects.new(name.upper(), None)
+        bpy.context.scene.collection.objects.link(root)
+        for obj in (*objects, tip):
+            obj.parent = root
+        triangles = sum(len(p.vertices) - 2 for o in objects for p in o.data.polygons)
+        os.makedirs(out, exist_ok=True)
+        path = os.path.abspath(os.path.join(out, f"{name}.usdz"))
+        bpy.ops.wm.usd_export(filepath=path, export_textures_mode="NEW", export_materials=True,
+                              generate_preview_surface=True, convert_orientation=True,
+                              export_global_forward_selection="NEGATIVE_Z", export_global_up_selection="Y",
+                              export_animation=False, export_lights=False, export_cameras=False,
+                              triangulate_meshes=True, root_prim_path="/" + name.upper())
+        print(f"{name}: {triangles} triangles, {os.path.getsize(path) / 1e6:.1f} MB")
+        if preview:
+            os.makedirs(preview, exist_ok=True)
+            render_preview(os.path.join(preview, f"{name}_side.png"), (0.95, 0.35, 0.12), (0, 0.09, -0.075), 38)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", default="StrikeAR/Resources/Models")
+    parser.add_argument("--only", choices=DESIGNS)
+    parser.add_argument("--preview")
+    parser.add_argument("--texture-size", type=int, default=TEXTURE_SIZE)
+    options = parser.parse_args()
+    TEXTURE_SIZE = options.texture_size
+    for design in [options.only] if options.only else DESIGNS:
+        generate(design, options.out, options.preview)

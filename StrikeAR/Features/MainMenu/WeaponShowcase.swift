@@ -1,0 +1,105 @@
+import Combine
+import RealityKit
+import StrikeCore
+import SwiftUI
+
+/// Interactive weapon display in the armory: drag to rotate, drifts slowly when left alone.
+struct WeaponShowcase: UIViewRepresentable {
+    let weapon: WeaponID
+    var reducedMotion = false
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> ARView { context.coordinator.makeView() }
+
+    func updateUIView(_ view: ARView, context: Context) { context.coordinator.show(weapon, reducedMotion: reducedMotion) }
+
+    static func dismantleUIView(_ view: ARView, coordinator: Coordinator) { coordinator.stop() }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        private var view: ARView?
+        private let pivot = Entity()
+        private var current: WeaponID?
+        private var models: [WeaponID: WeaponModel] = [:]
+        private var subscription: (any Cancellable)?
+        private var yaw: Float = 0.9
+        private var pitch: Float = 0.08
+        private var spin: Float = 0
+        private var clock: Float = 0
+        private var isDragging = false
+        private var reducedMotion = false
+
+        func makeView() -> ARView {
+            #if targetEnvironment(simulator)
+            let view = ARView(frame: .zero)
+            #else
+            let view = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
+            #endif
+            view.environment.background = .color(UIColor(red: 0.035, green: 0.043, blue: 0.055, alpha: 1))
+            let world = AnchorEntity(world: SIMD3<Float>.zero)
+            let center: SIMD3<Float> = [0, 1.3, 0]
+            world.addChild(ArmorySet.makeRoom())
+            ArmorySet.makeLights(target: center).forEach { world.addChild($0) }
+            pivot.position = center
+            world.addChild(pivot)
+            let camera = PerspectiveCamera()
+            camera.camera.fieldOfViewInDegrees = 34
+            camera.look(at: center + [0, -0.03, 0], from: center + [0, 0.05, 1.25], relativeTo: nil)
+            world.addChild(camera)
+            view.scene.addAnchor(world)
+            view.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(pan(_:))))
+            subscription = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] event in
+                self?.update(dt: Float(event.deltaTime))
+            }
+            Task { [weak view] in
+                if let environment = await ArmorySet.makeEnvironment() { view?.environment.lighting.resource = environment }
+            }
+            self.view = view
+            return view
+        }
+
+        func show(_ weapon: WeaponID, reducedMotion: Bool) {
+            self.reducedMotion = reducedMotion
+            guard weapon != current else { return }
+            current = weapon
+            Task {
+                let model: WeaponModel
+                if let cached = models[weapon] { model = cached } else { model = await WeaponModel.load(weapon) }
+                models[weapon] = model
+                // The selection may have changed while loading.
+                guard current == weapon else { return }
+                pivot.children.removeAll()
+                let bounds = model.root.visualBounds(relativeTo: model.root)
+                model.root.position = -bounds.center
+                pivot.addChild(model.root)
+                pivot.scale = SIMD3(repeating: min(1.6, 0.62 / max(0.1, bounds.extents.z)))
+            }
+        }
+
+        func stop() {
+            subscription?.cancel()
+            subscription = nil
+        }
+
+        private func update(dt: Float) {
+            clock += dt
+            if !isDragging {
+                spin *= exp(-3 * dt)
+                yaw += (spin + (reducedMotion ? 0 : 0.12)) * dt
+                pitch += (0.08 - pitch) * min(1, dt * 1.5)
+            }
+            pivot.orientation = simd_quatf(angle: pitch, axis: [1, 0, 0]) * simd_quatf(angle: yaw, axis: [0, 1, 0])
+            if !reducedMotion { pivot.position.y = 1.3 + sin(clock * 0.8) * 0.006 }
+        }
+
+        @objc private func pan(_ gesture: UIPanGestureRecognizer) {
+            let move = gesture.translation(in: gesture.view), velocity = gesture.velocity(in: gesture.view)
+            gesture.setTranslation(.zero, in: gesture.view)
+            yaw += Float(move.x) * 0.008
+            pitch = min(0.9, max(-0.9, pitch + Float(move.y) * 0.006))
+            isDragging = gesture.state == .began || gesture.state == .changed
+            if gesture.state == .ended { spin = Float(velocity.x) * 0.008 }
+        }
+    }
+}

@@ -178,6 +178,22 @@ final class NetworkingTests: XCTestCase {
         XCTAssertNil(room.clients[2]?.snapshot)
     }
 
+    func testRematchFromResultsStartsFresh() throws {
+        var room = LoopbackRoom()
+        room.route(room.host.setConfig(MatchConfig(scoreLimit: 1)))
+        try room.startTwoPlayerMatch()
+        let firstMatch = room.clients[2]!.matchID
+        room.route(room.host.endMatch(now: room.now))
+        XCTAssertNotNil(room.clients[2]?.snapshot?.result)
+        room.route(try room.host.startMatch(now: room.now))
+        XCTAssertNotEqual(room.clients[2]?.matchID, firstMatch)
+        XCTAssertNil(room.clients[2]?.snapshot?.result)
+        XCTAssertEqual(room.events[2]?.filter { $0 == .matchStarted }.count, 2)
+        room.advance(8)
+        room.shoot(1, at: PlayerID(2), id: 1)
+        XCTAssertEqual(room.clients[2]?.me?.health, 15, "Shot IDs restart with a new match")
+    }
+
     func testReplayedEnvelopeIsIgnored() throws {
         var room = LoopbackRoom()
         try room.startTwoPlayerMatch()

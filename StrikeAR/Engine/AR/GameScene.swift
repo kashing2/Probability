@@ -1,0 +1,319 @@
+import ARKit
+import AVFoundation
+import Combine
+import RealityKit
+import StrikeCore
+
+/// Owns the 3D view: camera or simulated room, first-person weapon, targets and effects.
+@MainActor
+final class GameScene {
+    struct Frame {
+        var now: TimeInterval
+        var dt: Double
+        var cameraPosition: Vec3
+        /// Radians, 0 = -Z.
+        var cameraYaw: Double
+        var yawRate: Double
+        var pitchRate: Double
+    }
+
+    let view: ARView
+    let status = CameraStatus()
+    let tracking: any TrackingProvider
+    /// True when the picture itself is synthetic.
+    let isSimulatedWorld: Bool
+    var onFrame: ((Frame) -> Void)?
+
+    private let weaponAnchor: AnchorEntity
+    private let effects = EffectsPool()
+    private let simulatedTracking: SimulatedTracking?
+    private let cameraTracking: CameraTracking?
+    private var simulatedCamera = SimulatedCamera()
+    private var simulatedCameraEntity: PerspectiveCamera?
+    private var weapon: WeaponModel?
+    private var models: [WeaponID: WeaponModel] = [:]
+    private var targets: [Int: TargetEntity] = [:]
+    private let targetsRoot = AnchorEntity(world: SIMD3<Float>.zero)
+    private var subscription: (any Cancellable)?
+    private var lastFrameAt: TimeInterval?
+    private var lastAngles: (yaw: Double, pitch: Double)?
+    private var profile = PerformanceProfile.preset(.high)
+    private var isRunning = false
+    private var lastRestartAt: TimeInterval = 0
+
+    /// - Parameter simulatedPlayers: replaces camera detections with synthetic people. Always on in the Simulator.
+    init(simulatedPlayers: Bool) {
+        #if targetEnvironment(simulator)
+        view = ARView(frame: .zero)
+        isSimulatedWorld = true
+        weaponAnchor = AnchorEntity(world: SIMD3<Float>.zero)
+        let simulated = SimulatedTracking()
+        simulatedTracking = simulated
+        cameraTracking = nil
+        tracking = simulated
+        #else
+        view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
+        isSimulatedWorld = false
+        weaponAnchor = AnchorEntity(.camera)
+        if simulatedPlayers {
+            let simulated = SimulatedTracking()
+            simulatedTracking = simulated
+            cameraTracking = nil
+            tracking = simulated
+        } else {
+            let camera = CameraTracking(session: view.session, status: status)
+            simulatedTracking = nil
+            cameraTracking = camera
+            tracking = camera
+        }
+        #endif
+        view.renderOptions.formUnion([.disableMotionBlur, .disableDepthOfField, .disableGroundingShadows, .disablePersonOcclusion])
+        view.scene.addAnchor(weaponAnchor)
+        view.scene.addAnchor(targetsRoot)
+        view.scene.addAnchor(effects.root)
+        weaponAnchor.addChild(effects.muzzleLight)
+        weaponAnchor.addChild(Self.makeKeyLight())
+        if isSimulatedWorld { buildSimulatedWorld() }
+    }
+
+    // MARK: Lifecycle
+
+    func start() {
+        guard !isRunning else { return }
+        isRunning = true
+        lastFrameAt = nil
+        subscription = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] event in
+            self?.update(dt: event.deltaTime)
+        }
+        startCamera()
+    }
+
+    func stop() {
+        guard isRunning else { return }
+        isRunning = false
+        subscription?.cancel()
+        subscription = nil
+        #if !targetEnvironment(simulator)
+        view.session.pause()
+        #endif
+    }
+
+    /// Re-runs the session after an error, a permission change or a new performance profile.
+    func startCamera() {
+        #if !targetEnvironment(simulator)
+        guard ARWorldTrackingConfiguration.isSupported else {
+            status.warning = .unsupported
+            return
+        }
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .denied, .restricted:
+            status.warning = .permissionDenied
+            return
+        default:
+            break
+        }
+        let configuration = ARWorldTrackingConfiguration()
+        configuration.environmentTexturing = .automatic
+        if profile.usesDepth, ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
+            configuration.frameSemantics.insert(.sceneDepth)
+        }
+        if profile.targetFrameRate <= 30,
+           let format = ARWorldTrackingConfiguration.supportedVideoFormats.first(where: { $0.framesPerSecond == 30 }) {
+            configuration.videoFormat = format
+        }
+        status.diagnostics.hasDepth = configuration.frameSemantics.contains(.sceneDepth)
+        view.session.run(configuration)
+        #endif
+    }
+
+    func apply(_ new: PerformanceProfile, reducedFlash: Bool) {
+        let needsRestart = isRunning && (new.targetFrameRate != profile.targetFrameRate || new.usesDepth != profile.usesDepth)
+        profile = new
+        effects.budget = new.particleBudget
+        effects.reducedFlash = reducedFlash
+        cameraTracking?.apply(new)
+        view.contentScaleFactor = UIScreen.main.scale * new.renderScale
+        if needsRestart { startCamera() }
+    }
+
+    func setDetectsPeople(_ enabled: Bool) { cameraTracking?.setDetectsPeople(enabled) }
+
+    // MARK: Geometry
+
+    /// Maps between camera image, screen and tracking space for the current layout.
+    var mapper: CoordinateMapper {
+        updateOrientation()
+        let size = view.bounds.size
+        if let cameraTracking {
+            return CoordinateMapper(imageSize: cameraTracking.imageSize, viewSize: size, orientation: cameraTracking.orientation)
+        }
+        return CoordinateMapper(imageSize: CGSize(width: 1920, height: 1440), viewSize: size, orientation: .sensorNative)
+    }
+
+    var reticlePoint: CGPoint { CGPoint(x: view.bounds.midX, y: view.bounds.midY) }
+
+    /// World-space ray through the reticle.
+    var aimRay: Ray? {
+        guard let ray = view.ray(through: reticlePoint) else { return nil }
+        return Ray(origin: Vec3(ray.origin), direction: Vec3(ray.direction))
+    }
+
+    private func updateOrientation() {
+        guard let orientation = view.window?.windowScene?.interfaceOrientation else { return }
+        cameraTracking?.setOrientation(orientation == .landscapeLeft ? .rotated180 : .sensorNative)
+    }
+
+    // MARK: Weapon
+
+    /// Loads every model the player may use, so switching never stalls.
+    func preload(_ weapons: [WeaponID]) async {
+        for id in weapons where models[id] == nil { models[id] = await WeaponModel.load(id) }
+    }
+
+    func showWeapon(_ id: WeaponID) {
+        guard let model = models[id], model !== weapon else { return }
+        weapon?.root.removeFromParent()
+        weapon = model
+        weaponAnchor.addChild(model.root)
+    }
+
+    func hideWeapon() {
+        weapon?.root.removeFromParent()
+        weapon = nil
+    }
+
+    func applyWeaponPose(_ pose: ViewModelPose, dt: Double) {
+        weapon?.apply(pose)
+        if let weapon { effects.muzzleLight.position = weapon.root.convert(position: weapon.muzzlePosition, to: weaponAnchor) }
+        effects.update(dt: Float(dt), muzzleGlow: pose.muzzleGlow)
+    }
+
+    /// Draws a paintball from the muzzle to `end`, or `range` metres along the reticle ray.
+    func launchPaintball(to end: Vec3?, range: Double = 12) {
+        guard let weapon, let ray = aimRay else { return }
+        let from = weapon.root.convert(position: weapon.muzzlePosition, to: nil)
+        effects.launch(from: from, to: SIMD3(end ?? ray.origin + ray.direction * range), splashes: end != nil)
+    }
+
+    // MARK: Targets
+
+    func addTarget(_ target: TrainingTarget) {
+        let entity = TargetEntity(target)
+        targets[target.id] = entity
+        targetsRoot.addChild(entity.root)
+    }
+
+    func updateTargets(_ list: [TrainingTarget], now: TimeInterval, dt: Double) {
+        for target in list { targets[target.id]?.update(position: target.position(at: now), dt: Float(dt)) }
+    }
+
+    func removeTarget(_ id: Int, burstAt point: Vec3?) {
+        targets.removeValue(forKey: id)?.root.removeFromParent()
+        if let point { effects.splash(at: SIMD3(point), strength: 1.4) }
+    }
+
+    func removeAllTargets() {
+        targets.values.forEach { $0.root.removeFromParent() }
+        targets.removeAll()
+    }
+
+    // MARK: Simulation
+
+    /// Simulator only: dragging looks around because there is no motion data.
+    func look(deltaX: Double, deltaY: Double) {
+        guard isSimulatedWorld else { return }
+        simulatedCamera.yaw -= deltaX * 0.004
+        simulatedCamera.pitch = min(1.2, max(-1.2, simulatedCamera.pitch - deltaY * 0.004))
+    }
+
+    private func buildSimulatedWorld() {
+        let world = AnchorEntity(world: SIMD3<Float>.zero)
+        world.addChild(ArmorySet.makeRoom(size: 14))
+        ArmorySet.makeLights(target: [0, 1.4, -2.5]).forEach { world.addChild($0) }
+        let camera = PerspectiveCamera()
+        camera.camera.near = 0.01
+        camera.camera.fieldOfViewInDegrees = Float(simulatedCamera.fieldOfView * 180 / .pi)
+        weaponAnchor.addChild(camera)
+        simulatedCameraEntity = camera
+        view.scene.addAnchor(world)
+        view.environment.background = .color(UIColor(white: 0.03, alpha: 1))
+        Task { [view] in
+            if let environment = await ArmorySet.makeEnvironment() { view.environment.lighting.resource = environment }
+        }
+    }
+
+    private static func makeKeyLight() -> Entity {
+        // Real rooms are often dim; this keeps the weapon readable without lighting anything else.
+        let light = PointLight()
+        light.light.intensity = 900
+        light.light.attenuationRadius = 1.4
+        light.position = [-0.15, 0.35, 0.05]
+        return light
+    }
+
+    // MARK: Frame
+
+    private func update(dt rawDelta: TimeInterval) {
+        let now = GameClock.now
+        // SceneEvents reports zero on the first frame.
+        let dt = lastFrameAt.map { now - $0 } ?? rawDelta
+        lastFrameAt = now
+        updateFrameRate(dt: dt)
+        if status.warning == .failed, now - lastRestartAt > 2 {
+            lastRestartAt = now
+            startCamera()
+        }
+
+        if isSimulatedWorld {
+            weaponAnchor.position = SIMD3(simulatedCamera.position)
+            weaponAnchor.orientation = simd_quatf(angle: Float(simulatedCamera.yaw), axis: [0, 1, 0])
+                * simd_quatf(angle: Float(simulatedCamera.pitch), axis: [1, 0, 0])
+        }
+        let transform = isSimulatedWorld ? weaponAnchor.transform : view.cameraTransform
+        let forward = transform.rotation.act([0, 0, -1])
+        let yaw = Double(atan2(-forward.x, -forward.z))
+        let pitch = Double(asin(min(1, max(-1, forward.y))))
+        var yawRate = 0.0, pitchRate = 0.0
+        if let last = lastAngles, dt > 0 {
+            yawRate = remainder(yaw - last.yaw, 2 * .pi) / dt
+            pitchRate = (pitch - last.pitch) / dt
+        }
+        lastAngles = (yaw, pitch)
+
+        if let simulatedTracking {
+            let mapper = mapper
+            var camera = simulatedCamera
+            if !isSimulatedWorld {
+                camera = SimulatedCamera(position: Vec3(transform.translation), yaw: yaw, pitch: pitch)
+            } else {
+                // Vision space covers the whole 4:3 image, the view only its aspect-fill crop.
+                camera.fieldOfView = 2 * atan(tan(simulatedCamera.fieldOfView / 2) * mapper.screenScale / max(1, Double(view.bounds.height)))
+            }
+            simulatedTracking.update(camera: camera, aspect: mapper.aspect, now: now)
+        } else {
+            updateOrientation()
+        }
+        onFrame?(Frame(now: now, dt: dt, cameraPosition: Vec3(transform.translation), cameraYaw: yaw,
+                       yawRate: yawRate, pitchRate: pitchRate))
+    }
+
+    private var frameCount = 0
+    private var frameWindow = 0.0
+
+    private func updateFrameRate(dt: Double) {
+        frameCount += 1
+        frameWindow += dt
+        guard frameWindow >= 0.5 else { return }
+        status.diagnostics.framesPerSecond = Double(frameCount) / frameWindow
+        frameCount = 0
+        frameWindow = 0
+    }
+}
+
+extension Vec3 {
+    init(_ v: SIMD3<Float>) { self.init(Double(v.x), Double(v.y), Double(v.z)) }
+}
+
+extension SIMD3 where Scalar == Float {
+    init(_ v: Vec3) { self.init(Float(v.x), Float(v.y), Float(v.z)) }
+}

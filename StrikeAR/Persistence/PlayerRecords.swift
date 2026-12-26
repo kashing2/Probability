@@ -1,0 +1,120 @@
+import Foundation
+import SwiftData
+import StrikeCore
+
+@Model
+final class PlayerProfile {
+    var nickname: String
+    var accentRaw: String
+    var primaryRaw: String
+    var secondaryRaw: String
+    var hasCompletedOnboarding: Bool
+
+    init(nickname: String = "PLAYER", accent: AccentColor = .amber, loadout: Loadout = Loadout()) {
+        self.nickname = nickname
+        accentRaw = accent.rawValue
+        primaryRaw = loadout.primary.rawValue
+        secondaryRaw = loadout.secondary.rawValue
+        hasCompletedOnboarding = false
+    }
+
+    var accent: AccentColor {
+        get { AccentColor(rawValue: accentRaw) ?? .amber }
+        set { accentRaw = newValue.rawValue }
+    }
+
+    var loadout: Loadout {
+        get { Loadout(primary: WeaponID(rawValue: primaryRaw) ?? .vx4, secondary: WeaponID(rawValue: secondaryRaw) ?? .p12) }
+        set {
+            primaryRaw = newValue.primary.rawValue
+            secondaryRaw = newValue.secondary.rawValue
+        }
+    }
+}
+
+@Model
+final class MatchRecord {
+    var playedAt: Date
+    var modeRaw: String
+    var isVictory: Bool
+    var eliminations: Int
+    var deaths: Int
+    var assists: Int
+    var shotsFired: Int
+    var hits: Int
+    var damageDealt: Int
+    var damageReceived: Int
+    var duration: Double
+
+    init(result: MatchResult, stats: PlayerStats, isVictory: Bool, playedAt: Date = .now) {
+        self.playedAt = playedAt
+        modeRaw = result.mode.rawValue
+        self.isVictory = isVictory
+        eliminations = stats.eliminations
+        deaths = stats.deaths
+        assists = stats.assists
+        shotsFired = stats.shotsFired
+        hits = stats.hits
+        damageDealt = stats.damageDealt
+        damageReceived = stats.damageReceived
+        duration = result.playedDuration
+    }
+}
+
+struct CareerSummary {
+    var matches = 0
+    var wins = 0
+    var eliminations = 0
+    var deaths = 0
+    var accuracy = 0.0
+}
+
+@MainActor
+final class PlayerStore {
+    private let container: ModelContainer
+    private var context: ModelContext { container.mainContext }
+    let profile: PlayerProfile
+
+    init(inMemory: Bool = false) {
+        let schema = Schema([PlayerProfile.self, MatchRecord.self])
+        func make(_ inMemory: Bool) throws -> ModelContainer {
+            try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)])
+        }
+        // An unreadable store must not stop the game; progress is then kept for this launch only.
+        if let persistent = try? make(inMemory) {
+            container = persistent
+        } else {
+            do { container = try make(true) } catch { fatalError("SwiftData schema is invalid: \(error)") }
+        }
+        if let existing = try? container.mainContext.fetch(FetchDescriptor<PlayerProfile>()).first {
+            profile = existing
+        } else {
+            profile = PlayerProfile()
+            container.mainContext.insert(profile)
+        }
+    }
+
+    func save() { try? context.save() }
+
+    func record(_ result: MatchResult, for player: PlayerID) {
+        guard let state = result.ranking.first(where: { $0.id == player }) else { return }
+        context.insert(MatchRecord(result: result, stats: state.stats, isVictory: result.isVictory(for: player)))
+        save()
+    }
+
+    func career() -> CareerSummary {
+        let records = (try? context.fetch(FetchDescriptor<MatchRecord>())) ?? []
+        var summary = CareerSummary()
+        var shots = 0, hits = 0
+        for r in records {
+            summary.matches += 1
+            summary.wins += r.isVictory ? 1 : 0
+            summary.eliminations += r.eliminations
+            summary.deaths += r.deaths
+            shots += r.shotsFired
+            hits += r.hits
+        }
+        summary.accuracy = shots > 0 ? Double(hits) / Double(shots) : 0
+        return summary
+    }
+}

@@ -157,6 +157,11 @@ public struct HostCoordinator: Sendable {
 
     public mutating func startMatch(now: TimeInterval) throws -> [HostOutput] {
         if let problem = startProblem() { throw problem }
+        // A rematch starts straight from the results screen; drop players who never came back.
+        for (id, entry) in roster where !entry.isConnected {
+            roster[id] = nil
+            members[id] = nil
+        }
         matchID = matchID == .max ? 1 : matchID + 1
         engine = MatchEngine(config: config, roster: lobby.roster, catalog: catalog, now: now)
         // The match ID changes, so everyone gets a fresh welcome first.
