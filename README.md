@@ -1,1 +1,39 @@
-# Probability
+# STRIKE AR
+
+A native iOS augmented-reality paintball game for a small group of friends in the same room. Each
+player looks through their iPhone, aims at the others and fires virtual paintballs. Players wear a
+printed QR card so the game knows who is who. There is no server, account, advertising or analytics.
+
+**Status:** all planned screens and rules are written and the game logic is tested, but the iOS app
+has not been compiled with Xcode or run on a phone yet. See [PROGRESS.md](PROGRESS.md).
+
+## What you need
+
+- iPhone with iOS 18 or later. LiDAR is optional and only adds obstacle checks.
+- For multiplayer: 2 to 6 iPhones on one Wi-Fi network, and a printed card set (made in the app).
+- To build: a Mac with Xcode 26, or GitHub Actions. An Apple ID is needed to install on a phone.
+
+## Start here
+
+| I want to | Read |
+|---|---|
+| Build or run the app | [Documentation/BUILD.md](Documentation/BUILD.md) |
+| Install it on an iPhone | [Documentation/SIGNING.md](Documentation/SIGNING.md) |
+| Run the tests | [Documentation/TESTING.md](Documentation/TESTING.md) |
+| Check it on real phones | [DEVICE_TEST_CHECKLIST.md](DEVICE_TEST_CHECKLIST.md) |
+| Understand the code | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| See what is missing | [KNOWN_ISSUES.md](KNOWN_ISSUES.md), [ROADMAP.md](ROADMAP.md) |
+
+## How a match works
+
+1. One player taps CREATE ROOM. The others tap JOIN ROOM and type the room code or scan the invite.
+2. Print the cards from the lobby and wear the one with your number, front and back, at chest height.
+3. The host picks the mode and starts: Free For All, Team Deathmatch or Last Player Standing.
+
+Only the torso, arms and legs can be hit. Heads are never a target, and people without a confirmed
+card can never be hit.
+
+## Playing safely
+
+Play in a private, enclosed, well-lit space without stairs, traffic or trip hazards. Do not run while
+looking at the screen. Everyone being aimed at must have agreed to play.
