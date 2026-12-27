@@ -26,7 +26,9 @@ public struct WeaponStateMachine: Sendable {
     public private(set) var state: WeaponState
     public private(set) var current: WeaponID
     public private(set) var ammo: [WeaponID: AmmoCount]
-    public let loadout: Loadout
+    public private(set) var loadout: Loadout
+    /// Rounds that follow from the last trigger pull.
+    private var burstLeft = 0
     private let catalog: WeaponCatalog
 
     public init(loadout: Loadout, catalog: WeaponCatalog = .standard, now: TimeInterval) {
@@ -59,7 +61,12 @@ public struct WeaponStateMachine: Sendable {
             return [.equipped(current)]
         case .firing(let until) where now >= until:
             settle()
-            return []
+            guard burstLeft > 0, state == .idle else {
+                burstLeft = 0
+                return []
+            }
+            burstLeft -= 1
+            return [shoot(now: now, isLast: burstLeft == 0)]
         case .reloading(_, let until) where now >= until:
             finishReload()
             settle()
@@ -87,10 +94,16 @@ public struct WeaponStateMachine: Sendable {
         default:
             return events
         }
-        ammo[current, default: AmmoCount(magazine: 0, reserve: 0)].magazine -= 1
-        state = .firing(until: now + definition.fireInterval)
-        events.append(.fired(current, remaining: currentAmmo.magazine))
+        burstLeft = (definition.burst?.count ?? 1) - 1
+        events.append(shoot(now: now, isLast: burstLeft == 0))
         return events
+    }
+
+    private mutating func shoot(now: TimeInterval, isLast: Bool) -> WeaponEvent {
+        ammo[current, default: AmmoCount(magazine: 0, reserve: 0)].magazine -= 1
+        let rest = isLast ? definition.burst?.pause ?? definition.fireInterval : definition.fireInterval
+        state = .firing(until: now + rest)
+        return .fired(current, remaining: currentAmmo.magazine)
     }
 
     public mutating func reload(now: TimeInterval) -> [WeaponEvent] {
@@ -100,6 +113,7 @@ public struct WeaponStateMachine: Sendable {
         case .idle, .empty, .firing: break
         default: return events
         }
+        burstLeft = 0
         state = .reloading(started: now, until: now + definition.reloadDuration)
         events.append(.reloadStarted(current, duration: definition.reloadDuration))
         return events
@@ -119,6 +133,7 @@ public struct WeaponStateMachine: Sendable {
         case .reloading: events.append(.reloadCancelled(current))
         default: break
         }
+        burstLeft = 0
         state = .switching(to: target, until: now + 0.22)
         events.append(.switchStarted(from: current, to: target))
         return events
@@ -127,15 +142,22 @@ public struct WeaponStateMachine: Sendable {
     /// Pausing or losing tracking lowers the weapon. Has no effect once eliminated.
     public mutating func setDisabled(_ disabled: Bool) {
         if disabled, state != .eliminated {
+            burstLeft = 0
             state = .disabled
         } else if !disabled, state == .disabled {
             settle()
         }
     }
 
-    public mutating func eliminate() { state = .eliminated }
+    public mutating func eliminate() {
+        burstLeft = 0
+        state = .eliminated
+    }
 
-    public mutating func respawn(now: TimeInterval) {
+    /// Starts over with full magazines, optionally with other weapons.
+    public mutating func respawn(with new: Loadout? = nil, now: TimeInterval) {
+        burstLeft = 0
+        if let new { loadout = new }
         ammo = Dictionary(uniqueKeysWithValues: loadout.weapons.map { ($0, catalog[$0].fullAmmo) })
         current = loadout.primary
         state = .equipping(until: now + definition.equipDuration)

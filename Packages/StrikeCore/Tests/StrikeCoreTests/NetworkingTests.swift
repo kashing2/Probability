@@ -149,6 +149,29 @@ final class NetworkingTests: XCTestCase {
         XCTAssertEqual(room.events[7], [.rejected(.roomFull)])
     }
 
+    func testLoadoutChangedDuringAMatch() throws {
+        var room = LoopbackRoom()
+        try room.startTwoPlayerMatch()
+        let new = Loadout(primary: .atlas, secondary: .wasp)
+        room.send(2, .setLoadout(new))
+        XCTAssertEqual(room.clients[1]?.lobby?.roster.last?.loadout, new)
+        XCTAssertEqual(room.clients[2]?.me?.loadout.primary, .raptor)
+        room.shoot(1, at: PlayerID(2), id: 1)
+        room.advance(1.5)
+        room.shoot(1, at: PlayerID(2), id: 2)
+        XCTAssertEqual(room.clients[2]?.me?.isAlive, false)
+        room.advance(6)
+        XCTAssertEqual(room.clients[2]?.me?.loadout, new)
+    }
+
+    func testShuffledTeamsAreEven() {
+        var room = LoopbackRoom()
+        for peer in 1...5 { room.join(peer) }
+        for peer in 1...5 { room.send(peer, .setTeam(.alpha)) }
+        room.route(room.host.shuffleTeams())
+        XCTAssertEqual(room.clients[3]?.lobby?.roster.filter { $0.team == .alpha }.count, 3)
+    }
+
     func testStartRequirements() {
         var room = LoopbackRoom()
         room.join(1)

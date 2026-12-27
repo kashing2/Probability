@@ -35,6 +35,8 @@ public struct MatchEngine: Sendable {
     private var activeTime: TimeInterval = 0
     private var lastTick: TimeInterval
     private var links: [PlayerID: Set<PlayerID>] = [:]
+    /// Chosen during the match, used from the next respawn on.
+    private var nextLoadouts: [PlayerID: Loadout] = [:]
 
     public init(config: MatchConfig, roster: [RosterEntry], catalog: WeaponCatalog = .standard,
                 limits: Limits = Limits(), requiresLink: Bool = false, now: TimeInterval) {
@@ -44,8 +46,10 @@ public struct MatchEngine: Sendable {
         phase = requiresLink ? .linking([]) : .countdown(startsAt: now + config.countdown)
         lastTick = now
         for entry in roster {
-            states[entry.id] = PlayerState(entry: entry, health: config.maxHealth)
-            ledgers[entry.id] = AmmoLedger(loadout: entry.loadout, catalog: catalog)
+            var state = PlayerState(entry: entry, health: config.maxHealth)
+            if config.mode == .gunGame { state.loadout = Self.ladderLoadout(step: 0) }
+            states[entry.id] = state
+            ledgers[entry.id] = AmmoLedger(loadout: state.loadout, catalog: catalog)
         }
     }
 
@@ -95,6 +99,7 @@ public struct MatchEngine: Sendable {
             state.respawnAt = nil
             state.health = config.maxHealth
             state.protectedUntil = now + config.spawnProtection
+            if let next = nextLoadouts.removeValue(forKey: id) { state.loadout = next }
             states[id] = state
             ledgers[id] = AmmoLedger(loadout: state.loadout, catalog: catalog)
             contributions[id] = nil
@@ -110,6 +115,28 @@ public struct MatchEngine: Sendable {
             events += forfeit(id)
         }
         return events
+    }
+
+    // MARK: Weapons
+
+    /// Takes effect at the next respawn, so nobody can swap weapons in the middle of a fight.
+    public mutating func setNextLoadout(_ loadout: Loadout, for id: PlayerID) {
+        guard states[id] != nil, config.mode.usesLoadouts else { return }
+        nextLoadouts[id] = loadout
+    }
+
+    private static func ladderLoadout(step: Int) -> Loadout {
+        let weapon = GameMode.ladder[min(step, GameMode.ladder.count - 1)]
+        return Loadout(primary: weapon, secondary: weapon)
+    }
+
+    /// Hands out the weapon for the number of eliminations so far.
+    private mutating func advanceLadder(_ id: PlayerID) {
+        guard config.mode == .gunGame, let state = states[id] else { return }
+        let loadout = Self.ladderLoadout(step: state.stats.eliminations)
+        guard loadout != state.loadout else { return }
+        states[id]?.loadout = loadout
+        ledgers[id] = AmmoLedger(loadout: loadout, catalog: catalog)
     }
 
     // MARK: Linking
@@ -281,11 +308,17 @@ public struct MatchEngine: Sendable {
                                     now: TimeInterval) -> [MatchEvent] {
         states[targetID]?.isAlive = false
         states[targetID]?.stats.deaths += 1
+        states[targetID]?.stats.streak = 0
         states[targetID]?.respawnAt = config.mode.allowsRespawn ? now + config.respawnDelay : nil
 
         let isTeamKill = config.mode.isTeamBased && states[targetID]?.team == states[shooterID]?.team
         if !isTeamKill {
             states[shooterID]?.stats.eliminations += 1
+            let streak = (states[shooterID]?.stats.streak ?? 0) + 1
+            states[shooterID]?.stats.streak = streak
+            let best = states[shooterID]?.stats.bestStreak ?? 0
+            states[shooterID]?.stats.bestStreak = max(best, streak)
+            advanceLadder(shooterID)
             if config.mode.isTeamBased {
                 if states[shooterID]?.team == .alpha { alphaScore += 1 } else { bravoScore += 1 }
             }
@@ -308,6 +341,9 @@ public struct MatchEngine: Sendable {
         case .freeForAll:
             let best = states.values.map(\.stats.eliminations).max() ?? 0
             return best >= config.scoreLimit ? finish() : []
+        case .gunGame:
+            let best = states.values.map(\.stats.eliminations).max() ?? 0
+            return best >= GameMode.ladder.count ? finish() : []
         case .teamDeathmatch:
             return max(alphaScore, bravoScore) >= config.scoreLimit ? finish() : []
         case .lastPlayerStanding:
@@ -345,7 +381,7 @@ public struct MatchEngine: Sendable {
         case .lastPlayerStanding:
             let alive = remaining.filter(\.isAlive)
             return alive.count == 1 ? .player(alive[0].id) : .draw
-        case .freeForAll:
+        case .freeForAll, .gunGame:
             guard remaining.count > 1 else { return .player(first.id) }
             let second = remaining[1]
             let tied = first.stats.eliminations == second.stats.eliminations

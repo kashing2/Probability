@@ -6,7 +6,7 @@ import Foundation
 public struct TrackingConfig: Codable, Equatable, Sendable {
     public var minimumJointConfidence = 0.3
     /// Low-pass time constant for joint positions.
-    public var smoothingTime: TimeInterval = 0.06
+    public var smoothingTime: TimeInterval = 0.035
     /// Maximum match distance, in torso lengths.
     public var matchRadius = 1.4
     public var duplicateOverlap = 0.6
@@ -15,7 +15,9 @@ public struct TrackingConfig: Codable, Equatable, Sendable {
     /// Torso overlap at which two people can no longer be told apart.
     public var ambiguityContainment = 0.35
     /// How long an identity survives on a continuous track while the phone's position is unknown.
-    public var identityHalfLife: TimeInterval = 1.2
+    public var identityHalfLife: TimeInterval = 4
+    /// What one sighting of the phone somewhere else leaves of an identity. A single bad frame must not undo it.
+    public var identityKeptOnMismatch = 0.75
     public var minimumIdentityConfidence = 0.55
     public var identityGainPerSighting = 0.25
     /// How much better the best match must be than the next one.
@@ -29,6 +31,10 @@ public struct TrackingConfig: Codable, Equatable, Sendable {
     /// Below this torso-colour similarity the track probably jumped to someone else.
     public var minimumColorSimilarity = 0.45
     public var maximumSnapshotAge: TimeInterval = 0.25
+    /// How long a body that detection lost can still be hit where it was last seen.
+    public var maximumCoast: TimeInterval = 0.2
+    /// Bodies differing this much in apparent size stand at clearly different distances.
+    static let clearSizeRatio = 1.4
 
     public init() {}
 }
@@ -249,13 +255,20 @@ public struct PlayerTracker: Sendable {
         for i in tracks.indices {
             for j in tracks.indices where j > i {
                 guard let a = tracks[i].pose.torsoBounds, let b = tracks[j].pose.torsoBounds,
-                      a.containment(with: b) > config.ambiguityContainment else { continue }
+                      a.containment(with: b) > config.ambiguityContainment,
+                      !areAtDifferentDistances(tracks[i], tracks[j]) else { continue }
                 for k in [i, j] {
                     tracks[k].isAmbiguous = true
                     tracks[k].clearIdentity()
                 }
             }
         }
+    }
+
+    /// Someone small in the background cannot be mistaken for the person in front.
+    private func areAtDifferentDistances(_ a: Track, _ b: Track) -> Bool {
+        guard let x = a.pose.torsoLength, let y = b.pose.torsoLength else { return false }
+        return max(x, y) > min(x, y) * TrackingConfig.clearSizeRatio
     }
 
     private mutating func applyPhones(_ phones: [PhoneSighting], timestamp: TimeInterval) {
@@ -266,7 +279,7 @@ public struct PlayerTracker: Sendable {
                 .sorted { $0.mismatch < $1.mismatch }
             // The phone is demonstrably somewhere else, so this body is losing its claim to be that player.
             for index in seen where tracks[index].candidate == phone.player && !fits.contains(where: { $0.index == index }) {
-                tracks[index].identityConfidence *= 0.5
+                tracks[index].identityConfidence *= config.identityKeptOnMismatch
             }
             guard let best = fits.first, !tracks[best.index].isAmbiguous else { continue }
             // Two bodies that fit almost equally well prove nothing.

@@ -77,7 +77,12 @@ public struct HostCoordinator: Sendable {
         case .setTeam(let team):
             return updateLobby(id) { $0.team = team }
         case .setLoadout(let loadout):
-            return updateLobby(id) { $0.loadout = loadout }
+            guard isMatchRunning else { return updateLobby(id) { $0.loadout = loadout } }
+            // The roster keeps it for the next match as well.
+            guard roster[id]?.loadout != loadout else { return [] }
+            roster[id]?.loadout = loadout
+            engine?.setNextLoadout(loadout, for: id)
+            return broadcastLobby()
         case .leave:
             return remove(id, now: now) + [.disconnect(peer)]
         case .setSpace(let space):
@@ -141,6 +146,13 @@ public struct HostCoordinator: Sendable {
     public mutating func setConfig(_ newConfig: MatchConfig) -> [HostOutput] {
         guard !isMatchRunning else { return [] }
         config = newConfig
+        return broadcastLobby()
+    }
+
+    /// Deals everyone into two teams at random, as evenly as possible.
+    public mutating func shuffleTeams() -> [HostOutput] {
+        guard !isMatchRunning else { return [] }
+        for (i, id) in roster.keys.sorted().shuffled().enumerated() { roster[id]?.team = i.isMultiple(of: 2) ? .alpha : .bravo }
         return broadcastLobby()
     }
 

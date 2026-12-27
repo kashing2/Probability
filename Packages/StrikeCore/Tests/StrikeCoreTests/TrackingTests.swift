@@ -135,7 +135,7 @@ final class TrackingTests: XCTestCase {
         guard case .identified = advance(to: 1.5) else { return XCTFail("Should bridge half a second without a position") }
         let late = advance(to: 6)
         if case .identified = late { XCTFail("Identity must decay") }
-        XCTAssertEqual(advance(to: 14), .unknown)
+        XCTAssertEqual(advance(to: 24), .unknown)
     }
 
     func testOverlapInvalidatesBothPlayersUntilPhonesTellThemApart() {
@@ -211,6 +211,118 @@ final class TrackingTests: XCTestCase {
         guard case .hit = HitResolver().resolve(reticle: center, snapshot: s, reticleDepth: 4.9, now: 0.2) else { return XCTFail() }
     }
 
+    private func person(_ id: Int, x: Double, height: Double = 0.24, player: UInt8? = 2, seen: Double = 0, velocity: Double = 0) -> TrackedPerson {
+        TrackedPerson(id: id, pose: Figures.pose(x: x, height: height), velocity: CGPoint(x: velocity, y: 0), confidence: 0.9,
+                      identity: player.map { .identified(PlayerID($0), confidence: 0.9) } ?? .unknown, lastSeen: seen, distance: nil)
+    }
+
+    private func resolve(_ people: [TrackedPerson], x: Double = 0.6, y: Double = 0.5, tolerance: Double = HitResolver.standardTolerance) -> ShotResolution {
+        HitResolver().resolve(reticle: CGPoint(x: x, y: y), snapshot: TrackingSnapshot(timestamp: 0, people: people, phones: []), tolerance: tolerance, now: 0)
+    }
+
+    private func isHit(_ resolution: ShotResolution, on player: UInt8 = 2) -> Bool {
+        if case .hit(let claim) = resolution { claim.target == PlayerID(player) } else { false }
+    }
+
+    func testEdgeOfTheBodyCounts() {
+        // Between the arm and the torso, and just outside the arm.
+        for x in [0.6 + 0.24 * 0.72, 0.6 - 0.24 * 0.72] {
+            XCTAssertTrue(isHit(resolve([person(1, x: 0.6)], x: x)))
+            XCTAssertEqual(resolve([person(1, x: 0.6)], x: x, tolerance: 0), .miss)
+        }
+        XCTAssertEqual(resolve([person(1, x: 0.6)], x: 0.6 + 0.24 * 1.1), .miss)
+        XCTAssertTrue(isHit(resolve([person(1, x: 0.6, height: 0.04)], x: 0.6 + 0.04 * 0.85)), "Far away the joints are less exact")
+    }
+
+    func testHeadIsNamedInsteadOfMissed() {
+        XCTAssertEqual(resolve([person(1, x: 0.6)], y: 0.5 - 0.24 * 0.95), .headArea)
+        XCTAssertEqual(resolve([person(1, x: 0.6)], y: 0.5 - 0.24 * 0.95, tolerance: 1), .headArea, "No tolerance reaches the head")
+    }
+
+    func testNearestPersonIsTheTarget() {
+        let front = person(1, x: 0.6), far = person(2, x: 0.62, height: 0.12, player: 3)
+        XCTAssertTrue(isHit(resolve([far, front])))
+        XCTAssertEqual(resolve([person(1, x: 0.6, player: nil), far]), .unidentifiedTarget, "A bystander in front blocks the shot")
+        XCTAssertEqual(resolve([front, person(2, x: 0.62, player: 3)]), .ambiguousTarget)
+    }
+
+    func testSomeoneInTheBackgroundDoesNotEraseIdentity() {
+        var t = tracker()
+        var s = TrackingSnapshot.empty
+        for i in 0..<6 {
+            s = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6)), PersonDetection(pose: Figures.pose(x: 0.62, y: 0.45, height: 0.1))],
+                         phones: [Figures.phone(2, x: 0.6)], timestamp: Double(i) * 0.05)
+        }
+        XCTAssertTrue(isHit(HitResolver().resolve(reticle: center, snapshot: s, now: s.timestamp)))
+    }
+
+    func testOneBadPhoneFrameKeepsIdentity() {
+        var t = tracker()
+        for i in 0..<3 { _ = identified(&t, from: Double(i) * 0.24) }
+        let s = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6))], phones: [Figures.phone(2, x: 1.3)], timestamp: 0.72)
+        XCTAssertTrue(isHit(HitResolver().resolve(reticle: center, snapshot: s, now: 0.72)))
+    }
+
+    // MARK: Shots during movement
+
+    /// A body crossing the picture at `speed`, detected every `interval` with `delay` until the result is known.
+    private func fireWhileMoving(speed: Double, at fired: Double, offset: Double = 0, interval: Double = 0.05, delay: Double = 0.1) -> ShotResolution? {
+        var queue = ShotQueue()
+        var result: ShotResolution?
+        let x = { (time: Double) in 0.6 + (time - fired) * speed }
+        for i in 0..<120 {
+            let now = Double(i) * 0.01
+            let captured = ((now - delay) / interval).rounded(.down) * interval
+            if captured >= 0 {
+                queue.record(TrackingSnapshot(timestamp: captured, people: [person(1, x: x(captured), seen: captured)], phones: []))
+            }
+            if abs(now - fired) < 0.001 {
+                queue.add(.shot(AimedShot(id: 1, weapon: .vx4, firedAt: now, pictureTime: now, reticle: CGPoint(x: 0.6 + offset, y: 0.5))))
+            }
+            for case .shot(_, let resolution) in queue.drain(now: now) { result = resolution }
+        }
+        return result
+    }
+
+    func testAimIsJudgedAgainstThePictureOnScreen() throws {
+        // 1.6 picture heights a second: a brisk turn. The newest result is up to 0.15 s old, so the
+        // body is still 0.2 away from the reticle there.
+        XCTAssertEqual(resolve([person(1, x: 0.4)]), .miss, "What comparing with the newest result alone would say")
+        for fired in stride(from: 0.5, through: 0.56, by: 0.01) {
+            XCTAssertTrue(isHit(try XCTUnwrap(fireWhileMoving(speed: 1.6, at: fired))), "\(fired)")
+            XCTAssertEqual(fireWhileMoving(speed: 1.6, at: fired, offset: 0.4), .miss)
+        }
+    }
+
+    func testShotIsDecidedEvenWhenTrackingStops() {
+        var queue = ShotQueue()
+        queue.record(TrackingSnapshot(timestamp: 0, people: [person(1, x: 0.9)], phones: []))
+        let shot = AimedShot(id: 1, weapon: .vx4, firedAt: 0.1, pictureTime: 0.1, reticle: center)
+        queue.add(.shot(shot))
+        queue.add(.reloadStarted(.vx4, at: 0.15))
+        XCTAssertEqual(queue.drain(now: 0.2), [], "The reload may not overtake the shot")
+        XCTAssertEqual(queue.drain(now: 0.36), [.shot(shot, .trackingUnavailable), .reloadStarted(.vx4, at: 0.15)])
+        XCTAssertEqual(queue.drain(now: 0.4), [])
+    }
+
+    func testDroppedDetectionStillCounts() {
+        var queue = ShotQueue()
+        queue.record(TrackingSnapshot(timestamp: 0.05, people: [person(1, x: 0.6, seen: 0.05)], phones: []))
+        queue.record(TrackingSnapshot(timestamp: 0.1, people: [person(1, x: 0.6, seen: 0.05)], phones: []))
+        let shot = AimedShot(id: 1, weapon: .vx4, firedAt: 0.12, pictureTime: 0.1, reticle: center)
+        XCTAssertTrue(isHit(queue.preview(shot, now: 0.12)))
+        queue.record(TrackingSnapshot(timestamp: 0.4, people: [person(1, x: 0.6, seen: 0.05)], phones: []))
+        XCTAssertEqual(queue.preview(shot, now: 0.4), .miss)
+    }
+
+    func testUnknownPersonStaysUnknownWhileMoving() {
+        let before = TrackingSnapshot(timestamp: 0, people: [person(1, x: 0.5, player: nil)], phones: [])
+        let after = TrackingSnapshot(timestamp: 0.1, people: [person(1, x: 0.7, player: nil, seen: 0.1)], phones: [])
+        let middle = ShotQueue.between(before, after, at: 0.05)
+        XCTAssertEqual(Double(middle.people[0].pose.torsoCenter!.x), 0.6, accuracy: 1e-9)
+        XCTAssertEqual(HitResolver().resolve(reticle: center, snapshot: middle, now: 0.05), .unidentifiedTarget)
+    }
+
     func testHeadIsExcludedAndLimbsScore() {
         let pose = Figures.pose(x: 0.6)
         XCTAssertNil(HitRegionBuilder.zone(at: CGPoint(x: 0.6, y: 0.5 - 0.24 * 0.95), pose: pose))
@@ -246,7 +358,7 @@ final class HiddenTorsoTests: XCTestCase {
         guard case .hit(let claim) = resolve(s, 0.6, 0.55) else { return XCTFail("Got \(resolve(s, 0.6, 0.55))") }
         XCTAssertEqual(claim.target, PlayerID(2))
         XCTAssertEqual(claim.zone, .torso)
-        XCTAssertEqual(resolve(s, 0.6, 0.3), .miss, "The head stays excluded")
+        XCTAssertEqual(resolve(s, 0.6, 0.3), .headArea, "The head stays excluded")
         XCTAssertEqual(resolve(s, 0.95, 0.55), .miss)
     }
 

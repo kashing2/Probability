@@ -109,7 +109,7 @@ public struct BotClient: Sendable {
     private var shotID: UInt32 = 0
     private var shotsInMagazine: Int
     private var reloadUntil: TimeInterval = 0
-    private let weapon: WeaponDefinition
+    private var weapon: WeaponDefinition
     /// Chance that a shot is aimed well enough to claim a hit.
     private let skill: Double
 
@@ -148,6 +148,12 @@ public struct BotClient: Sendable {
         guard let due = nextShot else {
             nextShot = now + Double.random(in: 2...4, using: &generator)
             return output
+        }
+        // A gun game hands out other weapons.
+        if weapon.id != me.loadout.primary {
+            weapon = WeaponCatalog.standard[me.loadout.primary]
+            shotsInMagazine = weapon.magazineSize
+            reloadUntil = 0
         }
         guard now >= due, now >= reloadUntil else { return output }
         nextShot = now + Double.random(in: 1.5...3.5, using: &generator)

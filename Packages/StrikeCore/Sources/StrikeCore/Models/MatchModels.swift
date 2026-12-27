@@ -1,15 +1,33 @@
 import Foundation
 
 public enum GameMode: String, Codable, CaseIterable, Sendable {
-    case freeForAll, teamDeathmatch, lastPlayerStanding
+    case freeForAll, teamDeathmatch, gunGame, lastPlayerStanding
 
     public var displayName: String {
         switch self {
         case .freeForAll: "FREE FOR ALL"
         case .teamDeathmatch: "TEAM DEATHMATCH"
+        case .gunGame: "GUN GAME"
         case .lastPlayerStanding: "LAST PLAYER STANDING"
         }
     }
+
+    public var summary: String {
+        switch self {
+        case .freeForAll: "Everyone for themselves. First to the target wins."
+        case .teamDeathmatch: "Two teams share one score. Work together."
+        case .gunGame: "Every elimination hands you the next weapon. Finish them all to win."
+        case .lastPlayerStanding: "One life each. The last one in play wins."
+        }
+    }
+
+    /// Whether players bring their own weapons.
+    public var usesLoadouts: Bool { self != .gunGame }
+    /// Whether the host's elimination target applies.
+    public var usesScoreLimit: Bool { self == .freeForAll || self == .teamDeathmatch }
+
+    /// Weapons of a gun game, in order. One elimination with each wins.
+    public static let ladder: [WeaponID] = [.k9, .vx4, .triad, .breach, .atlas, .lynx, .wasp, .raptor, .magnus, .p12]
 
     public var isTeamBased: Bool { self == .teamDeathmatch }
     public var allowsRespawn: Bool { self != .lastPlayerStanding }
@@ -18,7 +36,7 @@ public enum GameMode: String, Codable, CaseIterable, Sendable {
 public struct MatchConfig: Codable, Equatable, Sendable {
     public var mode: GameMode = .freeForAll
     public var duration: TimeInterval = 300
-    /// Eliminations needed to win. Ignored by Last Player Standing.
+    /// Eliminations needed to win. Only used by modes with `usesScoreLimit`.
     public var scoreLimit = 15
     public var respawnDelay: TimeInterval = 5
     public var countdown: TimeInterval = 5
@@ -54,6 +72,9 @@ public struct PlayerStats: Codable, Equatable, Sendable {
     public var hits = 0
     public var damageDealt = 0
     public var damageReceived = 0
+    /// Most eliminations without being eliminated.
+    public var bestStreak = 0
+    public var streak = 0
 
     public init() {}
 
@@ -113,6 +134,39 @@ public struct MatchResult: Codable, Equatable, Sendable {
         case .team(let team): ranking.first { $0.id == player }?.team == team
         case .draw: false
         }
+    }
+}
+
+/// Something a player was best at.
+public enum Award: String, CaseIterable, Sendable {
+    case sharpshooter, heavyHitter, unstoppable, teamPlayer, survivor
+
+    public var displayName: String {
+        switch self {
+        case .sharpshooter: "SHARPSHOOTER"
+        case .heavyHitter: "HEAVY HITTER"
+        case .unstoppable: "UNSTOPPABLE"
+        case .teamPlayer: "TEAM PLAYER"
+        case .survivor: "SURVIVOR"
+        }
+    }
+}
+
+extension MatchResult {
+    /// Each award goes to one player who is alone at the top of it.
+    public var awards: [(award: Award, player: PlayerID, detail: String)] {
+        func best(_ award: Award, _ value: (PlayerStats) -> Double?, _ detail: (PlayerStats) -> String) -> (award: Award, player: PlayerID, detail: String)? {
+            let ranked = ranking.filter { !$0.hasForfeited }.compactMap { p in value(p.stats).map { (player: p, value: $0) } }.sorted { $0.value > $1.value }
+            guard let first = ranked.first, ranked.count < 2 || ranked[1].value < first.value else { return nil }
+            return (award, first.player.id, detail(first.player.stats))
+        }
+        return [
+            best(.sharpshooter, { $0.shotsFired >= 10 && $0.hits > 0 ? $0.accuracy : nil }, { "\(Int(($0.accuracy * 100).rounded()))% HIT" }),
+            best(.heavyHitter, { $0.damageDealt > 0 ? Double($0.damageDealt) : nil }, { "\($0.damageDealt) DAMAGE" }),
+            best(.unstoppable, { $0.bestStreak >= 2 ? Double($0.bestStreak) : nil }, { "\($0.bestStreak) IN A ROW" }),
+            best(.teamPlayer, { $0.assists > 0 ? Double($0.assists) : nil }, { "\($0.assists) ASSIST\($0.assists == 1 ? "" : "S")" }),
+            ranking.count > 2 ? best(.survivor, { -Double($0.deaths) }, { "OUT \($0.deaths) TIME\($0.deaths == 1 ? "" : "S")" }) : nil
+        ].compactMap { $0 }
     }
 }
 

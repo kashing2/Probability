@@ -16,6 +16,7 @@
     "aimZoom": 1.25,
     "effectiveRange": 14,
     "minimumRangeMultiplier": 0.7,
+    "aimTolerance": 0.12,
     "reticle": "cross",
     "recoil": {
       "kickBack": 0.022,
@@ -24,6 +25,38 @@
       "yawJitter": 0.7,
       "stiffness": 210,
       "damping": 20
+    }
+  },
+  {
+    "id": "triad",
+    "name": "TRIAD",
+    "weaponClass": "assault",
+    "summary": "Three rounds with every pull of the trigger.",
+    "damage": 27,
+    "magazineSize": 24,
+    "reserveAmmo": 96,
+    "infiniteReserve": false,
+    "isAutomatic": false,
+    "burst": {
+      "count": 3,
+      "pause": 0.34
+    },
+    "fireInterval": 0.065,
+    "reloadDuration": 2.0,
+    "equipDuration": 0.5,
+    "aimDuration": 0.22,
+    "aimZoom": 1.35,
+    "effectiveRange": 16,
+    "minimumRangeMultiplier": 0.7,
+    "aimTolerance": 0.12,
+    "reticle": "cross",
+    "recoil": {
+      "kickBack": 0.02,
+      "kickUp": 0.006,
+      "pitch": 2.0,
+      "yawJitter": 0.6,
+      "stiffness": 230,
+      "damping": 21
     }
   },
   {
@@ -43,6 +76,7 @@
     "aimZoom": 1.15,
     "effectiveRange": 8,
     "minimumRangeMultiplier": 0.55,
+    "aimTolerance": 0.12,
     "reticle": "circleDot",
     "recoil": {
       "kickBack": 0.014,
@@ -51,6 +85,90 @@
       "yawJitter": 1.0,
       "stiffness": 260,
       "damping": 22
+    }
+  },
+  {
+    "id": "breach",
+    "name": "BREACH",
+    "weaponClass": "shotgun",
+    "summary": "Wide and devastating within a few steps.",
+    "damage": 80,
+    "magazineSize": 6,
+    "reserveAmmo": 24,
+    "infiniteReserve": false,
+    "isAutomatic": false,
+    "fireInterval": 0.8,
+    "reloadDuration": 2.6,
+    "equipDuration": 0.65,
+    "aimDuration": 0.24,
+    "aimZoom": 1.1,
+    "effectiveRange": 3.5,
+    "minimumRangeMultiplier": 0.2,
+    "aimTolerance": 0.35,
+    "reticle": "circleDot",
+    "recoil": {
+      "kickBack": 0.07,
+      "kickUp": 0.022,
+      "pitch": 7.5,
+      "yawJitter": 0.9,
+      "stiffness": 130,
+      "damping": 15
+    }
+  },
+  {
+    "id": "atlas",
+    "name": "ATLAS",
+    "weaponClass": "support",
+    "summary": "A huge magazine for those who never let go.",
+    "damage": 22,
+    "magazineSize": 75,
+    "reserveAmmo": 150,
+    "infiniteReserve": false,
+    "isAutomatic": true,
+    "fireInterval": 0.1,
+    "reloadDuration": 4.2,
+    "equipDuration": 0.95,
+    "aimDuration": 0.38,
+    "aimZoom": 1.25,
+    "effectiveRange": 15,
+    "minimumRangeMultiplier": 0.7,
+    "aimTolerance": 0.12,
+    "reticle": "cross",
+    "recoil": {
+      "kickBack": 0.026,
+      "kickUp": 0.007,
+      "pitch": 2.0,
+      "yawJitter": 1.2,
+      "stiffness": 170,
+      "damping": 18
+    }
+  },
+  {
+    "id": "lynx",
+    "name": "LYNX",
+    "weaponClass": "precision",
+    "summary": "Quick, accurate single shots at a distance.",
+    "damage": 45,
+    "magazineSize": 10,
+    "reserveAmmo": 50,
+    "infiniteReserve": false,
+    "isAutomatic": false,
+    "fireInterval": 0.36,
+    "reloadDuration": 2.3,
+    "equipDuration": 0.65,
+    "aimDuration": 0.26,
+    "aimZoom": 1.6,
+    "effectiveRange": 24,
+    "minimumRangeMultiplier": 0.8,
+    "aimTolerance": 0.12,
+    "reticle": "chevron",
+    "recoil": {
+      "kickBack": 0.036,
+      "kickUp": 0.011,
+      "pitch": 4.0,
+      "yawJitter": 0.5,
+      "stiffness": 170,
+      "damping": 17
     }
   },
   {
@@ -70,6 +188,7 @@
     "aimZoom": 1.9,
     "effectiveRange": 30,
     "minimumRangeMultiplier": 0.85,
+    "aimTolerance": 0.12,
     "reticle": "chevron",
     "recoil": {
       "kickBack": 0.06,
@@ -97,6 +216,7 @@
     "aimZoom": 1.1,
     "effectiveRange": 9,
     "minimumRangeMultiplier": 0.6,
+    "aimTolerance": 0.12,
     "reticle": "dot",
     "recoil": {
       "kickBack": 0.026,
@@ -105,6 +225,62 @@
       "yawJitter": 0.8,
       "stiffness": 240,
       "damping": 20
+    }
+  },
+  {
+    "id": "magnus",
+    "name": "MAGNUS",
+    "weaponClass": "sidearm",
+    "summary": "Two good hits are enough. Make them count.",
+    "damage": 55,
+    "magazineSize": 7,
+    "reserveAmmo": 0,
+    "infiniteReserve": true,
+    "isAutomatic": false,
+    "fireInterval": 0.45,
+    "reloadDuration": 1.7,
+    "equipDuration": 0.36,
+    "aimDuration": 0.18,
+    "aimZoom": 1.15,
+    "effectiveRange": 10,
+    "minimumRangeMultiplier": 0.6,
+    "aimTolerance": 0.12,
+    "reticle": "dot",
+    "recoil": {
+      "kickBack": 0.05,
+      "kickUp": 0.022,
+      "pitch": 8.5,
+      "yawJitter": 0.9,
+      "stiffness": 160,
+      "damping": 16
+    }
+  },
+  {
+    "id": "wasp",
+    "name": "WASP",
+    "weaponClass": "sidearm",
+    "summary": "A pocket-sized storm for very close range.",
+    "damage": 13,
+    "magazineSize": 20,
+    "reserveAmmo": 0,
+    "infiniteReserve": true,
+    "isAutomatic": true,
+    "fireInterval": 0.06,
+    "reloadDuration": 1.5,
+    "equipDuration": 0.3,
+    "aimDuration": 0.13,
+    "aimZoom": 1.1,
+    "effectiveRange": 5,
+    "minimumRangeMultiplier": 0.45,
+    "aimTolerance": 0.12,
+    "reticle": "circleDot",
+    "recoil": {
+      "kickBack": 0.013,
+      "kickUp": 0.005,
+      "pitch": 1.6,
+      "yawJitter": 1.5,
+      "stiffness": 270,
+      "damping": 22
     }
   }
 ]

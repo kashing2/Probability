@@ -1,16 +1,18 @@
 import Foundation
 
 public enum WeaponID: String, Codable, CaseIterable, Sendable {
-    case vx4, k9, raptor, p12
+    case vx4, triad, k9, breach, atlas, lynx, raptor, p12, magnus, wasp
 }
 
-public enum WeaponClass: String, Codable, Sendable {
-    case assault, smg, precision, sidearm
+public enum WeaponClass: String, Codable, CaseIterable, Sendable {
+    case assault, smg, shotgun, support, precision, sidearm
 
     public var displayName: String {
         switch self {
         case .assault: "ASSAULT"
         case .smg: "SMG"
+        case .shotgun: "SHOTGUN"
+        case .support: "SUPPORT"
         case .precision: "PRECISION"
         case .sidearm: "SIDEARM"
         }
@@ -31,6 +33,13 @@ public struct RecoilProfile: Codable, Equatable, Sendable {
     public var damping: Double
 }
 
+/// Rounds fired by one trigger pull.
+public struct BurstProfile: Codable, Equatable, Sendable {
+    public var count: Int
+    /// Rest after the last round before the trigger works again.
+    public var pause: TimeInterval
+}
+
 /// Fictional game-balance parameters, edited in `Weapons.json`.
 public struct WeaponDefinition: Codable, Equatable, Identifiable, Sendable {
     public var id: WeaponID
@@ -42,6 +51,7 @@ public struct WeaponDefinition: Codable, Equatable, Identifiable, Sendable {
     public var reserveAmmo: Int
     public var infiniteReserve: Bool
     public var isAutomatic: Bool
+    public var burst: BurstProfile?
     public var fireInterval: TimeInterval
     public var reloadDuration: TimeInterval
     public var equipDuration: TimeInterval
@@ -52,6 +62,8 @@ public struct WeaponDefinition: Codable, Equatable, Identifiable, Sendable {
     public var effectiveRange: Double
     /// Multiplier at twice the effective range and beyond.
     public var minimumRangeMultiplier: Double
+    /// How far beside a body a shot still counts, in torso lengths. Wide for shot patterns.
+    public var aimTolerance: Double
     public var reticle: ReticleStyle
     public var recoil: RecoilProfile
 
@@ -64,6 +76,15 @@ public struct WeaponDefinition: Codable, Equatable, Identifiable, Sendable {
 
     public func damage(zone: HitZone, distance: Double?) -> Int {
         max(1, Int((Double(damage) * zone.damageMultiplier * rangeMultiplier(distance: distance)).rounded()))
+    }
+
+    /// Whether each shot should feel like a heavy one.
+    public var isHeavy: Bool { damage >= 50 }
+
+    /// Average seconds between rounds while firing as fast as possible.
+    public var sustainedInterval: TimeInterval {
+        guard let burst else { return fireInterval }
+        return (fireInterval * Double(burst.count - 1) + burst.pause) / Double(burst.count)
     }
 
     public var fullAmmo: AmmoCount { AmmoCount(magazine: magazineSize, reserve: reserveAmmo) }
@@ -85,6 +106,8 @@ public struct WeaponCatalog: Sendable {
             if w.damage <= 0 { throw LoadError.invalidValue(w.id, "damage") }
             if w.magazineSize <= 0 { throw LoadError.invalidValue(w.id, "magazineSize") }
             if w.fireInterval <= 0 { throw LoadError.invalidValue(w.id, "fireInterval") }
+            if let burst = w.burst, burst.count < 2 || burst.pause < w.fireInterval { throw LoadError.invalidValue(w.id, "burst") }
+            if !(0...0.5).contains(w.aimTolerance) { throw LoadError.invalidValue(w.id, "aimTolerance") }
             if w.reloadDuration <= 0 { throw LoadError.invalidValue(w.id, "reloadDuration") }
         }
         byID = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })

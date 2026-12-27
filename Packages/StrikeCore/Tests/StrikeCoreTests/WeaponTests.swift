@@ -11,7 +11,9 @@ final class WeaponTests: XCTestCase {
 
     func testCatalogMatchesDesignValues() throws {
         let catalog = try WeaponCatalog.bundled()
-        let expected: [(WeaponID, Int, Int)] = [(.vx4, 24, 30), (.k9, 17, 35), (.raptor, 85, 5), (.p12, 28, 12)]
+        let expected: [(WeaponID, Int, Int)] = [(.vx4, 24, 30), (.k9, 17, 35), (.raptor, 85, 5), (.p12, 28, 12), (.triad, 27, 24), (.breach, 80, 6),
+                                               (.atlas, 22, 75), (.lynx, 45, 10), (.magnus, 55, 7), (.wasp, 13, 20)]
+        XCTAssertEqual(expected.count, WeaponID.allCases.count)
         for (id, damage, magazine) in expected {
             XCTAssertEqual(catalog[id].damage, damage)
             XCTAssertEqual(catalog[id].magazineSize, magazine)
@@ -107,6 +109,60 @@ final class WeaponTests: XCTestCase {
             weapon.update(now: base + 30)
             XCTAssertEqual(weapon.currentAmmo.magazine, 12)
         }
+    }
+
+    func testBurstFiresThreeRoundsPerPull() {
+        var weapon = readyWeapon(Loadout(primary: .triad))
+        var fired: [TimeInterval] = []
+        func run(from start: TimeInterval, to end: TimeInterval) {
+            for i in 0...Int((end - start) * 100) {
+                let now = start + Double(i) / 100
+                for case .fired in weapon.update(now: now) { fired.append(now) }
+            }
+        }
+        XCTAssertEqual(weapon.fire(now: 10), [.fired(.triad, remaining: 23)])
+        run(from: 10, to: 11)
+        XCTAssertEqual(fired.count, 2, "The rest follows without holding the trigger, and then it stops")
+        XCTAssertEqual(weapon.currentAmmo.magazine, 21)
+        _ = weapon.fire(now: 12)
+        run(from: 12, to: 12.2)
+        XCTAssertEqual(weapon.fire(now: 12.25), [], "Rests between bursts")
+        XCTAssertEqual(weapon.fire(now: 12.6).count, 1)
+        XCTAssertEqual(weapon.switchWeapon(to: .p12, now: 12.62), [.switchStarted(from: .triad, to: .p12)])
+        fired = []
+        run(from: 12.63, to: 14)
+        XCTAssertEqual(fired, [], "Switching ends the burst")
+        XCTAssertEqual(weapon.current, .p12)
+    }
+
+    func testBurstEndsWithTheMagazine() {
+        var weapon = readyWeapon(Loadout(primary: .triad))
+        weapon.applySync(weapon: .triad, ammo: AmmoCount(magazine: 2, reserve: 0))
+        XCTAssertEqual(weapon.fire(now: 10), [.fired(.triad, remaining: 1)])
+        XCTAssertEqual(weapon.update(now: 10.1), [.fired(.triad, remaining: 0)])
+        XCTAssertEqual(weapon.update(now: 10.2), [])
+        XCTAssertEqual(weapon.state, .empty)
+        XCTAssertEqual(weapon.update(now: 12), [])
+    }
+
+    func testRespawnCanHandOutOtherWeapons() {
+        var weapon = readyWeapon()
+        weapon.respawn(with: Loadout(primary: .lynx, secondary: .lynx), now: 10)
+        weapon.update(now: 12)
+        XCTAssertEqual(weapon.current, .lynx)
+        XCTAssertEqual(weapon.currentAmmo, WeaponCatalog.standard[.lynx].fullAmmo)
+        XCTAssertEqual(weapon.switchWeapon(to: .vx4, now: 13), [])
+    }
+
+    func testWeaponsAreBalancedAroundEachOther() {
+        for w in WeaponCatalog.standard.all {
+            // Seconds to eliminate a player with full health at close range, hitting every time.
+            let shots = (100.0 / Double(w.damage)).rounded(.up)
+            let time = (shots - 1) * w.sustainedInterval
+            XCTAssertTrue((0.3...1.3).contains(time), "\(w.name) needs \(time) s")
+        }
+        let breach = WeaponCatalog.standard[.breach]
+        XCTAssertLessThan(breach.damage(zone: .torso, distance: 8), 20, "A shotgun is weak across the room")
     }
 
     func testDamageFalloffAndZones() {

@@ -174,6 +174,60 @@ final class MatchEngineTests: XCTestCase {
         XCTAssertEqual(e.result?.outcome, .player(a))
     }
 
+    func testGunGameHandsOutWeaponsInOrder() {
+        var e = engine(MatchConfig(mode: .gunGame, duration: 3000, scoreLimit: 1), players: [entry(a), entry(b)])
+        XCTAssertEqual(Set(GameMode.ladder), Set(WeaponID.allCases), "Every weapon appears once")
+        XCTAssertEqual(GameMode.ladder.count, WeaponID.allCases.count)
+        var now = 10.0
+        for (step, weapon) in GameMode.ladder.enumerated() {
+            XCTAssertTrue(e.phase.isActive, "The score limit does not apply")
+            XCTAssertEqual(e.player(a)?.loadout.weapons, [weapon])
+            XCTAssertEqual(rejection(e.handleShot(shot(nil, at: now, weapon: weapon == .p12 ? .vx4 : .p12), from: a, now: now)), .weaponNotInLoadout)
+            while e.player(a)?.stats.eliminations == step {
+                now += 2
+                XCTAssertNil(rejection(e.handleShot(shot(b, at: now, weapon: weapon), from: a, now: now)))
+            }
+            now += 8
+            _ = e.tick(now: now)
+            now += 3
+        }
+        XCTAssertEqual(e.result?.outcome, .player(a))
+        XCTAssertEqual(e.player(b)?.loadout.weapons, [GameMode.ladder[0]])
+    }
+
+    func testLoadoutChangesAtTheNextRespawn() {
+        var e = engine()
+        e.setNextLoadout(Loadout(primary: .breach, secondary: .magnus), for: b)
+        XCTAssertEqual(e.player(b)?.loadout.primary, .raptor)
+        _ = e.handleShot(shot(b, at: 10), from: a, now: 10)
+        _ = e.handleShot(shot(b, at: 12), from: a, now: 12)
+        _ = e.tick(now: 17)
+        XCTAssertEqual(e.player(b)?.loadout.primary, .breach)
+        XCTAssertEqual(e.ammo(of: b, weapon: .magnus)?.magazine, 7)
+        XCTAssertNil(e.ammo(of: b, weapon: .raptor))
+    }
+
+    func testStreaksAndAwards() throws {
+        var e = engine()
+        for (i, target) in [b, c].enumerated() {
+            let at = 10 + Double(i) * 4
+            _ = e.handleShot(shot(target, at: at), from: a, now: at)
+            _ = e.handleShot(shot(target, at: at + 2), from: a, now: at + 2)
+        }
+        XCTAssertEqual(e.player(a)?.stats.streak, 2)
+        _ = e.tick(now: 25)
+        _ = e.handleShot(shot(a, at: 30), from: b, now: 30)
+        _ = e.handleShot(shot(a, at: 32), from: b, now: 32)
+        XCTAssertEqual(e.player(a)?.stats.streak, 0)
+        XCTAssertEqual(e.player(a)?.stats.bestStreak, 2)
+        _ = e.endMatch()
+        let awards = try XCTUnwrap(e.result).awards
+        XCTAssertEqual(awards.first { $0.award == .unstoppable }?.player, a)
+        XCTAssertEqual(awards.first { $0.award == .heavyHitter }?.detail, "200 DAMAGE")
+        XCTAssertNil(awards.first { $0.award == .survivor }, "All three were out once")
+        XCTAssertNil(awards.first { $0.award == .teamPlayer })
+    }
+
     func testDisconnectGraceThenForfeitEndsMatch() {
         var e = engine(players: [entry(a), entry(b)])
         e.setConnected(false, player: b, now: 10)
