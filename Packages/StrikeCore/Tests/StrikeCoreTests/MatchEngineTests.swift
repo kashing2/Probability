@@ -31,7 +31,7 @@ final class MatchEngineTests: XCTestCase {
     func testDamageEliminationAndRespawn() {
         var e = engine()
         XCTAssertEqual(e.handleShot(shot(b, at: 10), from: a, now: 10),
-                       [.damage(shooter: a, target: b, shotID: 1, amount: 85, zone: .torso, remaining: 15)])
+                       [.damage(shooter: a, target: b, weapon: .raptor, amount: 85, zone: .torso, remaining: 15)])
         let kill = e.handleShot(shot(b, at: 12), from: a, now: 12)
         XCTAssertEqual(kill.last, .elimination(shooter: a, target: b, weapon: .raptor, assists: []))
         XCTAssertEqual(e.player(b)?.isAlive, false)

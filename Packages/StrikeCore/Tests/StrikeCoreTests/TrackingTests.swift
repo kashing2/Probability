@@ -350,3 +350,55 @@ final class PhoneLocatorTests: XCTestCase {
         XCTAssertTrue(locator.locate([pose()], lens: lens, at: 0).isEmpty)
     }
 }
+
+final class SkeletonSmootherTests: XCTestCase {
+    private func snapshot(x: Double, at time: TimeInterval, speed: Double = 0, confidence: Double = 0.9) -> TrackingSnapshot {
+        let pose = BodyPose(joints: [.leftWrist: JointSample(position: CGPoint(x: x, y: 0.5), confidence: confidence)])
+        return TrackingSnapshot(timestamp: time, people: [TrackedPerson(id: 1, pose: pose, velocity: CGPoint(x: speed, y: 0), confidence: 1,
+                                                                        identity: .unknown, lastSeen: time, distance: nil)], phones: [])
+    }
+
+    func testJointsGlideInsteadOfJumping() throws {
+        var smoother = SkeletonSmoother()
+        XCTAssertEqual(smoother.update(snapshot(x: 0.2, at: 1), now: 1).first?.joints[.leftWrist]?.x, 0.2)
+        let next = snapshot(x: 0.4, at: 1.02)
+        let x = try XCTUnwrap(smoother.update(next, now: 1.02).first?.joints[.leftWrist]?.x)
+        XCTAssertTrue((0.25...0.35).contains(x), "\(x)")
+        for i in 1...10 { _ = smoother.update(next, now: 1.02 + Double(i) / 60) }
+        XCTAssertEqual(try XCTUnwrap(smoother.update(next, now: 1.2).first?.joints[.leftWrist]?.x), 0.4, accuracy: 0.005)
+    }
+
+    func testMovesAlongWithTheBodyAndHidesLostOrDoubtfulJoints() throws {
+        var smoother = SkeletonSmoother()
+        let moving = snapshot(x: 0.2, at: 1, speed: 1)
+        XCTAssertEqual(try XCTUnwrap(smoother.update(moving, now: 1.1).first?.joints[.leftWrist]?.x), 0.3, accuracy: 1e-9)
+        XCTAssertTrue(smoother.update(moving, now: 1.5).isEmpty)
+        XCTAssertEqual(smoother.update(snapshot(x: 0.2, at: 2, confidence: 0.1), now: 2).first?.joints, [:])
+    }
+}
+
+final class DamageDirectionTests: XCTestCase {
+    func testAnglesAreClockwiseFromStraightAhead() {
+        func angle(_ x: Double, _ z: Double, yaw: Double = 0) -> Double {
+            DamageDirections.clockwiseAngle(from: Vec3(0, 1.5, 0), yaw: yaw, to: Vec3(x, 1, z)) * 180 / .pi
+        }
+        XCTAssertEqual(angle(0, -3), 0, accuracy: 1e-9)
+        XCTAssertEqual(angle(3, 0), 90, accuracy: 1e-9)
+        XCTAssertEqual(angle(-3, 0), -90, accuracy: 1e-9)
+        XCTAssertEqual(abs(angle(0, 3)), 180, accuracy: 1e-9)
+        // After turning left by 90 degrees, a player on the old left is in front.
+        XCTAssertEqual(angle(-3, 0, yaw: .pi / 2), 0, accuracy: 1e-9)
+    }
+
+    func testHintsNeedAPositionAndFade() {
+        var directions = DamageDirections()
+        directions.add(PlayerID(2), at: 10)
+        directions.add(PlayerID(3), at: 10)
+        // Behind the camera, so it has no place in the picture.
+        let phones = [PhoneSighting(player: PlayerID(2), point: nil, distance: -3, focal: 1, world: Vec3(0, 1, 3))]
+        let hints = directions.hints(phones: phones, from: Vec3(0, 1.5, 0), yaw: 0, now: 11)
+        XCTAssertEqual(hints.map(\.id), [PlayerID(2)])
+        XCTAssertEqual(hints[0].strength, 0.5, accuracy: 1e-9)
+        XCTAssertTrue(directions.hints(phones: phones, from: .zero, yaw: 0, now: 12.1).isEmpty)
+    }
+}

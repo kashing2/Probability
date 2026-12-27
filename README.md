@@ -1,7 +1,7 @@
 # STRIKE AR
 
-A native iOS augmented-reality paintball game for a small group of friends in the same room. Each
-player looks through their iPhone, aims at the others and fires virtual paintballs. The phones
+A native iOS augmented-reality shooting game for a small group of friends in the same room. Each
+player looks through their iPhone, aims at the others and fires virtual weapons. The phones
 share their positions in the room, so the game knows who is who. Nothing needs to be printed or worn. There is no server, account, advertising or analytics.
 
 **Status:** the app compiles with Xcode 26.6 and passes its tests in the Simulator. A first match
@@ -29,6 +29,9 @@ between an iPhone and an iPad worked, but accuracy and performance have not been
 1. One player taps CREATE ROOM. The others tap JOIN ROOM and type the room code or scan the invite.
 2. The host picks the mode and starts: Free For All, Team Deathmatch or Last Player Standing.
 3. Everyone stands side by side and points their phone at the same spot until all names turn green.
+   A rematch keeps this link; it is only needed again when someone new joins or the host taps SCAN AGAIN.
+
+The skeleton button at the top right draws the bones of everyone in view, live.
 
 Only the torso, arms and legs can be hit. Heads are never a target, and people without a linked
 phone can never be hit.

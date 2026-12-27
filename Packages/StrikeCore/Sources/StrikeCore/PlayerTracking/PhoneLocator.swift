@@ -57,13 +57,16 @@ public struct PhoneSighting: Equatable, Sendable {
     public var focal: Double
     /// Measured distance to whatever is visible at `point`, with a depth sensor.
     public var visibleDistance: Double?
+    /// Position in the local AR space.
+    public var world: Vec3?
 
-    public init(player: PlayerID, point: CGPoint?, distance: Double, focal: Double, visibleDistance: Double? = nil) {
+    public init(player: PlayerID, point: CGPoint?, distance: Double, focal: Double, visibleDistance: Double? = nil, world: Vec3? = nil) {
         self.player = player
         self.point = point
         self.distance = distance
         self.focal = focal
         self.visibleDistance = visibleDistance
+        self.world = world
     }
 
     /// Tracking units per metre at the phone's distance.
@@ -93,7 +96,8 @@ public struct PhoneLocator: Sendable {
             guard let player = players[phone.space], phone.world.isFinite, phone.camera.isFinite else { return nil }
             if lastMove[phone.space]?.position != phone.world { lastMove[phone.space] = (phone.world, time) }
             guard let moved = lastMove[phone.space]?.at, time - moved < Self.staleAfter else { return nil }
-            return PhoneSighting(player: player, point: lens.project(phone.camera), distance: -phone.camera.z, focal: lens.focal)
+            return PhoneSighting(player: player, point: lens.project(phone.camera), distance: -phone.camera.z, focal: lens.focal,
+                                 world: phone.world)
         }
     }
 }

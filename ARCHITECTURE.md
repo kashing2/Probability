@@ -2,8 +2,8 @@
 
 ## Two layers
 
-- `Packages/StrikeCore`: all rules, networking protocol, tracking logic, animation curves and sound
-  synthesis. Foundation only, Swift 6 mode, tested on Linux. Time is always passed in, never read.
+- `Packages/StrikeCore`: all rules, networking protocol, tracking logic, animation curves and the
+  synthesized sounds. Foundation only, Swift 6 mode, tested on Linux. Time is always passed in, never read.
 - `StrikeAR`: the iOS app. ARKit, RealityKit, Vision, Network and SwiftUI. It feeds data into
   StrikeCore and draws the result.
 
@@ -28,7 +28,7 @@ offset to the host.
 
 ## Identity
 
-Each match runs a collaborative ARKit session. Once two phones have seen the same area, ARKit reports
+A room shares one collaborative ARKit session. Once two phones have seen the same area, ARKit reports
 where the other phone is (`ARParticipantAnchor`). Every player announces their AR session identifier,
 so a position belongs to a player.
 
@@ -45,6 +45,14 @@ wall.
 
 A match starts in the `linking` phase. The countdown begins when every phone can locate every other
 one, or when the host starts anyway.
+
+The session outlives single matches. `AppModel.scene(for:)` keeps the camera view, and the host keeps every
+player's session identifier. `LobbyState.spaceGeneration` grows when a player without the current map
+starts, or when the host taps SCAN AGAIN. Every phone then starts a new session, and data from the old one
+is dropped.
+
+`DamageDirections` uses the same positions to point at an attacker outside the picture. `SkeletonSmoother`
+turns the poses into fluid motion for the skeleton overlay. Neither has any influence on hits.
 
 ## Networking
 
@@ -72,7 +80,7 @@ guess it offline. Nicknames, scores, shots, phone positions and ARKit map data a
 Frames are processed in memory and dropped. Only a 16-bin torso colour histogram and joint positions
 are kept, for under a second after a person leaves view. None of this is saved or sent.
 
-During a match, ARKit's map data goes to the other players over the encrypted local connection. It
+While a room is open, ARKit's map data goes to the other players over the encrypted local connection. It
 describes visual features of the room and contains no pictures. It is never saved.
 
 ## Simulation

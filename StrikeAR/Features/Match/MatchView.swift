@@ -36,9 +36,10 @@ struct MatchView: View {
     private func content(_ c: MatchController) -> some View {
         SightView(scene: c.scene, weapon: c.weapon, settings: app.settings, isActive: c.isFiring) {
             TrackingOverlay(scene: c.scene, names: c.names, showsDebug: app.showsDebugOverlay)
+            if app.settings.showsSkeleton { SkeletonOverlay(scene: c.scene) }
         }
         DamageVignette(intensity: max(app.settings.reducedFlash ? c.damageFlash * 0.4 : c.damageFlash, lowHealthGlow))
-        if let angle = c.damageAngle { DamageDirectionView(angle: angle).ignoresSafeArea() }
+        ForEach(c.damageHints) { DamageDirectionView(hint: $0) }.ignoresSafeArea()
         HitMarkerView(feedback: c.feedback).ignoresSafeArea()
         if let target = c.targetLabel, c.feedback == nil {
             Text(target.name).font(.label(13, weight: .bold)).foregroundStyle(target.isFriendly ? Palette.friendly : Palette.warmWhite)
@@ -113,6 +114,7 @@ struct MatchView: View {
             VStack(alignment: .trailing, spacing: ui(5)) {
                 HStack(spacing: ui(8)) {
                     NetworkBadge(quality: room.quality)
+                    SkeletonButton().scaleEffect(0.8)
                     HUDButton(icon: .settings, label: "Settings") { openSettings(c) }.scaleEffect(0.8)
                     if !isLinking { HUDButton(icon: .pause, label: "Pause") { room.requestPause() }.scaleEffect(0.8) }
                 }
@@ -121,7 +123,7 @@ struct MatchView: View {
                         .font(.label(13, weight: .bold)).lineLimit(1)
                 }
             }
-            .frame(width: ui(230), alignment: .trailing)
+            .frame(width: ui(250), alignment: .trailing)
         }
     }
 
@@ -199,10 +201,13 @@ private struct LinkingPanel: View {
             }
             HStack(spacing: ui(10)) {
                 TacticalButton("LEAVE", role: .quiet, height: 38) { onLeave() }
-                if room.isHost { TacticalButton("START ANYWAY", role: .standard, height: 38) { room.skipLinking() } }
+                if room.isHost {
+                    TacticalButton("SCAN AGAIN", role: .quiet, height: 38) { room.rescan() }
+                    TacticalButton("START ANYWAY", role: .standard, height: 38) { room.skipLinking() }
+                }
             }
         }
-        .padding(ui(10)).frame(width: ui(360)).panel()
+        .padding(ui(10)).frame(width: ui(430)).panel()
         .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, ui(4))
     }
 }

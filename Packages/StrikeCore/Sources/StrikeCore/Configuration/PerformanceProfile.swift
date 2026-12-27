@@ -8,6 +8,8 @@ public enum ThermalLevel: Int, Comparable, Sendable {
 public struct PerformanceProfile: Equatable, Sendable {
     public var targetFrameRate: Int
     public var visionRate: Double
+    /// Pose updates a second while skeletons are drawn, where more of them are visible.
+    public var skeletonRate: Double { targetFrameRate <= 30 ? visionRate : max(visionRate, 24) }
     public var renderScale: Double
     public var particleBudget: Int
     public var usesDepth: Bool

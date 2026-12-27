@@ -1,14 +1,15 @@
 # Asset licences
 
-Every asset was made for this project. There are no third-party models, textures, sounds, fonts or
-images.
+Everything except the weapon sounds was made for this project. There are no third-party models,
+textures, fonts or images.
 
 | Asset | Source |
 |---|---|
 | `StrikeAR/Resources/Models/*.usdz` | `Scripts/assets/generate_weapons.py`, made with Blender |
 | App icon | `Scripts/assets/generate_icon.py` |
 | Interface icons and logo | Drawn in `StrikeAR/DesignSystem/GameIcon.swift` |
-| Sounds | Synthesized at launch by `SoundSynth.swift` |
+| Weapon sounds, `StrikeAR/Resources/Sounds/*.wav` | CC0 recordings, processed by `Scripts/assets/build_sounds.py`. See [SOURCES.md](StrikeAR/Resources/Sounds/SOURCES.md) |
+| Other sounds | Synthesized at launch by `SoundSynth.swift` |
 | Text | iOS system font |
 
 The weapons are fictional. They have outer shapes only: no working mechanism and no real

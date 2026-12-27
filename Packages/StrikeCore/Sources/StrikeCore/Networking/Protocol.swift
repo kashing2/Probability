@@ -2,7 +2,7 @@ import Foundation
 
 public enum StrikeProtocol {
     /// Bump on any incompatible wire change.
-    public static let version: UInt8 = 2
+    public static let version: UInt8 = 3
     public static let bonjourType = "_strikear._tcp"
     public static let maximumFrameSize = 64 * 1024
     public static let maximumPlayers = 6
@@ -46,6 +46,8 @@ public struct LobbyState: Codable, Equatable, Sendable {
     public var roster: [RosterEntry]
     /// True from match start until the host returns everyone to the lobby.
     public var isMatchOpen: Bool
+    /// Grows whenever everyone has to scan the room again.
+    public var spaceGeneration: UInt32 = 0
 }
 
 public enum Message: Codable, Equatable, Sendable {

@@ -59,7 +59,28 @@ final class AppModel {
         route = .room
     }
 
+    /// The controller that owns the shared scene's callbacks.
+    @ObservationIgnored weak var currentMatch: MatchController?
+    @ObservationIgnored private var sharedScene: (scene: GameScene, generation: UInt32)?
+
+    /// The camera view of a room. It outlives single matches, so the phones stay linked, and is
+    /// replaced only when the host starts a new shared space.
+    func scene(for room: RoomSession) -> GameScene {
+        let generation = room.spaceGeneration
+        if let sharedScene, sharedScene.generation == generation { return sharedScene.scene }
+        sharedScene?.scene.stop()
+        let scene = GameScene(simulatedPlayers: room.isSimulation, onSpaceData: { [weak room] data, isCritical in
+            Task { @MainActor in room?.sendSpaceData(data, isCritical: isCritical, generation: generation) }
+        })
+        sharedScene = (scene, generation)
+        scene.start()
+        room.onSpaceData = { [weak scene] in scene?.receiveSpaceData($0) }
+        return scene
+    }
+
     func leaveRoom(notice: String? = nil) {
+        sharedScene?.scene.stop()
+        sharedScene = nil
         room?.leave()
         room = nil
         self.notice = notice

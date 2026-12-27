@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Original line icons on a 24-unit grid.
 enum GameIcon {
-    case play, join, target, loadout, settings, back, reload, swap, aim, fire, pause, host, card, check, close, star
+    case play, join, target, loadout, settings, back, reload, swap, aim, fire, pause, host, card, check, close, star, skeleton
 }
 
 struct GameIconView: View {
@@ -66,6 +66,10 @@ private extension GameIcon {
         case .card:
             line([(5, 3), (19, 3), (19, 21), (5, 21)], close: true)
             line([(8, 6), (12, 6), (12, 10), (8, 10)], close: true); line([(8, 14), (16, 14)]); line([(8, 17), (13, 17)])
+        case .skeleton:
+            circle(12, 4.5, 2.2)
+            line([(5, 13), (7, 9), (17, 9), (19, 13)]); line([(12, 9), (12, 14)])
+            line([(8, 21.5), (9.5, 14), (14.5, 14), (16, 21.5)])
         case .check: line([(4, 12), (10, 18), (20, 6)])
         case .close: line([(5, 5), (19, 19)]); line([(19, 5), (5, 19)])
         case .star: line([(12, 3), (14.6, 9), (21, 9.6), (16, 13.8), (17.6, 20.4), (12, 16.8), (6.4, 20.4), (8, 13.8), (3, 9.6), (9.4, 9)], close: true)

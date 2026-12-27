@@ -31,15 +31,6 @@ public struct RecoilProfile: Codable, Equatable, Sendable {
     public var damping: Double
 }
 
-/// Parameters for the procedural synthesizer; every sound is generated in code.
-public struct SoundProfile: Codable, Equatable, Sendable {
-    public var bodyFrequency: Double
-    public var bodyDecay: Double
-    public var noiseDecay: Double
-    public var brightness: Double
-    public var gain: Double
-}
-
 /// Fictional game-balance parameters, edited in `Weapons.json`.
 public struct WeaponDefinition: Codable, Equatable, Identifiable, Sendable {
     public var id: WeaponID
@@ -63,7 +54,6 @@ public struct WeaponDefinition: Codable, Equatable, Identifiable, Sendable {
     public var minimumRangeMultiplier: Double
     public var reticle: ReticleStyle
     public var recoil: RecoilProfile
-    public var sound: SoundProfile
 
     /// Linear falloff from `effectiveRange` to double that distance.
     public func rangeMultiplier(distance: Double?) -> Double {

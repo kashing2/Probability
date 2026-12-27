@@ -8,7 +8,8 @@ public struct SpaceChunk: Equatable, Sendable {
     static let maximumCount = 1024
     static let headerSize = 14
 
-    public var matchID: UInt32
+    /// Which shared space this belongs to. See `LobbyState.spaceGeneration`.
+    public var generation: UInt32
     public var origin: PlayerID
     public var transfer: UInt32
     public var index: UInt16
@@ -18,11 +19,11 @@ public struct SpaceChunk: Equatable, Sendable {
     public var payload: Data
 
     /// Empty when the data is empty or too large.
-    public static func split(_ data: Data, matchID: UInt32, origin: PlayerID, transfer: UInt32, isCritical: Bool) -> [SpaceChunk] {
+    public static func split(_ data: Data, generation: UInt32, origin: PlayerID, transfer: UInt32, isCritical: Bool) -> [SpaceChunk] {
         let count = (data.count + payloadSize - 1) / payloadSize
         guard (1...maximumCount).contains(count) else { return [] }
         return (0..<count).map { i in
-            SpaceChunk(matchID: matchID, origin: origin, transfer: transfer, index: UInt16(i), count: UInt16(count),
+            SpaceChunk(generation: generation, origin: origin, transfer: transfer, index: UInt16(i), count: UInt16(count),
                        isCritical: isCritical, payload: Data(data.dropFirst(i * payloadSize).prefix(payloadSize)))
         }
     }
@@ -30,7 +31,7 @@ public struct SpaceChunk: Equatable, Sendable {
     var encoded: Data {
         var data = Data(capacity: Self.headerSize + payload.count)
         func append(_ value: some FixedWidthInteger) { withUnsafeBytes(of: value.bigEndian) { data.append(contentsOf: $0) } }
-        append(matchID)
+        append(generation)
         append(origin.rawValue)
         append(transfer)
         append(index)
@@ -40,8 +41,8 @@ public struct SpaceChunk: Equatable, Sendable {
         return data
     }
 
-    init(matchID: UInt32, origin: PlayerID, transfer: UInt32, index: UInt16, count: UInt16, isCritical: Bool, payload: Data) {
-        self.matchID = matchID
+    init(generation: UInt32, origin: PlayerID, transfer: UInt32, index: UInt16, count: UInt16, isCritical: Bool, payload: Data) {
+        self.generation = generation
         self.origin = origin
         self.transfer = transfer
         self.index = index
@@ -54,7 +55,7 @@ public struct SpaceChunk: Equatable, Sendable {
         let bytes = [UInt8](encoded.prefix(Self.headerSize))
         guard bytes.count == Self.headerSize, encoded.count > Self.headerSize else { return nil }
         func number(_ range: Range<Int>) -> UInt32 { bytes[range].reduce(0) { $0 << 8 | UInt32($1) } }
-        self.init(matchID: number(0..<4), origin: PlayerID(bytes[4]), transfer: number(5..<9),
+        self.init(generation: number(0..<4), origin: PlayerID(bytes[4]), transfer: number(5..<9),
                   index: UInt16(number(9..<11)), count: UInt16(number(11..<13)), isCritical: bytes[13] == 1,
                   payload: Data(encoded.dropFirst(Self.headerSize)))
         guard index < count, Int(count) <= Self.maximumCount, payload.count <= Self.payloadSize else { return nil }

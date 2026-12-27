@@ -90,6 +90,8 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      # GitHub drops jobs that wait too long for a free Mac, so ask for few at once.
+      max-parallel: 1
       matrix:
         device: ["iPad Pro 13-inch (M5)", "iPad mini (A17 Pro)", "iPhone SE (3rd generation)"]
     env:

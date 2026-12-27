@@ -57,7 +57,7 @@ public enum TrainingShot: Equatable, Sendable {
     case destroyed(targetID: Int, point: Vec3)
 }
 
-/// Local-only drill: floating paint targets around the player for a fixed time.
+/// Local-only drill: floating steel targets around the player for a fixed time.
 public struct TrainingSession: Sendable {
     public let duration: TimeInterval
     public let concurrentTargets: Int

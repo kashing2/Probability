@@ -42,11 +42,17 @@ final class SmokeTests: XCTestCase {
         start.tap()
         XCTAssertTrue(app.staticTexts["SIMULATION"].waitForExistence(timeout: 20), "Synthetic players must be labelled")
         XCTAssertTrue(app.staticTexts["AMMO"].waitForExistence(timeout: 30))
+        tap("Skeleton")
         capture("Simulated match")
+        tap("Skeleton")
         tap("PAUSE")
         tap("END MATCH")
         XCTAssertTrue(app.buttons["PLAY AGAIN"].waitForExistence(timeout: 10))
         capture("Results")
+        tap("PLAY AGAIN")
+        XCTAssertTrue(app.staticTexts["AMMO"].waitForExistence(timeout: 30), "A rematch must start")
+        tap("PAUSE")
+        tap("END MATCH")
         tap("MAIN MENU")
         XCTAssertTrue(app.buttons["CREATE ROOM"].waitForExistence(timeout: 10))
     }
@@ -97,7 +103,7 @@ final class SmokeTests: XCTestCase {
     }
 
     private func capture(_ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)

@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreImage
 import RealityKit
 import StrikeCore
@@ -22,6 +23,14 @@ final class AssetTests: XCTestCase {
             XCTAssertLessThan(muzzle.z, -0.05, "\(id) must point along -Z")
             let size = entity.visualBounds(relativeTo: nil).extents
             XCTAssertTrue((0.12...1.2).contains(size.z), "\(id) is \(size.z) m long; expected metres")
+        }
+    }
+
+    func testEveryRecordedSoundIsBundledAndReadable() throws {
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
+        for name in SoundCue.all.flatMap(\.recordings) {
+            let buffer = try XCTUnwrap(AudioPlayer.recording(name, format: format), "\(name) is missing")
+            XCTAssertGreaterThan(buffer.frameLength, 4_000, name)
         }
     }
 

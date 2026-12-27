@@ -17,35 +17,29 @@ public enum SoundCue: Hashable, Sendable {
     }
 }
 
-/// Generates every sound effect from oscillators and filtered noise, so the game ships
-/// no recorded audio. Mono samples in -1...1.
+extension SoundCue {
+    /// WAV files in the app bundle, for weapon sounds. Several takes keep rapid fire from sounding looped.
+    public var recordings: [String] {
+        switch self {
+        case .shot(let id): (1...3).map { "shot_\(id.rawValue)_\($0)" }
+        case .magazineOut, .magazineIn, .reloadComplete, .weaponSwitch, .dryFire: ["\(self)"]
+        default: []
+        }
+    }
+}
+
+/// Generates every sound that is not a recording from oscillators and filtered noise.
+/// Mono samples in -1...1.
 public struct SoundSynth: Sendable {
     public let sampleRate: Double
-    private let catalog: WeaponCatalog
 
-    public init(sampleRate: Double = 44_100, catalog: WeaponCatalog = .standard) {
-        self.sampleRate = sampleRate
-        self.catalog = catalog
-    }
+    public init(sampleRate: Double = 44_100) { self.sampleRate = sampleRate }
 
+    /// Empty for recorded sounds.
     public func render(_ cue: SoundCue) -> [Float] {
         var canvas = Canvas(sampleRate: sampleRate, seed: seed(for: cue))
         switch cue {
-        case .shot(let id): shot(catalog[id].sound, into: &canvas)
-        case .dryFire:
-            canvas.click(at: 0, frequency: 2100, decay: 0.012, gain: 0.35)
-        case .magazineOut:
-            canvas.click(at: 0, frequency: 900, decay: 0.03, gain: 0.45)
-            canvas.noise(at: 0.03, duration: 0.12, decay: 0.05, cutoff: 0.18, gain: 0.25)
-        case .magazineIn:
-            canvas.noise(at: 0, duration: 0.09, decay: 0.05, cutoff: 0.2, gain: 0.22)
-            canvas.click(at: 0.09, frequency: 520, decay: 0.045, gain: 0.7)
-        case .reloadComplete:
-            canvas.click(at: 0, frequency: 1500, decay: 0.02, gain: 0.45)
-            canvas.click(at: 0.07, frequency: 760, decay: 0.04, gain: 0.65)
-        case .weaponSwitch:
-            canvas.noise(at: 0, duration: 0.14, decay: 0.07, cutoff: 0.12, gain: 0.3)
-            canvas.click(at: 0.11, frequency: 1100, decay: 0.02, gain: 0.4)
+        case .shot, .dryFire, .magazineOut, .magazineIn, .reloadComplete, .weaponSwitch: return []
         case .menuTap:
             canvas.click(at: 0, frequency: 1700, decay: 0.014, gain: 0.3)
         case .menuConfirm:
@@ -77,18 +71,11 @@ public struct SoundSynth: Sendable {
         case .victory: melody([392, 523.25, 659.25, 783.99], step: 0.13, into: &canvas)
         case .defeat: melody([392, 349.23, 293.66], step: 0.2, into: &canvas)
         case .targetPop:
-            canvas.noise(at: 0, duration: 0.09, decay: 0.03, cutoff: 0.35, gain: 0.55)
-            canvas.tone(at: 0, duration: 0.09, from: 520, to: 190, decay: 0.03, gain: 0.4)
+            // Struck steel.
+            canvas.noise(at: 0, duration: 0.05, decay: 0.012, cutoff: 0.6, gain: 0.5)
+            canvas.click(at: 0, frequency: 1240, decay: 0.12, gain: 0.55)
         }
         return canvas.finished()
-    }
-
-    /// Pneumatic "thock": pressure burst, falling body tone, mechanical tail.
-    private func shot(_ p: SoundProfile, into canvas: inout Canvas) {
-        canvas.noise(at: 0, duration: p.noiseDecay * 4, decay: p.noiseDecay, cutoff: p.brightness, gain: 0.75 * p.gain)
-        canvas.tone(at: 0, duration: p.bodyDecay * 4, from: p.bodyFrequency * 2.2, to: p.bodyFrequency * 0.7,
-                    decay: p.bodyDecay, gain: 0.8 * p.gain)
-        canvas.click(at: 0.035, frequency: p.bodyFrequency * 7, decay: 0.012, gain: 0.2 * p.gain)
     }
 
     private func melody(_ notes: [Double], step: Double, into canvas: inout Canvas) {

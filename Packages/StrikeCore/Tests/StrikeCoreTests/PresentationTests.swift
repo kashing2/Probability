@@ -43,7 +43,7 @@ final class PresentationTests: XCTestCase {
 
     func testEveryCueIsAudibleAndUnclipped() {
         let synth = SoundSynth()
-        for cue in SoundCue.all {
+        for cue in SoundCue.all where cue.recordings.isEmpty {
             let samples = synth.render(cue)
             let peak = samples.map(abs).max() ?? 0
             XCTAssertGreaterThan(peak, 0.1, "\(cue)")

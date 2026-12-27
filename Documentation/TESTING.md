@@ -3,7 +3,7 @@
 | Level | Command | Covers | Does not cover |
 |---|---|---|---|
 | Game logic | `Scripts/test-core.sh` (Linux or Mac) | Rules, weapons, hit regions, tracking, identity, protocol, reconnecting, bots playing a full match | Anything from Apple's frameworks |
-| App tests | `Scripts/build-simulator.sh` (Mac) | 3D models load, invite code decodes, storage | Real camera |
+| App tests | `Scripts/build-simulator.sh` (Mac) | 3D models and sounds load, invite code decodes, storage | Real camera |
 | UI tests | same command | Training, a bot match from lobby to results, menu screens, screenshots | Real camera, real networking |
 | Real phones | [DEVICE_TEST_CHECKLIST.md](../DEVICE_TEST_CHECKLIST.md) | Everything else | |
 

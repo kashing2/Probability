@@ -26,7 +26,9 @@ struct TrainingView: View {
 
     @ViewBuilder
     private func content(_ c: TrainingController) -> some View {
-        SightView(scene: c.scene, weapon: c.weapon, settings: app.settings, isActive: c.isFiring) { EmptyView() }
+        SightView(scene: c.scene, weapon: c.weapon, settings: app.settings, isActive: c.isFiring) {
+            if app.settings.showsSkeleton { SkeletonOverlay(scene: c.scene) }
+        }
         HitMarkerView(feedback: c.feedback).ignoresSafeArea()
 
         VStack(spacing: ui(6)) {
@@ -38,6 +40,7 @@ struct TrainingView: View {
                 Spacer()
                 Text(Double(c.secondsLeft).clockText).font(.numeric(30))
                 Spacer()
+                SkeletonButton().scaleEffect(0.8)
                 HUDButton(icon: .pause, label: "Pause") { c.pause() }.scaleEffect(0.8)
             }
             if c.scene.isSimulatedWorld { SimulationBadge() }
@@ -60,7 +63,7 @@ struct TrainingView: View {
         case .loading: ModalPanel(title: "PREPARING") { ProgressView().tint(Palette.amber) }
         case .ready:
             ModalPanel(title: "TARGET DRILL") {
-                Text("Paint targets float around you for 60 seconds. Turn your body to find them, aim with the centre of the screen and reload when you have to.")
+                Text("Targets float around you for 60 seconds. Turn your body to find them, aim with the centre of the screen and reload when you have to.")
                     .font(.label(15, weight: .medium)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                 HStack(spacing: ui(12)) {
                     TacticalButton("LEAVE", role: .quiet) { app.route = .menu }

@@ -67,13 +67,13 @@ struct OnboardingView: View {
         case .permissions:
             VStack(alignment: .leading, spacing: ui(16)) {
                 explanation("CAMERA", "Shows the room behind the game and finds the players. Pictures are analysed on this device, never saved and never sent.")
-                explanation("LOCAL NETWORK", "Connects directly to friends on the same Wi-Fi. During a match, phones share their position and a map of the room's visual features, encrypted. No internet, account or server is involved.")
+                explanation("LOCAL NETWORK", "Connects directly to friends on the same Wi-Fi. While a room is open, phones share their position and a map of the room's visual features, encrypted. No internet, account or server is involved.")
                 Text("iOS will ask for each one the first time it is needed.").font(.label(14)).foregroundStyle(Palette.muted)
             }
         case .rules:
             VStack(alignment: .leading, spacing: ui(16)) {
                 explanation("PRIVATE SPACE ONLY", "Play somewhere enclosed, well lit and free of hazards, with everyone's consent.")
-                explanation("LINK UP FIRST", "Every match starts with all phones pointed at the same spot, so each one knows where the others are. People without a linked phone can never be hit.")
+                explanation("LINK UP FIRST", "Before the first match, everyone points their phone at the same spot, so each one knows where the others are. People without a linked phone can never be hit.")
                 explanation("NO HEADSHOTS", "Heads and faces are excluded from scoring and never analysed.")
             }
         case .practice:

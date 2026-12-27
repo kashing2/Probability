@@ -78,6 +78,8 @@ public struct GameSettings: Codable, Equatable, Sendable {
     public var reducedMotion = false
     public var reducedFlash = false
     public var leftHanded = false
+    /// Draws the detected bones over every person in view.
+    public var showsSkeleton = false
     public var quality = QualityPreset.auto
     /// Weapon sway response, 0...2.
     public var swaySensitivity = 1.0

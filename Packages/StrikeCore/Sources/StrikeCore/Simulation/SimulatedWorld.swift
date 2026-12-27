@@ -23,7 +23,8 @@ public struct SimulatedCamera: Equatable, Sendable {
 
     /// Where a phone at `point` would be seen.
     public func sighting(of player: PlayerID, at point: Vec3, aspect: Double) -> PhoneSighting {
-        PhoneSighting(player: player, point: project(point, aspect: aspect), distance: (point - position).length, focal: focal)
+        PhoneSighting(player: player, point: project(point, aspect: aspect), distance: (point - position).length, focal: focal,
+                      world: point)
     }
 
     /// Projects a world point to tracking space, or nil when behind the camera.

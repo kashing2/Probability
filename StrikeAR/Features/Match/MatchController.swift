@@ -20,7 +20,8 @@ final class MatchController {
     private(set) var feed: [FeedEntry] = []
     /// 0...1, fades after each hit taken.
     private(set) var damageFlash = 0.0
-    private(set) var damageAngle: Double?
+    /// Where recent attackers are, in view or not.
+    private(set) var damageHints: [DamageDirections.Hint] = []
     private(set) var secondsLeft = 0
     private(set) var countdown: Int?
     private(set) var respawnIn: Int?
@@ -35,6 +36,8 @@ final class MatchController {
 
     @ObservationIgnored private let app: AppModel
     @ObservationIgnored private var resolver = HitResolver()
+    @ObservationIgnored private var damageDirections = DamageDirections()
+    @ObservationIgnored private var viewpoint = (position: Vec3.zero, yaw: 0.0)
     @ObservationIgnored private var shotID: UInt32
     @ObservationIgnored private var feedbackUntil: TimeInterval = 0
     @ObservationIgnored private var firingUntil: TimeInterval = 0
@@ -50,32 +53,32 @@ final class MatchController {
         self.room = room
         // IDs must stay unique if this controller is rebuilt mid-match after a reconnect.
         shotID = UInt32.random(in: 0..<1_000_000) * 1000
-        scene = GameScene(simulatedPlayers: room.isSimulation, onSpaceData: { [weak room] data, isCritical in
-            Task { @MainActor in room?.sendSpaceData(data, isCritical: isCritical) }
-        })
+        scene = app.scene(for: room)
         weapon = WeaponController(loadout: room.localState?.loadout ?? app.profile.loadout, scene: scene,
                                   audio: app.audio, haptics: app.haptics, settings: app.settings)
-        scene.apply(app.performance.profile(for: app.settings.quality), reducedFlash: app.settings.reducedFlash)
+        scene.apply(app.performance.profile(for: app.settings.quality), settings: app.settings)
         configureTracking()
-        scene.onFrame = { [weak self] in self?.update($0) }
+        scene.beginMatch { [weak self] in self?.update($0) }
         weapon.onShot = { [weak self] in self?.fire($0, $1) }
         weapon.onEvent = { [weak self] in self?.forward($0, $1) }
         weapon.setEnabled(false)
+        app.currentMatch = self
     }
 
     func load() async {
         room.onMatchEvent = { [weak self] in self?.handle($0) }
-        room.onSpaceData = { [weak self] in self?.scene.receiveSpaceData($0) }
-        scene.start()
         await scene.preload((room.localState?.loadout ?? app.profile.loadout).weapons)
+        guard app.currentMatch === self else { return }
         scene.showWeapon(weapon.display.weapon.id)
         isLoaded = true
     }
 
     func stop() {
-        scene.stop()
+        // After a rescan the next match may already be running when this one leaves the screen.
+        guard app.currentMatch === self else { return }
+        app.currentMatch = nil
+        scene.endMatch()
         room.onMatchEvent = nil
-        room.onSpaceData = nil
     }
 
     // MARK: Linking phones
@@ -104,7 +107,7 @@ final class MatchController {
     /// Settings can change while playing, and heat can lower the quality.
     func applySettings() {
         weapon.settings = app.settings
-        scene.apply(app.performance.profile(for: app.settings.quality), reducedFlash: app.settings.reducedFlash)
+        scene.apply(app.performance.profile(for: app.settings.quality), settings: app.settings)
     }
 
     var names: [PlayerID: String] {
@@ -124,14 +127,14 @@ final class MatchController {
             claim = hit
             // Only the host can confirm; until then this is a pending mark.
             show(.pending, now)
-            scene.launchPaintball(to: scene.aimRay.map { $0.origin + $0.direction * (hit.distance ?? 4) })
+            scene.launchTracer(to: scene.aimRay.map { $0.origin + $0.direction * (hit.distance ?? 4) })
         case .miss: block("MISS", now)
         case .unidentifiedTarget: block("NOT IDENTIFIED", now)
         case .ambiguousTarget: block("TARGETS OVERLAP", now)
         case .obstructed: block("OBSTRUCTED", now)
         case .trackingUnavailable:
             show(.trackingUnavailable, now)
-            scene.launchPaintball(to: nil)
+            scene.launchTracer(to: nil)
         }
         room.reportShot(ShotReport(shotID: shotID, weapon: definition.id, firedAt: room.hostTime(now), claim: claim))
     }
@@ -145,7 +148,7 @@ final class MatchController {
 
     private func block(_ reason: String, _ now: TimeInterval) {
         show(.blocked(reason), now)
-        scene.launchPaintball(to: nil)
+        scene.launchTracer(to: nil)
     }
 
     private func forward(_ event: WeaponEvent, _ now: TimeInterval) {
@@ -162,7 +165,7 @@ final class MatchController {
         let now = GameClock.now
         let me = room.playerID
         switch event {
-        case .damage(let shooter, let target, _, let amount, _, let remaining):
+        case .damage(let shooter, let target, let weaponID, let amount, _, let remaining):
             if shooter == me {
                 show(.confirmed(damage: amount), now)
                 app.audio.play(.hitConfirm)
@@ -170,8 +173,12 @@ final class MatchController {
             }
             if target == me {
                 damageFlash = 1
-                damageAngle = direction(of: shooter)
-                app.audio.play(.damageTaken)
+                damageDirections.add(shooter, at: now)
+                updateDamageHints(now: now)
+                // Heard from where the shot came, quieter than the player's own weapon.
+                let pan = damageHints.first { $0.id == shooter }.map { sin($0.angle) } ?? 0
+                app.audio.play(.shot(weaponID), gain: 0.55, pan: pan)
+                app.audio.play(.damageTaken, pan: pan)
                 app.haptics.play(remaining > 0 && remaining <= 30 ? .lowHealth : .damage)
             }
         case .elimination(let shooter, let target, let weaponID, _):
@@ -184,6 +191,7 @@ final class MatchController {
         case .respawn(let id) where id == me:
             weapon.respawn()
             damageFlash = 0
+            damageDirections.removeAll()
         case .shotRejected(_, _, let reason):
             if let text = Self.explain(reason) { show(.blocked(text), now) }
         case .ammoSync(_, let id, let ammo):
@@ -213,13 +221,10 @@ final class MatchController {
         if feed.count > 4 { feed.removeFirst() }
     }
 
-    /// Clockwise angle from the reticle to a player who is visible and identified right now.
-    private func direction(of player: PlayerID) -> Double? {
-        guard let person = scene.tracking.snapshot.people.first(where: {
-            if case .identified(player, _) = $0.identity { true } else { false }
-        }), let center = person.pose.torsoCenter else { return nil }
-        let p = scene.mapper.screen(fromTracking: center), origin = scene.reticlePoint
-        return atan2(Double(p.x - origin.x), Double(origin.y - p.y))
+    /// Follows the attackers while the player turns towards them.
+    private func updateDamageHints(now: TimeInterval) {
+        let hints = damageDirections.hints(phones: scene.tracking.snapshot.phones, from: viewpoint.position, yaw: viewpoint.yaw, now: now)
+        if hints != damageHints { damageHints = hints }
     }
 
     // MARK: Frame
@@ -231,8 +236,9 @@ final class MatchController {
         if isFiring, frame.now > firingUntil { isFiring = false }
         if damageFlash > 0 {
             damageFlash = max(0, damageFlash - frame.dt * 1.4)
-            if damageFlash == 0 { damageAngle = nil }
         }
+        viewpoint = (frame.cameraPosition, frame.cameraYaw)
+        updateDamageHints(now: frame.now)
         if let oldest = feed.first, frame.now > oldest.expiresAt { feed.removeFirst() }
         if frame.now - lastLabelAt > 0.1 {
             lastLabelAt = frame.now

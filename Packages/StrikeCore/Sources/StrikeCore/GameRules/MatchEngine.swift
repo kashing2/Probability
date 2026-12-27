@@ -270,7 +270,7 @@ public struct MatchEngine: Sendable {
         contributions[target.id] = history
 
         var events: [MatchEvent] = [
-            .damage(shooter: shooterID, target: target.id, shotID: shot.shotID, amount: amount,
+            .damage(shooter: shooterID, target: target.id, weapon: shot.weapon, amount: amount,
                     zone: claim.zone, remaining: target.health)
         ]
         if target.health == 0 { events += eliminate(target.id, by: shooterID, weapon: shot.weapon, now: now) }

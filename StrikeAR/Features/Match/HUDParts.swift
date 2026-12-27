@@ -271,17 +271,25 @@ struct DamageVignette: View {
     }
 }
 
-/// Shown only when the attacker is currently identified in the camera image. Without shared
-/// positions, no direction is invented for attackers outside it.
+/// Points at an attacker around the reticle: up is ahead, down is behind. Turns with the player.
 struct DamageDirectionView: View {
-    /// Radians, 0 = up, clockwise.
-    let angle: Double
+    let hint: DamageDirections.Hint
 
     var body: some View {
-        // The arc is centred on the left; a quarter turn puts it at the top.
-        Circle().trim(from: 0.44, to: 0.56).stroke(Palette.damage, style: StrokeStyle(lineWidth: ui(7), lineCap: .butt))
-            .frame(width: ui(190), height: ui(190)).rotationEffect(.radians(angle + .pi / 2))
-            .allowsHitTesting(false).accessibilityHidden(true)
+        ZStack {
+            // The arc is centred on the left; a quarter turn puts it at the top.
+            Circle().trim(from: 0.43, to: 0.57).stroke(Palette.damage, style: StrokeStyle(lineWidth: ui(8), lineCap: .butt))
+                .rotationEffect(.degrees(90))
+            Path { p in
+                p.move(to: CGPoint(x: ui(11), y: 0)); p.addLine(to: CGPoint(x: ui(22), y: ui(14))); p.addLine(to: CGPoint(x: 0, y: ui(14)))
+                p.closeSubpath()
+            }
+            .fill(Palette.damage).frame(width: ui(22), height: ui(14)).offset(y: ui(-110))
+        }
+        .frame(width: ui(190), height: ui(190)).rotationEffect(.radians(hint.angle))
+        .shadow(color: .black.opacity(0.6), radius: ui(2))
+        .opacity(min(1, hint.strength * 2))
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 

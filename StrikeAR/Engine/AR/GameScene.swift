@@ -78,6 +78,7 @@ final class GameScene {
         view.scene.addAnchor(targetsRoot)
         view.scene.addAnchor(effects.root)
         weaponAnchor.addChild(effects.muzzleLight)
+        weaponAnchor.addChild(effects.muzzleFlash)
         weaponAnchor.addChild(Self.makeKeyLight())
         if isSimulatedWorld { buildSimulatedWorld() }
     }
@@ -102,6 +103,21 @@ final class GameScene {
         #if !targetEnvironment(simulator)
         view.session.pause()
         #endif
+    }
+
+    /// The camera keeps running between matches of a room, so nobody has to scan again.
+    func beginMatch(_ onFrame: @escaping (Frame) -> Void) {
+        // Without this, the time between matches would count as one long frame.
+        lastFrameAt = nil
+        lastAngles = nil
+        self.onFrame = onFrame
+        setDetectsPeople(true)
+    }
+
+    func endMatch() {
+        onFrame = nil
+        hideWeapon()
+        setDetectsPeople(false)
     }
 
     /// Re-runs the session after an error, a permission change or a new performance profile.
@@ -133,11 +149,13 @@ final class GameScene {
         #endif
     }
 
-    func apply(_ new: PerformanceProfile, reducedFlash: Bool) {
-        let needsRestart = isRunning && (new.targetFrameRate != profile.targetFrameRate || new.usesDepth != profile.usesDepth)
-        profile = new
+    func apply(_ profile: PerformanceProfile, settings: GameSettings) {
+        var new = profile
+        if settings.showsSkeleton { new.visionRate = new.skeletonRate }
+        let needsRestart = isRunning && (new.targetFrameRate != self.profile.targetFrameRate || new.usesDepth != self.profile.usesDepth)
+        self.profile = new
         effects.budget = new.particleBudget
-        effects.reducedFlash = reducedFlash
+        effects.reducedFlash = settings.reducedFlash
         cameraTracking?.apply(new)
         view.contentScaleFactor = UIScreen.main.scale * new.renderScale
         if needsRestart { startCamera() }
@@ -198,15 +216,22 @@ final class GameScene {
 
     func applyWeaponPose(_ pose: ViewModelPose, dt: Double) {
         weapon?.apply(pose)
-        if let weapon { effects.muzzleLight.position = weapon.root.convert(position: weapon.muzzlePosition, to: weaponAnchor) }
+        if let weapon {
+            let muzzle = weapon.root.convert(position: weapon.muzzlePosition, to: weaponAnchor)
+            effects.muzzleLight.position = muzzle
+            effects.muzzleFlash.position = muzzle
+        }
         effects.update(dt: Float(dt), muzzleGlow: pose.muzzleGlow)
     }
 
-    /// Draws a paintball from the muzzle to `end`, or `range` metres along the reticle ray.
-    func launchPaintball(to end: Vec3?, range: Double = 12) {
+    /// Draws a tracer from the muzzle to `end`, or `range` metres along the reticle ray.
+    func launchTracer(to end: Vec3?, range: Double = 12) {
         guard let weapon, let ray = aimRay else { return }
         let from = weapon.root.convert(position: weapon.muzzlePosition, to: nil)
-        effects.launch(from: from, to: SIMD3(end ?? ray.origin + ray.direction * range), splashes: end != nil)
+        effects.launch(from: from, to: SIMD3(end ?? ray.origin + ray.direction * range), strikes: end != nil)
+        let port = weapon.root.convert(position: weapon.ejectionPort, to: nil)
+        effects.ejectCasing(at: port, right: weapon.root.convert(direction: [1, 0, 0], to: nil),
+                            up: weapon.root.convert(direction: [0, 1, 0], to: nil))
     }
 
     // MARK: Targets
@@ -223,7 +248,7 @@ final class GameScene {
 
     func removeTarget(_ id: Int, burstAt point: Vec3?) {
         targets.removeValue(forKey: id)?.root.removeFromParent()
-        if let point { effects.splash(at: SIMD3(point), strength: 1.4) }
+        if let point { effects.impact(at: SIMD3(point), strength: 1.4) }
     }
 
     func removeAllTargets() {

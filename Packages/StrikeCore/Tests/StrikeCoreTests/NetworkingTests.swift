@@ -295,7 +295,7 @@ final class NetworkingTests: XCTestCase {
         guard case .countdown = room.clients[2]?.snapshot?.phase else { return XCTFail("The host may start anyway") }
     }
 
-    func testSpaceIsSharedDuringAMatchOnly() throws {
+    func testSpaceDataReachesOnlyItsOwnSpace() throws {
         var room = LoopbackRoom()
         let space = UUID()
         room.join(1); room.join(2)
@@ -306,22 +306,56 @@ final class NetworkingTests: XCTestCase {
         room.send(2, .setSpace(space))
         XCTAssertEqual(room.clients[1]?.lobby?.roster.last?.space, space)
 
-        let chunk = SpaceChunk.split(Data([1]), matchID: room.host.matchID, origin: PlayerID(1), transfer: 1, isCritical: true)[0]
+        let chunk = SpaceChunk.split(Data([1]), generation: room.host.spaceGeneration, origin: PlayerID(1), transfer: 1, isCritical: true)[0]
         let relayed = try XCTUnwrap(room.host.relay(chunk, from: PeerID(2)))
         XCTAssertEqual(relayed.chunk.origin, PlayerID(2), "The origin comes from the connection")
         XCTAssertEqual(relayed.peers, [PeerID(1)])
         XCTAssertNil(room.host.relay(chunk, from: PeerID(9)))
         var old = chunk
-        old.matchID -= 1
+        old.generation -= 1
         XCTAssertNil(room.host.relay(old, from: PeerID(2)))
+    }
+
+    func testRematchKeepsTheSpaceUntilSomeoneNewJoins() throws {
+        var room = LoopbackRoom()
+        let spaces = [UUID(), UUID()]
+        room.join(1); room.join(2)
+        room.send(2, .setReady(true))
+        room.route(try room.host.startMatch(now: room.now))
+        XCTAssertEqual(room.clients[2]?.lobby?.spaceGeneration, 1)
+        room.send(1, .setSpace(spaces[0])); room.send(2, .setSpace(spaces[1]))
+        room.route(room.host.endMatch(now: room.now))
+        let chunk = SpaceChunk.split(Data([1]), generation: 1, origin: PlayerID(1), transfer: 1, isCritical: true)[0]
+        XCTAssertEqual(room.host.relay(chunk, from: PeerID(1))?.peers, [PeerID(2)], "The map keeps growing between matches")
+
+        room.route(try room.host.startMatch(now: room.now))
+        XCTAssertEqual(room.clients[2]?.lobby?.spaceGeneration, 1, "A rematch needs no new scan")
+        XCTAssertEqual(room.clients[2]?.lobby?.roster.map(\.space), spaces)
+
+        room.route(room.host.rescan(now: room.now))
+        XCTAssertEqual(room.clients[2]?.lobby?.spaceGeneration, 2)
+        XCTAssertEqual(room.clients[2]?.lobby?.roster.map(\.space), [nil, nil])
+        XCTAssertEqual(room.clients[2]?.snapshot?.phase, .linking([]))
+        XCTAssertNil(room.host.relay(chunk, from: PeerID(1)), "Data from the old space is dropped")
+
+        room.send(1, .setSpace(spaces[0])); room.send(2, .setSpace(spaces[1]))
+        room.route(room.host.endMatch(now: room.now))
+        room.route(room.host.returnToLobby(now: room.now))
+        room.join(3)
+        var current = chunk
+        current.generation = 2
+        XCTAssertEqual(room.host.relay(current, from: PeerID(1))?.peers, [PeerID(2)], "The newcomer has no space yet")
+        room.send(2, .setReady(true)); room.send(3, .setReady(true))
+        room.route(try room.host.startMatch(now: room.now))
+        XCTAssertEqual(room.clients[3]?.lobby?.spaceGeneration, 3)
     }
 
     func testSpaceDataSurvivesTheWireInterleaved() throws {
         let a = Data((0..<100_000).map { UInt8(truncatingIfNeeded: $0) }), b = Data(repeating: 7, count: 40_000)
-        let first = SpaceChunk.split(a, matchID: 9, origin: PlayerID(1), transfer: 3, isCritical: true)
-        let second = SpaceChunk.split(b, matchID: 9, origin: PlayerID(2), transfer: 3, isCritical: false)
+        let first = SpaceChunk.split(a, generation: 9, origin: PlayerID(1), transfer: 3, isCritical: true)
+        let second = SpaceChunk.split(b, generation: 9, origin: PlayerID(2), transfer: 3, isCritical: false)
         XCTAssertEqual(first.count, 7)
-        XCTAssertTrue(SpaceChunk.split(Data(), matchID: 9, origin: PlayerID(1), transfer: 1, isCritical: true).isEmpty)
+        XCTAssertTrue(SpaceChunk.split(Data(), generation: 9, origin: PlayerID(1), transfer: 1, isCritical: true).isEmpty)
         var stream = Data()
         for i in first.indices {
             stream += try FrameCodec.encode(first[i])
@@ -335,7 +369,7 @@ final class NetworkingTests: XCTestCase {
 
     func testBusyConnectionSkipsWholeOptionalUpdates() {
         func update(_ transfer: UInt32, critical: Bool) -> [SpaceChunk] {
-            SpaceChunk.split(Data(count: 150_000), matchID: 1, origin: PlayerID(1), transfer: transfer, isCritical: critical)
+            SpaceChunk.split(Data(count: 150_000), generation: 1, origin: PlayerID(1), transfer: transfer, isCritical: critical)
         }
         var queue = SpaceQueue()
         for chunk in update(1, critical: true) + update(2, critical: false) + update(3, critical: true) { queue.enqueue(chunk) }

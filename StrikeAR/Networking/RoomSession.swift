@@ -26,6 +26,8 @@ final class RoomSession {
     private(set) var hostProblem: HostCoordinator.StartProblem?
     /// Changes whenever a new match begins.
     private(set) var matchID: UInt32 = 0
+    /// Changes whenever everyone has to scan the room again.
+    @ObservationIgnored private(set) var spaceGeneration: UInt32 = 0
     private(set) var serviceName: String
     let isHost: Bool
     let log = EventLog()
@@ -34,7 +36,7 @@ final class RoomSession {
     private(set) var isSimulation = false
 
     @ObservationIgnored var onMatchEvent: ((MatchEvent) -> Void)?
-    /// Shared-space updates from other phones. Kept until the match scene is ready for them.
+    /// Shared-space updates from other phones. Kept until the scene is ready for them.
     @ObservationIgnored var onSpaceData: ((Data) -> Void)? {
         didSet {
             guard let onSpaceData else { return }
@@ -219,6 +221,7 @@ final class RoomSession {
     // MARK: Host actions
 
     func setConfig(_ config: MatchConfig) { runHost { $0.setConfig(config) } }
+    func rescan() { runHost { $0.rescan(now: GameClock.now) } }
     func skipLinking() { runHost { $0.skipLinking(now: GameClock.now) } }
     func kick(_ player: PlayerID) { runHost { $0.kick(player, now: GameClock.now) } }
     func startMatch() { runHost { (try? $0.startMatch(now: GameClock.now)) ?? [] } }
@@ -228,10 +231,10 @@ final class RoomSession {
 
     // MARK: Shared space
 
-    func sendSpaceData(_ data: Data, isCritical: Bool) {
-        guard let playerID else { return }
+    func sendSpaceData(_ data: Data, isCritical: Bool, generation: UInt32) {
+        guard let playerID, generation == spaceGeneration else { return }
         nextTransfer &+= 1
-        for chunk in SpaceChunk.split(data, matchID: client.matchID, origin: playerID, transfer: nextTransfer, isCritical: isCritical) {
+        for chunk in SpaceChunk.split(data, generation: generation, origin: playerID, transfer: nextTransfer, isCritical: isCritical) {
             if isHost { relay(chunk, from: Self.localPeer) } else { connection?.send(chunk) }
         }
     }
@@ -244,7 +247,7 @@ final class RoomSession {
     }
 
     private func receive(_ chunk: SpaceChunk) {
-        guard chunk.matchID == client.matchID, let data = assembler.add(chunk) else { return }
+        guard chunk.generation == spaceGeneration, let data = assembler.add(chunk) else { return }
         if let onSpaceData { onSpaceData(data) } else { waitingSpaceData.append(data) }
     }
 
@@ -303,11 +306,14 @@ final class RoomSession {
         if playerID != client.playerID { playerID = client.playerID }
         if lobby != client.lobby { lobby = client.lobby }
         if snapshot != client.snapshot { snapshot = client.snapshot }
-        if matchID != client.matchID {
-            matchID = client.matchID
+        if let generation = client.lobby?.spaceGeneration, generation != spaceGeneration {
+            spaceGeneration = generation
+            // The scene of the old space must not receive data of the new one.
+            onSpaceData = nil
             waitingSpaceData = []
             assembler = SpaceAssembler()
         }
+        if matchID != client.matchID { matchID = client.matchID }
     }
 
     private static func explain(_ reason: JoinRejection) -> String {

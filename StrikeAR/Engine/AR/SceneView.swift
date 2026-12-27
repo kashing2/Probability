@@ -5,15 +5,20 @@ import SwiftUI
 struct SceneView: UIViewRepresentable {
     let scene: GameScene
 
-    func makeUIView(context: Context) -> ARView {
+    /// A room's `ARView` outlives this view. In a container, a screen that is still leaving
+    /// cannot take the picture away from the next one.
+    func makeUIView(context: Context) -> UIView {
+        let container = UIView()
+        scene.view.frame = container.bounds
+        scene.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        container.addSubview(scene.view)
         if scene.isSimulatedWorld {
-            let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:)))
-            scene.view.addGestureRecognizer(pan)
+            container.addGestureRecognizer(UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:))))
         }
-        return scene.view
+        return container
     }
 
-    func updateUIView(_ uiView: ARView, context: Context) {}
+    func updateUIView(_ uiView: UIView, context: Context) {}
 
     func makeCoordinator() -> Coordinator { Coordinator(scene: scene) }
 

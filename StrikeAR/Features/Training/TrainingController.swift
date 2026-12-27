@@ -27,8 +27,8 @@ final class TrainingController {
         weapon = WeaponController(loadout: app.profile.loadout, scene: scene, audio: app.audio, haptics: app.haptics, settings: app.settings)
         session = Self.makeSession()
         secondsLeft = Int(Self.duration)
-        scene.setDetectsPeople(false)
-        scene.apply(app.performance.profile(for: app.settings.quality), reducedFlash: app.settings.reducedFlash)
+        scene.setDetectsPeople(app.settings.showsSkeleton)
+        scene.apply(app.performance.profile(for: app.settings.quality), settings: app.settings)
         scene.onFrame = { [weak self] in self?.update($0) }
         weapon.onShot = { [weak self] in self?.resolveShot($0, $1) }
         weapon.onEvent = { [weak self] in self?.noteReload($0, $1) }
@@ -74,7 +74,9 @@ final class TrainingController {
     /// Settings can change while playing, and heat can lower the quality.
     func applySettings() {
         weapon.settings = app.settings
-        scene.apply(app.performance.profile(for: app.settings.quality), reducedFlash: app.settings.reducedFlash)
+        // The drill has no players; people are only looked for to draw their skeletons.
+        scene.setDetectsPeople(app.settings.showsSkeleton)
+        scene.apply(app.performance.profile(for: app.settings.quality), settings: app.settings)
     }
 
     private func update(_ frame: GameScene.Frame) {
@@ -101,19 +103,19 @@ final class TrainingController {
         firingUntil = now + 0.1
         if !isFiring { isFiring = true }
         guard phase == .running, let ray = scene.aimRay else {
-            scene.launchPaintball(to: nil)
+            scene.launchTracer(to: nil)
             return
         }
         switch session.fire(ray: ray, weapon: definition, now: now) {
         case .miss:
-            scene.launchPaintball(to: nil)
+            scene.launchTracer(to: nil)
         case .hit(_, let point, _):
-            scene.launchPaintball(to: point)
+            scene.launchTracer(to: point)
             show(.confirmed(damage: definition.damage), now)
             app.audio.play(.hitConfirm)
             app.haptics.play(.hitConfirmed)
         case .destroyed(let id, let point):
-            scene.launchPaintball(to: point)
+            scene.launchTracer(to: point)
             scene.removeTarget(id, burstAt: point)
             show(.confirmed(damage: definition.damage), now)
             app.audio.play(.targetPop)

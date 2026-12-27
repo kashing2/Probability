@@ -30,6 +30,7 @@ public struct HostCoordinator: Sendable {
     public let roomCode: String
     public private(set) var config: MatchConfig
     public private(set) var matchID: UInt32
+    public private(set) var spaceGeneration: UInt32 = 0
     public private(set) var engine: MatchEngine?
     public private(set) var roster: [PlayerID: RosterEntry] = [:]
 
@@ -51,7 +52,7 @@ public struct HostCoordinator: Sendable {
 
     public var lobby: LobbyState {
         LobbyState(roomName: roomName, config: config, roster: roster.values.sorted { $0.id < $1.id },
-                   isMatchOpen: engine != nil)
+                   isMatchOpen: engine != nil, spaceGeneration: spaceGeneration)
     }
 
     public var isMatchRunning: Bool {
@@ -159,8 +160,9 @@ public struct HostCoordinator: Sendable {
             roster[id] = nil
             members[id] = nil
         }
-        // Every phone starts a new AR session for the match.
-        for id in roster.keys { roster[id]?.space = nil }
+        // Phones that already share a space keep it. A newcomer has missed its history, so then
+        // everyone starts a new one.
+        if roster.values.contains(where: { $0.space == nil }) { startNewSpace() }
         matchID = matchID == .max ? 1 : matchID + 1
         engine = MatchEngine(config: config, roster: lobby.roster, catalog: catalog, requiresLink: true, now: now)
         // The match ID changes, so everyone gets a fresh welcome first.
@@ -172,6 +174,22 @@ public struct HostCoordinator: Sendable {
                                                 lobby: lobby, snapshot: snapshot)), to: peer))
         }
         lastSnapshot = now
+        return output
+    }
+
+    private mutating func startNewSpace() {
+        spaceGeneration += 1
+        for id in roster.keys { roster[id]?.space = nil }
+    }
+
+    /// Starts the match over with a new shared space, for phones that cannot find each other.
+    public mutating func rescan(now: TimeInterval) -> [HostOutput] {
+        guard case .linking = engine?.phase else { return [] }
+        var copy = self
+        copy.engine = nil
+        for id in copy.roster.keys { copy.roster[id]?.space = nil }
+        guard let output = try? copy.startMatch(now: now) else { return [] }
+        self = copy
         return output
     }
 
@@ -224,10 +242,12 @@ public struct HostCoordinator: Sendable {
 
     /// Who should receive a shared-space chunk. The origin is set from the connection, never trusted.
     public func relay(_ chunk: SpaceChunk, from peer: PeerID) -> (chunk: SpaceChunk, peers: [PeerID])? {
-        guard isMatchRunning, chunk.matchID == matchID, let id = playerID(for: peer) else { return nil }
+        guard chunk.generation == spaceGeneration, let id = playerID(for: peer) else { return nil }
         var chunk = chunk
         chunk.origin = id
-        return (chunk, members.values.compactMap(\.peer).filter { $0 != peer })
+        // Between matches, players who joined later have no space yet and nothing to do with this one.
+        let receivers = members.filter { isMatchRunning || roster[$0.key]?.space != nil }
+        return (chunk, receivers.values.compactMap(\.peer).filter { $0 != peer })
     }
 
     // MARK: Membership

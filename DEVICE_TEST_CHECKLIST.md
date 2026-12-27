@@ -11,7 +11,9 @@ For numbers, tap the version on the main menu five times in a Debug build and sw
 - [ ] Refusing camera access shows a message with a link to Settings.
 - [ ] The weapon sits at the lower right, points forward and stays still when the phone turns, in both
       landscape directions.
-- [ ] Paintballs leave the muzzle and land at the centre of the reticle.
+- [ ] Tracers leave the muzzle and land at the centre of the reticle. Muzzle flash, sparks and casings
+      look right and do not hide the target.
+- [ ] Gunshots are loud enough on the phone's own speaker and do not crackle during rapid fire.
 - [ ] Training: targets stay in place in the room while walking; score, reload and pause work.
 - [ ] All weapons: sound, haptics, reload and switching match the animation.
 - [ ] Buttons are reachable; left-handed layout and layout editor work.
@@ -24,7 +26,9 @@ For numbers, tap the version on the main menu five times in a Debug build and sw
       Note how far it lags or drifts, also after 5 and 10 minutes.
 - [ ] Walk out of sight for 30 seconds and return: the circle is still right.
 - [ ] LiDAR and non-LiDAR phones link with each other.
-- [ ] A rematch links again. START ANYWAY works.
+- [ ] Three matches in a row without scanning again, also after returning to the lobby.
+- [ ] SCAN AGAIN restarts the link on every phone. START ANYWAY works.
+- [ ] A player who joins between matches makes everyone scan once more.
 - [ ] Phones with different iOS versions: note whether they link or show the version message.
 
 ## Two phones
@@ -41,6 +45,8 @@ For numbers, tap the version on the main menu five times in a Debug build and sw
 - [ ] Film both screens in slow motion and note the time from shot to health change.
 - [ ] Switch Wi-Fi off for 10 seconds: the player returns with the same score.
 - [ ] Lock one phone: the match pauses. Take a call during a match: the camera and the link come back afterwards.
+- [ ] Skeleton button: the bones stay on the body while it moves. Note frame rate and heat with it on.
+- [ ] Get hit from the left, the right and behind: the arrow points there and turns with the player.
 - [ ] Results agree on both phones. PLAY AGAIN and LOBBY & LOADOUT work.
 
 ## Three or more phones

@@ -32,6 +32,7 @@ struct SettingsView: View {
                         caption("RETICLE")
                         SegmentPicker(options: reticleOptions, selection: $app.settings.reticleStyle)
                         SegmentPicker(options: ReticleColor.allCases.map { ($0, $0.rawValue.uppercased()) }, selection: $app.settings.reticleColor)
+                        Toggle("Show body skeletons", isOn: $app.settings.showsSkeleton)
                         Toggle("Reduced motion", isOn: $app.settings.reducedMotion)
                         Toggle("Reduced flashes", isOn: $app.settings.reducedFlash)
                     case .audio:

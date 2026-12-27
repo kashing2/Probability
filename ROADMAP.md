@@ -10,7 +10,5 @@ In order:
 Later, if play shows they are needed:
 
 - Host migration when the host leaves.
-- Direction of damage for attackers outside the camera view, using the shared phone positions.
-- Keep the shared map between matches, so a rematch does not need linking.
-- Better 3D models and recorded sounds.
+- Better 3D models.
 - Obstacle checks on phones without LiDAR.

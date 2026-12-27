@@ -13,6 +13,8 @@ final class WeaponModel {
     private let magazineRest: SIMD3<Float>
     private let boltRest: SIMD3<Float>
     let muzzlePosition: SIMD3<Float>
+    /// Casings leave beside the bolt.
+    let ejectionPort: SIMD3<Float>
 
     private init(content: Entity, isFallback: Bool) {
         self.isFallback = isFallback
@@ -21,6 +23,9 @@ final class WeaponModel {
         bolt = content.findEntity(named: "Bolt")
         magazineRest = magazine?.position(relativeTo: root) ?? .zero
         boltRest = bolt?.position(relativeTo: root) ?? .zero
+        // The parts' own origins are all at the eye point, so use where the bolt is drawn.
+        let port = bolt?.visualBounds(relativeTo: root).center ?? [0, -0.05, -0.05]
+        ejectionPort = [0.022, port.y, port.z]
         muzzlePosition = content.findEntity(named: "Muzzle")?.position(relativeTo: root) ?? [0, -0.05, -0.4]
     }
 

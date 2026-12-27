@@ -1,4 +1,4 @@
-"""Builds the four fictional game markers and exports textured USDZ files.
+"""Builds the four fictional game weapons and exports textured USDZ files.
 
 Purely cosmetic view models: outer shells only, with no internal mechanism.
 
@@ -29,7 +29,10 @@ SURFACES = {
     "polymer": ((0.020, 0.021, 0.024), 0.62, 0.0, 700, 0.22, (0.10, 0.10, 0.11), 0.45),
     "panel": ((0.060, 0.068, 0.078), 0.55, 0.0, 600, 0.16, (0.16, 0.17, 0.18), 0.5),
     "rubber": ((0.011, 0.011, 0.012), 0.86, 0.0, 900, 0.35, (0.03, 0.03, 0.03), 0.2),
-    "amber": ((0.80, 0.30, 0.035), 0.42, 0.0, 400, 0.05, (0.30, 0.28, 0.26), 0.6),
+    "sand": ((0.225, 0.165, 0.098), 0.66, 0.0, 650, 0.20, (0.36, 0.29, 0.20), 0.45),
+    "olive": ((0.068, 0.076, 0.046), 0.64, 0.0, 650, 0.20, (0.17, 0.18, 0.13), 0.5),
+    "brass": ((0.55, 0.36, 0.12), 0.30, 1.0, 200, 0.03, (0.75, 0.55, 0.25), 0.3),
+    "dot": ((0.62, 0.64, 0.58), 0.50, 0.0, 50, 0.0, (0.5, 0.5, 0.5), 0.0),
     "glass": ((0.010, 0.025, 0.045), 0.06, 0.6, 50, 0.0, (0.01, 0.02, 0.04), 0.0),
 }
 
@@ -264,12 +267,29 @@ def reflex_sight(b, y, z, rail_top):
         b.prism("Body", [(y - 0.012, rail_top + 0.010), (y + 0.022, rail_top + 0.010), (y + 0.026, z + 0.019),
                          (y + 0.004, z + 0.019)], 0.0032, "steel", x=side * 0.0165)
     b.box("Body", y + 0.002, y + 0.027, z + 0.0165, z + 0.0205, 0.036, "steel")
-    b.box("Body", y - 0.020, y - 0.012, rail_top + 0.012, rail_top + 0.016, 0.010, "amber")
+    b.box("Body", y - 0.020, y - 0.012, rail_top + 0.012, rail_top + 0.015, 0.010, "rubber")
 
 
-def grip(b, y, z, height, lean, width=0.030, depth=0.044):
+def ejection_port(b, y0, y1, z0, z1, x, part="Body"):
+    """Dark opening on the right with the edge of a cartridge showing. Decoration only."""
+    b.box(part, y0 - 0.003, y1 + 0.003, z0 - 0.003, z1 + 0.003, 0.002, "steel", x=x, bevel=0.0007)
+    b.box(part, y0, y1, z0, z1, 0.0032, "rubber", x=x, bevel=0.0003)
+    middle = (z0 + z1) / 2
+    b.box(part, y0 + 0.004, y1 - 0.012, middle - 0.002, middle + 0.0022, 0.0040, "brass", x=x, bevel=0.0008)
+    b.box(part, y1 - 0.011, y1 - 0.002, middle - 0.003, middle + 0.0032, 0.0040, "brushed", x=x, bevel=0.0006)
+
+
+def lever(b, y, z, width):
+    """Selector on both sides."""
+    b.pin("Body", y, z, width, 0.0048, "steel")
+    for side in (-1, 1):
+        b.prism("Body", [(y - 0.002, z - 0.003), (y + 0.015, z - 0.0015), (y + 0.015, z + 0.0015), (y - 0.002, z + 0.003)], 0.0024,
+                "brushed", x=side * width / 2, bevel=0.0006)
+
+
+def grip(b, y, z, height, lean, width=0.030, depth=0.044, surface="polymer"):
     """Raked pistol grip with a rubber wrap."""
-    b.prism("Body", [(y, z), (y - depth, z), (y - depth - lean, z - height), (y - lean, z - height)], width, "polymer",
+    b.prism("Body", [(y, z), (y - depth, z), (y - depth - lean, z - height), (y - lean, z - height)], width, surface,
             bevel=0.006)
     b.prism("Body", [(y - 0.006 - lean * 0.18, z - height * 0.2), (y - depth + 0.005 - lean * 0.18, z - height * 0.2),
                      (y - depth + 0.004 - lean * 0.88, z - height * 0.9), (y - 0.006 - lean * 0.88, z - height * 0.9)],
@@ -283,7 +303,7 @@ def grip(b, y, z, height, lean, width=0.030, depth=0.044):
 def trigger_guard(b, y0, y1, z, drop=0.030):
     b.box("Body", y0, y1, z - drop, z - drop + 0.004, 0.012, "polymer")
     b.prism("Body", [(y1 - 0.004, z), (y1, z), (y1 + 0.001, z - drop), (y1 - 0.004, z - drop)], 0.012, "polymer")
-    b.prism("Body", [(y0 + 0.022, z), (y0 + 0.028, z), (y0 + 0.021, z - 0.020), (y0 + 0.017, z - 0.019)], 0.007, "amber",
+    b.prism("Body", [(y0 + 0.022, z), (y0 + 0.028, z), (y0 + 0.021, z - 0.020), (y0 + 0.017, z - 0.019)], 0.007, "brushed",
             bevel=0.001)
 
 
@@ -298,15 +318,16 @@ def build_vx4(b):
     for side in (-1, 1):
         b.prism("Body", [(-0.090, top - 0.040), (0.020, top - 0.040), (0.036, top - 0.028), (0.036, top - 0.016),
                          (-0.090, top - 0.016)], 0.003, "panel", x=side * 0.0185)
-        b.box("Body", 0.062, 0.122, top - 0.031, top - 0.017, 0.002, "brushed", x=side * 0.0185)
-        b.prism("Body", [(-0.060, top - 0.060), (0.014, top - 0.060), (0.022, top - 0.052), (-0.060, top - 0.052)], 0.002,
-                "amber", x=side * 0.0182, bevel=0.0005)
     for y in (-0.082, 0.046, 0.090):
         b.pin("Body", y, top - 0.056, 0.0385, 0.0042, "brushed")
     b.rail("Body", -0.095, 0.340, top + 0.001)
+    ejection_port(b, 0.050, 0.100, top - 0.031, top - 0.017, 0.0178)
+    lever(b, -0.040, top - 0.054, 0.041)
+    b.box("Body", -0.122, -0.108, top - 0.012, top - 0.004, 0.044, "steel", bevel=0.002)
     # Hexagonal handguard with slanted vents.
     b.prism("Body", [(0.150, top - 0.050), (0.330, top - 0.044), (0.345, top - 0.034), (0.345, top - 0.004), (0.150, top)],
-            0.041, "panel", taper=0.62, bevel=0.003)
+            0.041, "sand", taper=0.62, bevel=0.003)
+    b.box("Body", 0.146, 0.153, top - 0.051, top + 0.0005, 0.042, "steel", bevel=0.0015)
     b.ribs("Body", 0.172, 0.300, top - 0.036, top - 0.012, 0.0435, 7, "rubber", lean=0.010, thickness=0.009)
     b.box("Body", 0.160, 0.335, top - 0.054, top - 0.046, 0.022, "polymer")
     b.ribs("Body", 0.168, 0.322, top - 0.058, top - 0.053, 0.020, 14, "polymer", thickness=0.0055)
@@ -314,23 +335,26 @@ def build_vx4(b):
     b.tube("Body", 0.392, 0.452, top - 0.024, 0.0138, "steel", bore=0.0080)
     for y in (0.402, 0.416, 0.430):
         b.tube("Body", y, y + 0.006, top - 0.024, 0.0149, "brushed")
-    b.tube("Body", 0.350, 0.356, top - 0.024, 0.0130, "amber")
+    b.tube("Body", 0.350, 0.362, top - 0.024, 0.0125, "steel")
     # Stock, kept short: most of it is behind the camera.
     b.tube("Body", -0.200, -0.110, top - 0.024, 0.0130, "steel")
     b.prism("Body", [(-0.260, top - 0.098), (-0.238, top - 0.098), (-0.160, top - 0.046), (-0.150, top - 0.010),
-                     (-0.260, top - 0.004)], 0.032, "polymer", bevel=0.004)
+                     (-0.260, top - 0.004)], 0.032, "sand", bevel=0.004)
     b.box("Body", -0.270, -0.258, top - 0.102, top, 0.034, "rubber", bevel=0.003)
-    grip(b, -0.052, top - 0.080, 0.092, 0.030)
+    grip(b, -0.052, top - 0.080, 0.092, 0.030, surface="sand")
     trigger_guard(b, -0.052, 0.008, top - 0.082)
     reflex_sight(b, 0.030, 0.0, top + 0.004)
-    b.box("Body", 0.296, 0.306, top + 0.004, top + 0.018, 0.005, "steel")
-    # Magazine with a paint-level window.
+    # Folded front sight, well below the sight line.
+    b.box("Body", 0.292, 0.318, top + 0.004, top + 0.010, 0.018, "steel")
+    b.box("Body", 0.296, 0.306, top + 0.010, top + 0.018, 0.005, "steel")
     b.prism("Magazine", [(0.016, top - 0.076), (0.066, top - 0.076), (0.080, top - 0.150), (0.098, top - 0.200),
-                         (0.048, top - 0.212), (0.028, top - 0.150)], 0.025, "polymer", bevel=0.0025)
+                         (0.048, top - 0.212), (0.028, top - 0.150)], 0.025, "steel", bevel=0.0025)
     b.ribs("Magazine", 0.050, 0.074, top - 0.180, top - 0.105, 0.0268, 3, "rubber", lean=-0.018)
     b.prism("Magazine", [(0.046, top - 0.205), (0.099, top - 0.193), (0.102, top - 0.204), (0.047, top - 0.219)], 0.029, "rubber")
-    b.prism("Magazine", [(0.064, top - 0.100), (0.069, top - 0.100), (0.078, top - 0.158), (0.073, top - 0.158)], 0.0262, "amber",
-            bevel=0.0005)
+    # Pressed grooves along the curve.
+    for y in (0.030, 0.056):
+        b.prism("Magazine", [(y, top - 0.092), (y + 0.005, top - 0.092), (y + 0.017, top - 0.150), (y + 0.034, top - 0.194),
+                             (y + 0.029, top - 0.195), (y + 0.012, top - 0.150)], 0.0262, "brushed", bevel=0.0005)
     b.box("Bolt", 0.040, 0.058, top - 0.028, top - 0.018, 0.058, "brushed", bevel=0.002)
     b.box("Bolt", 0.044, 0.056, top - 0.030, top - 0.016, 0.064, "rubber", bevel=0.002)
     return (0, 0.452, top - 0.024)
@@ -348,18 +372,21 @@ def build_k9(b):
             b.prism("Body", [(y, top - 0.046), (y + 0.010, top - 0.046), (y + 0.018, top - 0.024), (y + 0.008, top - 0.024)],
                     0.002, "rubber", x=side * 0.0195, bevel=0.0006)
         b.prism("Body", [(-0.086, top - 0.044), (-0.020, top - 0.046), (-0.010, top - 0.034), (-0.086, top - 0.032)], 0.002,
-                "amber", x=side * 0.0195, bevel=0.0005)
+                "polymer", x=side * 0.0195, bevel=0.0005)
+    ejection_port(b, 0.006, 0.044, top - 0.036, top - 0.023, 0.0186)
+    lever(b, -0.006, top - 0.043, 0.046)
     b.rail("Body", -0.080, 0.150, top + 0.001)
     b.tube("Body", 0.180, 0.232, top - 0.024, 0.0170, "steel", bore=0.0095)
     for a in range(4):
         b.tube("Body", 0.192 + a * 0.009, 0.196 + a * 0.009, top - 0.024, 0.0180, "brushed")
-    # Horizontal air reservoir under the barrel gives the K9 its silhouette.
-    b.tube("Body", 0.075, 0.205, top - 0.074, 0.0150, "brushed", bevel=0.004)
-    b.tube("Body", 0.205, 0.214, top - 0.074, 0.0150, "amber", radius_end=0.0105)
-    b.box("Body", 0.100, 0.116, top - 0.078, top - 0.050, 0.034, "polymer")
-    b.box("Body", 0.160, 0.176, top - 0.078, top - 0.045, 0.034, "polymer")
-    b.prism("Body", [(0.046, top - 0.054), (0.076, top - 0.056), (0.068, top - 0.120), (0.044, top - 0.120)], 0.026, "rubber",
-            bevel=0.005)
+    # Handguard with a raked foregrip and a small light housing.
+    b.prism("Body", [(0.062, top - 0.052), (0.172, top - 0.048), (0.178, top - 0.056), (0.170, top - 0.070), (0.062, top - 0.074)],
+            0.034, "polymer", bevel=0.004)
+    b.ribs("Body", 0.082, 0.158, top - 0.068, top - 0.056, 0.0355, 6, "rubber", lean=0.004, thickness=0.006)
+    b.prism("Body", [(0.084, top - 0.070), (0.118, top - 0.070), (0.108, top - 0.132), (0.080, top - 0.132)], 0.028, "polymer",
+            bevel=0.006)
+    b.ribs("Body", 0.080, 0.080, top - 0.128, top - 0.080, 0.030, 1, "rubber", lean=0.006, thickness=0.024)
+    b.tube("Body", 0.150, 0.196, top - 0.060, 0.0095, "steel", bore=0.0080)
     grip(b, -0.020, top - 0.048, 0.088, 0.018, width=0.033, depth=0.050)
     trigger_guard(b, -0.020, 0.040, top - 0.052)
     # Folding wire stock.
@@ -371,7 +398,7 @@ def build_k9(b):
     b.prism("Magazine", [(-0.030, top - 0.126), (-0.066, top - 0.126), (-0.084, top - 0.190), (-0.048, top - 0.190)], 0.024,
             "steel", bevel=0.002)
     b.prism("Magazine", [(-0.044, top - 0.186), (-0.088, top - 0.186), (-0.091, top - 0.198), (-0.046, top - 0.198)], 0.032, "rubber")
-    b.box("Bolt", 0.020, 0.040, top - 0.016, top - 0.008, 0.056, "amber", bevel=0.002)
+    b.box("Bolt", 0.052, 0.070, top - 0.016, top - 0.008, 0.056, "brushed", bevel=0.002)
     return (0, 0.232, top - 0.024)
 
 
@@ -381,12 +408,14 @@ def build_raptor(b):
                      (-0.120, top), (-0.130, top - 0.010)], 0.038, "steel", taper=0.7, bevel=0.0025)
     # Chassis flows into a skeletal stock.
     b.prism("Body", [(-0.140, top - 0.070), (0.090, top - 0.072), (0.330, top - 0.054), (0.345, top - 0.030),
-                     (-0.140, top - 0.032)], 0.040, "panel", bevel=0.004)
+                     (-0.140, top - 0.032)], 0.040, "olive", bevel=0.004)
+    ejection_port(b, -0.028, 0.040, top - 0.027, top - 0.012, 0.0166)
+    lever(b, -0.092, top - 0.050, 0.043)
     b.ribs("Body", 0.180, 0.300, top - 0.052, top - 0.036, 0.0425, 5, "rubber", lean=0.012, thickness=0.012)
-    b.prism("Body", [(-0.300, top - 0.018), (-0.130, top - 0.014), (-0.130, top - 0.034), (-0.300, top - 0.040)], 0.030, "panel",
+    b.prism("Body", [(-0.300, top - 0.018), (-0.130, top - 0.014), (-0.130, top - 0.034), (-0.300, top - 0.040)], 0.030, "olive",
             bevel=0.004)
     b.prism("Body", [(-0.300, top - 0.108), (-0.280, top - 0.112), (-0.130, top - 0.070), (-0.130, top - 0.054),
-                     (-0.300, top - 0.092)], 0.026, "polymer", bevel=0.003)
+                     (-0.300, top - 0.092)], 0.026, "olive", bevel=0.003)
     b.box("Body", -0.312, -0.298, top - 0.116, top - 0.010, 0.034, "rubber", bevel=0.003)
     b.prism("Body", [(-0.250, top - 0.018), (-0.150, top - 0.014), (-0.160, top + 0.006), (-0.240, top + 0.004)], 0.030, "rubber",
             bevel=0.005)
@@ -409,7 +438,7 @@ def build_raptor(b):
     b.tube("Body", -0.104, -0.058, -0.004, 0.0195, "polymer")
     b.tube("Body", -0.106, -0.103, -0.004, 0.0165, "glass")
     b.tube("Body", -0.074, -0.064, -0.004, 0.0208, "rubber")
-    b.tube("Body", 0.188, 0.192, -0.004, 0.0243, "amber")
+    b.tube("Body", 0.186, 0.192, -0.004, 0.0243, "rubber")
     b.box("Body", 0.018, 0.042, 0.010, 0.022, 0.016, "brushed", bevel=0.003)
     b.box("Body", 0.022, 0.038, -0.012, 0.004, 0.046, "brushed", bevel=0.003)
     for y in (-0.040, 0.078):
@@ -417,9 +446,11 @@ def build_raptor(b):
         b.tube("Body", y, y + 0.018, -0.004, 0.0172, "steel")
     grip(b, -0.070, top - 0.064, 0.090, 0.016)
     trigger_guard(b, -0.070, -0.008, top - 0.070)
+    # Folded bipod under the fore-end.
+    b.box("Body", 0.292, 0.322, top - 0.066, top - 0.052, 0.030, "steel", bevel=0.002)
     for side in (-1, 1):
-        b.prism("Body", [(-0.110, top - 0.060), (0.060, top - 0.062), (0.074, top - 0.050), (-0.110, top - 0.048)], 0.002, "amber",
-                x=side * 0.0200, bevel=0.0005)
+        b.tube("Body", 0.110, 0.306, top - 0.070, 0.0052, "steel", x=side * 0.0135, sides=16)
+        b.tube("Body", 0.098, 0.124, top - 0.070, 0.0068, "rubber", x=side * 0.0135, sides=16)
     b.prism("Magazine", [(0.012, top - 0.066), (0.082, top - 0.066), (0.080, top - 0.116), (0.014, top - 0.120)], 0.026, "steel",
             bevel=0.0025)
     b.prism("Magazine", [(0.008, top - 0.114), (0.086, top - 0.110), (0.086, top - 0.122), (0.008, top - 0.127)], 0.030, "rubber")
@@ -431,11 +462,11 @@ def build_raptor(b):
 def build_p12(b):
     top = -0.014
     b.prism("Body", [(-0.082, top - 0.052), (0.118, top - 0.052), (0.126, top - 0.044), (0.126, top - 0.030), (-0.082, top - 0.030)],
-            0.029, "polymer", bevel=0.002)
-    b.box("Body", 0.054, 0.120, top - 0.056, top - 0.050, 0.020, "polymer")
-    b.ribs("Body", 0.060, 0.112, top - 0.060, top - 0.055, 0.019, 5, "polymer", thickness=0.0055)
+            0.029, "sand", bevel=0.002)
+    b.box("Body", 0.054, 0.120, top - 0.056, top - 0.050, 0.020, "sand")
+    b.ribs("Body", 0.060, 0.112, top - 0.060, top - 0.055, 0.019, 5, "sand", thickness=0.0055)
     b.tube("Body", 0.110, 0.137, top - 0.019, 0.0088, "brushed", bore=0.0066)
-    grip(b, -0.028, top - 0.048, 0.096, 0.026, width=0.030, depth=0.050)
+    grip(b, -0.028, top - 0.048, 0.096, 0.026, width=0.030, depth=0.050, surface="sand")
     trigger_guard(b, -0.028, 0.040, top - 0.050, drop=0.032)
     b.pin("Body", 0.030, top - 0.042, 0.031, 0.0035, "brushed")
     b.pin("Body", -0.052, top - 0.042, 0.031, 0.0035, "brushed")
@@ -444,12 +475,14 @@ def build_p12(b):
                      (-0.088, top - 0.008)], 0.028, "steel", taper=0.74, bevel=0.0018)
     b.ribs("Bolt", -0.076, -0.042, top - 0.027, top - 0.004, 0.0275, 6, "rubber", lean=0.005, thickness=0.0032)
     b.ribs("Bolt", 0.086, 0.106, top - 0.027, top - 0.006, 0.0272, 4, "rubber", lean=0.005, thickness=0.0032)
-    for side in (-1, 1):
-        b.box("Bolt", -0.026, 0.062, top - 0.025, top - 0.017, 0.0015, "panel", x=side * 0.0132, bevel=0.0004)
-        b.box("Bolt", 0.034, 0.062, top - 0.025, top - 0.017, 0.0018, "amber", x=side * 0.0133, bevel=0.0004)
+    ejection_port(b, 0.012, 0.046, top - 0.018, top - 0.006, 0.0114, part="Bolt")
+    b.box("Body", -0.010, 0.012, top - 0.036, top - 0.032, 0.0310, "steel", bevel=0.0006)
+    b.box("Bolt", -0.092, -0.087, top - 0.022, top - 0.008, 0.009, "steel", bevel=0.001)
     for x in (-0.0065, 0.0065):
         b.box("Bolt", -0.078, -0.070, top - 0.001, 0.000, 0.0058, "steel", x=x, bevel=0.0006)
-    b.box("Bolt", 0.110, 0.116, top - 0.001, -0.001, 0.0040, "amber", bevel=0.0005)
+        b.box("Bolt", -0.0788, -0.0778, -0.0062, -0.0036, 0.0024, "dot", x=x, bevel=0.0)
+    b.box("Bolt", 0.110, 0.116, top - 0.001, -0.001, 0.0040, "steel", bevel=0.0005)
+    b.box("Bolt", 0.1093, 0.1102, -0.0054, -0.0028, 0.0024, "dot", bevel=0.0)
     b.prism("Magazine", [(-0.040, top - 0.132), (-0.080, top - 0.132), (-0.084, top - 0.148), (-0.038, top - 0.146)], 0.032, "rubber",
             bevel=0.002)
     b.prism("Magazine", [(-0.036, top - 0.070), (-0.066, top - 0.070), (-0.078, top - 0.140), (-0.048, top - 0.140)], 0.021, "steel")

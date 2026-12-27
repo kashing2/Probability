@@ -66,7 +66,7 @@ public struct AmmoCount: Codable, Equatable, Sendable {
 
 public enum MatchEvent: Codable, Equatable, Sendable {
     case shotRejected(shooter: PlayerID, shotID: UInt32, reason: ShotRejection)
-    case damage(shooter: PlayerID, target: PlayerID, shotID: UInt32, amount: Int, zone: HitZone, remaining: Int)
+    case damage(shooter: PlayerID, target: PlayerID, weapon: WeaponID, amount: Int, zone: HitZone, remaining: Int)
     case elimination(shooter: PlayerID, target: PlayerID, weapon: WeaponID, assists: [PlayerID])
     case respawn(PlayerID)
     case forfeit(PlayerID)
