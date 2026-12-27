@@ -39,8 +39,11 @@ public struct ShotReport: Codable, Equatable, Sendable {
     /// Host-clock time as estimated by the shooter.
     public var firedAt: TimeInterval
     public var claim: HitClaim?
+    /// Aimed long enough for the weapon's bonus.
+    public var isSteady: Bool
 
-    public init(shotID: UInt32, weapon: WeaponID, firedAt: TimeInterval, claim: HitClaim? = nil) {
+    public init(shotID: UInt32, weapon: WeaponID, firedAt: TimeInterval, claim: HitClaim? = nil, isSteady: Bool = false) {
+        self.isSteady = isSteady
         self.shotID = shotID
         self.weapon = weapon
         self.firedAt = firedAt
@@ -67,6 +70,9 @@ public struct AmmoCount: Codable, Equatable, Sendable {
 public enum MatchEvent: Codable, Equatable, Sendable {
     case shotRejected(shooter: PlayerID, shotID: UInt32, reason: ShotRejection)
     case damage(shooter: PlayerID, target: PlayerID, weapon: WeaponID, amount: Int, zone: HitZone, remaining: Int)
+    /// A shield took part or all of a hit.
+    case shieldHit(shooter: PlayerID, target: PlayerID, absorbed: Int, remaining: Int)
+    case skillUsed(PlayerID, SkillID)
     case elimination(shooter: PlayerID, target: PlayerID, weapon: WeaponID, assists: [PlayerID])
     case respawn(PlayerID)
     case forfeit(PlayerID)

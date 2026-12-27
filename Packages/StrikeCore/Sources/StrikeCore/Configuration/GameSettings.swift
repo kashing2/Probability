@@ -5,7 +5,7 @@ public enum QualityPreset: String, Codable, CaseIterable, Sendable { case auto, 
 public enum ReticleColor: String, Codable, CaseIterable, Sendable { case white, amber, green, cyan, red }
 
 public enum HUDElement: String, Codable, CaseIterable, Sendable {
-    case fire, aim, reload, switchWeapon
+    case fire, aim, reload, switchWeapon, skill
 }
 
 /// Button centres relative to the safe area, 0...1, for the right-handed layout.
@@ -35,19 +35,23 @@ public struct HUDLayout: Codable, Equatable, Sendable {
 
     public static let standard = HUDLayout(placements: [
         .fire: HUDPlacement(x: 0.9, y: 0.66), .aim: HUDPlacement(x: 0.78, y: 0.82),
-        .reload: HUDPlacement(x: 0.94, y: 0.36), .switchWeapon: HUDPlacement(x: 0.68, y: 0.9)
+        .reload: HUDPlacement(x: 0.94, y: 0.36), .switchWeapon: HUDPlacement(x: 0.68, y: 0.9),
+        .skill: HUDPlacement(x: 0.08, y: 0.55)
     ], opacity: 0.85)
 
     /// Hands hold an iPad lower down, so the controls sit closer together near the bottom.
     public static let tablet = HUDLayout(placements: [
         .fire: HUDPlacement(x: 0.9, y: 0.74), .aim: HUDPlacement(x: 0.8, y: 0.86),
-        .reload: HUDPlacement(x: 0.94, y: 0.56), .switchWeapon: HUDPlacement(x: 0.7, y: 0.92)
+        .reload: HUDPlacement(x: 0.94, y: 0.56), .switchWeapon: HUDPlacement(x: 0.7, y: 0.92),
+        .skill: HUDPlacement(x: 0.07, y: 0.72)
     ], opacity: 0.85)
 
     public static func standard(isTall: Bool) -> HUDLayout { isTall ? .tablet : .standard }
 
     /// Switches untouched placements to the ones for this screen shape; edited layouts stay.
     public mutating func adopt(isTall: Bool) {
+        // Layouts saved by earlier versions lack newer buttons.
+        for element in HUDElement.allCases where placements[element] == nil { placements[element] = Self.standard(isTall: isTall).placements[element] }
         guard placements == Self.standard(isTall: !isTall).placements else { return }
         placements = Self.standard(isTall: isTall).placements
     }

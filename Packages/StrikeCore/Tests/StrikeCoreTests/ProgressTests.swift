@@ -93,3 +93,59 @@ final class ProgressTests: XCTestCase {
         XCTAssertTrue(rejections.isSubset(of: [.targetProtected, .targetEliminated]), "\(rejections)")
     }
 }
+
+final class CoinTests: XCTestCase {
+    private func stats(eliminations: Int, assists: Int = 0) -> PlayerStats {
+        var stats = PlayerStats()
+        stats.eliminations = eliminations
+        stats.assists = assists
+        return stats
+    }
+
+    func testAMatchPaysForTakingPartAndForPlayingWell() {
+        XCTAssertEqual(CoinRule.match(stats(eliminations: 7, assists: 2), isVictory: true, duration: 300).map(\.coins), [60, 105, 16, 75])
+        XCTAssertEqual(CoinRule.match(stats(eliminations: 0), isVictory: true, duration: 0).map(\.coins), [], "Ending at once pays nothing")
+        XCTAssertEqual(CoinRule.match(stats(eliminations: 4), isVictory: false, duration: 300, isAgainstBots: true).map(\.coins), [15, 15])
+    }
+
+    func testBotsPayOnlySoMuchADay() {
+        var progress = PlayerProgress()
+        XCTAssertEqual(progress.earnFromBots(70, day: 5), 70)
+        XCTAssertEqual(progress.earnFromBots(70, day: 5), 30)
+        XCTAssertEqual(progress.earnFromBots(70, day: 5), 0)
+        XCTAssertEqual(progress.earnFromBots(70, day: 6), 70)
+        XCTAssertEqual(progress.coins, 170)
+    }
+
+    func testBuyingNeedsEnoughCoinsAndHappensOnce() {
+        var progress = PlayerProgress()
+        XCTAssertFalse(progress.buy(.scope))
+        progress.earn(1000)
+        XCTAssertTrue(progress.buy(.scope))
+        XCTAssertFalse(progress.buy(.scope))
+        XCTAssertEqual(progress.coins, 1000 - AttachmentID.scope.price)
+        progress.setFinish(.gold, of: .vx4)
+        XCTAssertEqual(progress.finish(of: .vx4), .standard, "Not owned")
+        XCTAssertTrue(progress.buy(WeaponFinish.arctic))
+        progress.setFinish(.arctic, of: .vx4)
+        XCTAssertEqual(progress.finish(of: .vx4), .arctic)
+        XCTAssertEqual(progress.finish(of: .k9), .standard)
+    }
+
+    func testProgressSurvivesUpdates() throws {
+        var progress = PlayerProgress()
+        progress.earn(900)
+        _ = progress.buy(.suppressor)
+        let result = RaidResult(map: .hive, difficulty: .hard, isCleared: true, wavesCleared: 7, kills: 40, shots: 200, hits: 120, bestCombo: 9,
+                                score: 9000, coins: 250, duration: 300)
+        XCTAssertTrue(progress.record(result))
+        XCTAssertFalse(progress.record(result), "Not better than before")
+        XCTAssertEqual(progress.coins, 100 + 500)
+        XCTAssertEqual(progress.bestScore(.hive, .hard), 9000)
+        XCTAssertNil(progress.bestScore(.hive, .normal))
+        XCTAssertEqual(PlayerProgress.decode(try JSONEncoder().encode(progress)), progress)
+        XCTAssertEqual(PlayerProgress.decode(Data(#"{"coins":40,"attachments":["scope","unknown"],"later":1}"#.utf8)).attachments, [.scope])
+        XCTAssertEqual(PlayerProgress.decode(Data(#"{"coins":40}"#.utf8)).coins, 40)
+        XCTAssertEqual(PlayerProgress.decode(nil), PlayerProgress())
+    }
+}

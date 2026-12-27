@@ -110,12 +110,14 @@ public struct BotClient: Sendable {
     private var shotsInMagazine: Int
     private var reloadUntil: TimeInterval = 0
     private var weapon: WeaponDefinition
+    let choice: SkillID
     /// Chance that a shot is aimed well enough to claim a hit.
     private let skill: Double
 
     public init(seed: UInt64, skill: Double = 0.35, now: TimeInterval) {
         session = ClientSession(now: now)
         generator = SeededGenerator(seed: seed)
+        choice = SkillID.allCases[Int(seed % UInt64(SkillID.allCases.count))]
         weapon = WeaponCatalog.standard[.p12]
         shotsInMagazine = weapon.magazineSize
         self.skill = skill
@@ -123,7 +125,7 @@ public struct BotClient: Sendable {
 
     public mutating func join(roomCode: String, nickname: String) -> Envelope {
         session.outgoing(.join(JoinRequest(nickname: nickname, accent: .violet,
-                                           loadout: Loadout(primary: .p12, secondary: .vx4), roomCode: roomCode)))
+                                           loadout: Loadout(primary: .p12, secondary: .vx4, skill: choice), roomCode: roomCode)))
     }
 
     public mutating func receive(_ envelope: Envelope, now: TimeInterval) { _ = session.receive(envelope, now: now) }
@@ -145,6 +147,7 @@ public struct BotClient: Sendable {
             if session.me?.isAlive == false { shotsInMagazine = weapon.magazineSize }
             return output
         }
+        if me.skillCharge >= 1, Double.random(in: 0...1, using: &generator) < 0.02 { output.append(session.outgoing(.useSkill)) }
         guard let due = nextShot else {
             nextShot = now + Double.random(in: 2...4, using: &generator)
             return output

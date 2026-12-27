@@ -25,6 +25,10 @@
       "yawJitter": 0.7,
       "stiffness": 210,
       "damping": 20
+    },
+    "spread": {
+      "perShot": 0.05,
+      "recoveryPerSecond": 1.6
     }
   },
   {
@@ -57,6 +61,10 @@
       "yawJitter": 0.6,
       "stiffness": 230,
       "damping": 21
+    },
+    "spread": {
+      "perShot": 0.09,
+      "recoveryPerSecond": 1.8
     }
   },
   {
@@ -85,20 +93,24 @@
       "yawJitter": 1.0,
       "stiffness": 260,
       "damping": 22
+    },
+    "spread": {
+      "perShot": 0.07,
+      "recoveryPerSecond": 2.2
     }
   },
   {
     "id": "breach",
     "name": "BREACH",
     "weaponClass": "shotgun",
-    "summary": "Wide and devastating within a few steps.",
+    "summary": "Wide and devastating within a few steps. Loads shell by shell.",
     "damage": 80,
     "magazineSize": 6,
     "reserveAmmo": 24,
     "infiniteReserve": false,
     "isAutomatic": false,
     "fireInterval": 0.8,
-    "reloadDuration": 2.6,
+    "reloadDuration": 0.52,
     "equipDuration": 0.65,
     "aimDuration": 0.24,
     "aimZoom": 1.1,
@@ -113,19 +125,21 @@
       "yawJitter": 0.9,
       "stiffness": 130,
       "damping": 15
-    }
+    },
+    "loadsSingly": true,
+    "isManuallyCycled": true
   },
   {
     "id": "atlas",
     "name": "ATLAS",
     "weaponClass": "support",
-    "summary": "A huge magazine for those who never let go.",
-    "damage": 22,
+    "summary": "Spins up to a storm of rounds. Watch the heat.",
+    "damage": 19,
     "magazineSize": 75,
     "reserveAmmo": 150,
     "infiniteReserve": false,
     "isAutomatic": true,
-    "fireInterval": 0.1,
+    "fireInterval": 0.07,
     "reloadDuration": 4.2,
     "equipDuration": 0.95,
     "aimDuration": 0.38,
@@ -141,6 +155,19 @@
       "yawJitter": 1.2,
       "stiffness": 170,
       "damping": 18
+    },
+    "spread": {
+      "perShot": 0.03,
+      "recoveryPerSecond": 1.2
+    },
+    "spinUp": {
+      "duration": 1.4,
+      "slowest": 2.1
+    },
+    "heat": {
+      "perShot": 0.018,
+      "coolingPerSecond": 0.45,
+      "recovery": 2.4
     }
   },
   {
@@ -175,7 +202,7 @@
     "id": "raptor",
     "name": "RAPTOR",
     "weaponClass": "precision",
-    "summary": "Slow, heavy single shots with long reach.",
+    "summary": "Hold your aim for a moment and one hit is enough.",
     "damage": 85,
     "magazineSize": 5,
     "reserveAmmo": 20,
@@ -197,7 +224,13 @@
       "yawJitter": 0.5,
       "stiffness": 120,
       "damping": 14
-    }
+    },
+    "steady": {
+      "after": 0.8,
+      "multiplier": 1.25
+    },
+    "isManuallyCycled": true,
+    "pierces": true
   },
   {
     "id": "p12",
@@ -281,6 +314,10 @@
       "yawJitter": 1.5,
       "stiffness": 270,
       "damping": 22
+    },
+    "spread": {
+      "perShot": 0.085,
+      "recoveryPerSecond": 2.4
     }
   }
 ]

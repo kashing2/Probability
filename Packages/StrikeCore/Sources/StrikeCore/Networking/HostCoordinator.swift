@@ -89,7 +89,7 @@ public struct HostCoordinator: Sendable {
             guard envelope.matchID == matchID, isMatchRunning, roster[id]?.space != space else { return [] }
             roster[id]?.space = space
             return broadcastLobby()
-        case .shot, .reloadStarted, .reloadCancelled, .requestPause, .linked:
+        case .shot, .reloadStarted, .reloadCancelled, .useSkill, .requestPause, .linked:
             guard envelope.matchID == matchID else { return [] }
             return handleGameplay(envelope.message, from: id, now: now)
         case .join, .pong, .welcome, .rejected, .lobby, .events, .snapshot, .hostClosing:
@@ -104,6 +104,7 @@ public struct HostCoordinator: Sendable {
         case .shot(let report): events = engine.handleShot(report, from: id, now: now)
         case .reloadStarted(let weapon, let at): engine.startReload(id, weapon: weapon, at: at, now: now)
         case .reloadCancelled(let weapon, let at): engine.cancelReload(id, weapon: weapon, at: at, now: now)
+        case .useSkill: events = engine.useSkill(id, now: now)
         case .requestPause: events = engine.pause(now: now)
         case .linked(let others): events = engine.setLinks(Set(others), for: id, now: now)
         default: break

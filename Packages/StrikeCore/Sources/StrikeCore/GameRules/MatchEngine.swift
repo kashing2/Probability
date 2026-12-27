@@ -37,6 +37,8 @@ public struct MatchEngine: Sendable {
     private var links: [PlayerID: Set<PlayerID>] = [:]
     /// Chosen during the match, used from the next respawn on.
     private var nextLoadouts: [PlayerID: Loadout] = [:]
+    /// Health restored so far by a heal in progress, in fractions of a point.
+    private var healed: [PlayerID: Double] = [:]
 
     public init(config: MatchConfig, roster: [RosterEntry], catalog: WeaponCatalog = .standard,
                 limits: Limits = Limits(), requiresLink: Bool = false, now: TimeInterval) {
@@ -47,7 +49,7 @@ public struct MatchEngine: Sendable {
         lastTick = now
         for entry in roster {
             var state = PlayerState(entry: entry, health: config.maxHealth)
-            if config.mode == .gunGame { state.loadout = Self.ladderLoadout(step: 0) }
+            if config.mode == .gunGame { state.loadout = Self.ladderLoadout(step: 0, skill: entry.loadout.skill) }
             states[entry.id] = state
             ledgers[entry.id] = AmmoLedger(loadout: state.loadout, catalog: catalog)
         }
@@ -84,6 +86,7 @@ public struct MatchEngine: Sendable {
             activeTime += elapsed
             events += forfeitExpiredDisconnects(now: now)
             if phase.isActive { events += respawnDuePlayers(now: now) }
+            advanceSkills(elapsed: elapsed, now: now)
             if phase.isActive, now >= endsAt { events += finish() }
         default:
             break
@@ -125,18 +128,55 @@ public struct MatchEngine: Sendable {
         nextLoadouts[id] = loadout
     }
 
-    private static func ladderLoadout(step: Int) -> Loadout {
+    private static func ladderLoadout(step: Int, skill: SkillID) -> Loadout {
         let weapon = GameMode.ladder[min(step, GameMode.ladder.count - 1)]
-        return Loadout(primary: weapon, secondary: weapon)
+        return Loadout(primary: weapon, secondary: weapon, skill: skill)
     }
 
     /// Hands out the weapon for the number of eliminations so far.
     private mutating func advanceLadder(_ id: PlayerID) {
         guard config.mode == .gunGame, let state = states[id] else { return }
-        let loadout = Self.ladderLoadout(step: state.stats.eliminations)
+        let loadout = Self.ladderLoadout(step: state.stats.eliminations, skill: state.loadout.skill)
         guard loadout != state.loadout else { return }
         states[id]?.loadout = loadout
         ledgers[id] = AmmoLedger(loadout: loadout, catalog: catalog)
+    }
+
+    // MARK: Skills
+
+    public mutating func useSkill(_ id: PlayerID, now: TimeInterval) -> [MatchEvent] {
+        guard phase.isActive, var user = states[id], user.isAlive, user.skillCharge >= 1, now >= user.skillUntil else { return [] }
+        let skill = user.loadout.skill
+        user.skillCharge = 0
+        user.skillUntil = now + skill.duration
+        switch skill {
+        case .shield: user.shield = SkillID.shieldStrength
+        case .heal: healed[id] = 0
+        case .overcharge: ledgers[id]?.overcharge(until: user.skillUntil)
+        case .jammer:
+            for other in states.values where isOpponent(other, of: user) { states[other.id]?.jammedUntil = user.skillUntil }
+        case .radar, .cloak: break
+        }
+        states[id] = user
+        return [.skillUsed(id, skill)]
+    }
+
+    private func isOpponent(_ other: PlayerState, of player: PlayerState) -> Bool {
+        other.id != player.id && !(config.mode.isTeamBased && other.team == player.team)
+    }
+
+    private mutating func advanceSkills(elapsed: TimeInterval, now: TimeInterval) {
+        for (id, state) in states where state.isAlive && !state.hasForfeited {
+            if now >= state.skillUntil {
+                states[id]?.skillCharge = min(1, state.skillCharge + elapsed / state.loadout.skill.chargeTime)
+                states[id]?.shield = 0
+            } else if state.loadout.skill == .heal {
+                let before = healed[id] ?? 0
+                let after = before + elapsed * Double(SkillID.healAmount) / SkillID.heal.duration
+                healed[id] = after
+                states[id]?.health = min(config.maxHealth, state.health + Int(after) - Int(before))
+            }
+        }
     }
 
     // MARK: Linking
@@ -188,6 +228,9 @@ public struct MatchEngine: Sendable {
         for id in states.keys {
             if let due = states[id]?.respawnAt { states[id]?.respawnAt = due + gap }
             states[id]?.protectedUntil += gap
+            states[id]?.skillUntil += gap
+            states[id]?.jammedUntil += gap
+            ledgers[id]?.shift(by: gap)
         }
         phase = .active(endsAt: now + remaining)
         lastTick = now
@@ -285,21 +328,30 @@ public struct MatchEngine: Sendable {
                                       now: TimeInterval) -> [MatchEvent] {
         guard var target = states[claim.target] else { return [] }
         let distance = claim.distance.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
-        let amount = min(target.health, catalog[shot.weapon].damage(zone: claim.zone, distance: distance))
+        let weapon = ledgers[shooterID]?.definition(of: shot.weapon) ?? catalog[shot.weapon]
+        let full = weapon.damage(zone: claim.zone, distance: distance, isSteady: shot.isSteady)
+        let absorbed = min(target.shield, full), amount = min(target.health, full - absorbed)
+        target.shield -= absorbed
         target.health -= amount
         target.stats.damageReceived += amount
         states[target.id] = target
         states[shooterID]?.stats.hits += 1
         states[shooterID]?.stats.damageDealt += amount
+        if let shooter = states[shooterID], now >= shooter.skillUntil {
+            states[shooterID]?.skillCharge = min(1, shooter.skillCharge + Double(amount + absorbed) / SkillID.damageForFullCharge)
+        }
+        var events: [MatchEvent] = []
+        if absorbed > 0 {
+            events.append(.shieldHit(shooter: shooterID, target: target.id, absorbed: absorbed, remaining: target.shield))
+            if amount == 0 { return events }
+        }
 
         var history = contributions[target.id, default: [:]]
         history[shooterID] = Contribution(amount: (history[shooterID]?.amount ?? 0) + amount, at: now)
         contributions[target.id] = history
 
-        var events: [MatchEvent] = [
-            .damage(shooter: shooterID, target: target.id, weapon: shot.weapon, amount: amount,
-                    zone: claim.zone, remaining: target.health)
-        ]
+        events.append(.damage(shooter: shooterID, target: target.id, weapon: shot.weapon, amount: amount,
+                              zone: claim.zone, remaining: target.health))
         if target.health == 0 { events += eliminate(target.id, by: shooterID, weapon: shot.weapon, now: now) }
         return events
     }
@@ -309,6 +361,9 @@ public struct MatchEngine: Sendable {
         states[targetID]?.isAlive = false
         states[targetID]?.stats.deaths += 1
         states[targetID]?.stats.streak = 0
+        states[targetID]?.skillUntil = 0
+        states[targetID]?.shield = 0
+        states[targetID]?.jammedUntil = 0
         states[targetID]?.respawnAt = config.mode.allowsRespawn ? now + config.respawnDelay : nil
 
         let isTeamKill = config.mode.isTeamBased && states[targetID]?.team == states[shooterID]?.team

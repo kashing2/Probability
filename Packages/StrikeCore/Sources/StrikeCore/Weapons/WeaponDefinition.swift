@@ -40,6 +40,35 @@ public struct BurstProfile: Codable, Equatable, Sendable {
     public var pause: TimeInterval
 }
 
+/// Starts slowly and gets faster while firing.
+public struct SpinUpProfile: Codable, Equatable, Sendable {
+    /// Seconds of firing until full speed.
+    public var duration: TimeInterval
+    /// Time between the first rounds, as a multiple of `fireInterval`.
+    public var slowest: Double
+}
+
+/// Long bursts overheat the weapon, which then has to cool down.
+public struct HeatProfile: Codable, Equatable, Sendable {
+    /// Share of the limit each round adds.
+    public var perShot: Double
+    public var coolingPerSecond: Double
+    /// How long an overheated weapon does not fire.
+    public var recovery: TimeInterval
+}
+
+/// The reticle opens while firing. Shots at a body always count; what shrinks is the margin beside it.
+public struct SpreadProfile: Codable, Equatable, Sendable {
+    public var perShot: Double
+    public var recoveryPerSecond: Double
+}
+
+/// Extra damage for aiming without firing for a moment.
+public struct SteadyProfile: Codable, Equatable, Sendable {
+    public var after: TimeInterval
+    public var multiplier: Double
+}
+
 /// Fictional game-balance parameters, edited in `Weapons.json`.
 public struct WeaponDefinition: Codable, Equatable, Identifiable, Sendable {
     public var id: WeaponID
@@ -66,6 +95,16 @@ public struct WeaponDefinition: Codable, Equatable, Identifiable, Sendable {
     public var aimTolerance: Double
     public var reticle: ReticleStyle
     public var recoil: RecoilProfile
+    public var spinUp: SpinUpProfile?
+    public var heat: HeatProfile?
+    public var spread: SpreadProfile?
+    public var steady: SteadyProfile?
+    /// Loads round by round. `reloadDuration` is then the time for one, and firing keeps what is loaded.
+    public var loadsSingly: Bool?
+    /// The bolt or pump is worked by hand after every shot.
+    public var isManuallyCycled: Bool?
+    /// Goes through everything in its path. Raids only.
+    public var pierces: Bool?
 
     /// Linear falloff from `effectiveRange` to double that distance.
     public func rangeMultiplier(distance: Double?) -> Double {
@@ -74,9 +113,13 @@ public struct WeaponDefinition: Codable, Equatable, Identifiable, Sendable {
         return 1 - (1 - minimumRangeMultiplier) * t
     }
 
-    public func damage(zone: HitZone, distance: Double?) -> Int {
-        max(1, Int((Double(damage) * zone.damageMultiplier * rangeMultiplier(distance: distance)).rounded()))
+    public func damage(zone: HitZone, distance: Double?, isSteady: Bool = false) -> Int {
+        let bonus = isSteady ? steady?.multiplier ?? 1 : 1
+        return max(1, Int((Double(damage) * bonus * zone.damageMultiplier * rangeMultiplier(distance: distance)).rounded()))
     }
+
+    /// Seconds from an empty magazine to a full one.
+    public var fullReloadDuration: TimeInterval { loadsSingly == true ? reloadDuration * Double(magazineSize) : reloadDuration }
 
     /// Whether each shot should feel like a heavy one.
     public var isHeavy: Bool { damage >= 50 }
@@ -108,6 +151,8 @@ public struct WeaponCatalog: Sendable {
             if w.fireInterval <= 0 { throw LoadError.invalidValue(w.id, "fireInterval") }
             if let burst = w.burst, burst.count < 2 || burst.pause < w.fireInterval { throw LoadError.invalidValue(w.id, "burst") }
             if !(0...0.5).contains(w.aimTolerance) { throw LoadError.invalidValue(w.id, "aimTolerance") }
+            if let spin = w.spinUp, spin.duration <= 0 || spin.slowest < 1 { throw LoadError.invalidValue(w.id, "spinUp") }
+            if let heat = w.heat, !(0..<1).contains(heat.perShot) || heat.coolingPerSecond <= 0 { throw LoadError.invalidValue(w.id, "heat") }
             if w.reloadDuration <= 0 { throw LoadError.invalidValue(w.id, "reloadDuration") }
         }
         byID = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })

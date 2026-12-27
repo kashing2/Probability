@@ -100,6 +100,14 @@ public struct PlayerState: Codable, Equatable, Identifiable, Sendable {
     /// Left for good; no longer counts as a competitor.
     public var hasForfeited = false
     public var stats = PlayerStats()
+    /// 0...1
+    public var skillCharge = 0.0
+    /// End of the skill in use; in the past otherwise.
+    public var skillUntil: TimeInterval = 0
+    /// Damage the shield still takes.
+    public var shield = 0
+    /// An opponent's jammer hides markers and radar until then.
+    public var jammedUntil: TimeInterval = 0
 
     public init(entry: RosterEntry, health: Int) {
         id = entry.id
@@ -110,6 +118,8 @@ public struct PlayerState: Codable, Equatable, Identifiable, Sendable {
         isConnected = entry.isConnected
         self.health = health
     }
+
+    public func isUsing(_ skill: SkillID, at time: TimeInterval) -> Bool { isAlive && loadout.skill == skill && time < skillUntil }
 }
 
 public enum MatchOutcome: Codable, Equatable, Sendable {

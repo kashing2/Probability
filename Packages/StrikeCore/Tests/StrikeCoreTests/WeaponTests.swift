@@ -12,7 +12,7 @@ final class WeaponTests: XCTestCase {
     func testCatalogMatchesDesignValues() throws {
         let catalog = try WeaponCatalog.bundled()
         let expected: [(WeaponID, Int, Int)] = [(.vx4, 24, 30), (.k9, 17, 35), (.raptor, 85, 5), (.p12, 28, 12), (.triad, 27, 24), (.breach, 80, 6),
-                                               (.atlas, 22, 75), (.lynx, 45, 10), (.magnus, 55, 7), (.wasp, 13, 20)]
+                                               (.atlas, 19, 75), (.lynx, 45, 10), (.magnus, 55, 7), (.wasp, 13, 20)]
         XCTAssertEqual(expected.count, WeaponID.allCases.count)
         for (id, damage, magazine) in expected {
             XCTAssertEqual(catalog[id].damage, damage)
@@ -172,5 +172,139 @@ final class WeaponTests: XCTestCase {
         XCTAssertEqual(vx4.damage(zone: .torso, distance: 100), 17)
         XCTAssertEqual(vx4.damage(zone: .arm, distance: nil), 19)
         XCTAssertEqual(vx4.damage(zone: .leg, distance: nil), 18)
+    }
+
+    // MARK: Character
+
+    func testAtlasSpinsUpWhileFiring() {
+        var weapon = readyWeapon(Loadout(primary: .atlas))
+        var times: [TimeInterval] = []
+        for i in 0..<400 {
+            let now = 10 + Double(i) / 200
+            if weapon.fire(now: now).contains(where: { if case .fired = $0 { true } else { false } }) { times.append(now) }
+        }
+        let gaps = zip(times, times.dropFirst()).map { $1 - $0 }
+        XCTAssertGreaterThan(gaps[0], 0.13)
+        XCTAssertLessThan(gaps.last ?? 1, 0.08)
+    }
+
+    func testAtlasOverheatsAndRecovers() {
+        var weapon = readyWeapon(Loadout(primary: .atlas))
+        var now = 10.0, events: [WeaponEvent] = []
+        while !events.contains(.overheated(.atlas)), now < 30 {
+            events = weapon.fire(now: now)
+            now += 0.01
+        }
+        XCTAssertLessThan(now, 16)
+        XCTAssertGreaterThan(weapon.currentAmmo.magazine, 5, "Heat, not the magazine, ends a long burst")
+        XCTAssertEqual(weapon.fire(now: now + 1), [])
+        XCTAssertEqual(weapon.heatLevel(now: now + 1.2), 0.5, accuracy: 0.05)
+        XCTAssertTrue(weapon.update(now: now + 2.5).contains(.cooledDown(.atlas)))
+        XCTAssertEqual(weapon.fire(now: now + 2.5).count, 1)
+    }
+
+    func testShortBurstsStayCool() {
+        var weapon = readyWeapon(Loadout(primary: .atlas))
+        weapon.overcharge(until: 0)
+        for burst in 0..<4 {
+            for i in 0..<14 { XCTAssertFalse(weapon.fire(now: 10 + Double(burst) * 3 + Double(i) * 0.15).contains(.overheated(.atlas))) }
+        }
+        XCTAssertLessThan(weapon.heatLevel(now: 30), 0.01)
+    }
+
+    func testBreachLoadsShellByShellAndCanBeInterrupted() {
+        var weapon = readyWeapon(Loadout(primary: .breach))
+        for i in 0..<6 { _ = weapon.fire(now: 10 + Double(i)) }
+        weapon.update(now: 16)
+        XCTAssertEqual(weapon.state, .empty)
+        let shell = WeaponCatalog.standard[.breach].reloadDuration
+        XCTAssertEqual(weapon.reload(now: 20), [.reloadStarted(.breach, duration: shell * 6)])
+        XCTAssertEqual(weapon.fire(now: 20.1), [], "Nothing is loaded yet")
+        XCTAssertEqual(weapon.update(now: 20 + shell * 2.5), [.roundLoaded(.breach), .roundLoaded(.breach)])
+        XCTAssertEqual(weapon.reloadProgress(now: 20 + shell * 2.5) ?? 0, 2.5 / 6, accuracy: 0.001)
+        XCTAssertEqual(weapon.fire(now: 20 + shell * 2.5), [.reloadCancelled(.breach), .fired(.breach, remaining: 1)])
+        _ = weapon.reload(now: 25)
+        XCTAssertEqual(weapon.update(now: 25 + shell * 5.01), Array(repeating: .roundLoaded(.breach), count: 5) + [.reloadCompleted(.breach)])
+        XCTAssertEqual(weapon.currentAmmo, AmmoCount(magazine: 6, reserve: 24 - 7))
+    }
+
+    func testRaptorRewardsASteadyAim() {
+        var weapon = readyWeapon(Loadout(primary: .raptor))
+        XCTAssertNil(weapon.steadiness(now: 10))
+        weapon.setAiming(true, now: 10)
+        _ = weapon.fire(now: 10.4)
+        XCTAssertFalse(weapon.wasSteady)
+        XCTAssertEqual(weapon.steadiness(now: 11.5), 0, "The bolt has to be worked first")
+        _ = weapon.fire(now: 12.4)
+        XCTAssertTrue(weapon.wasSteady)
+        let raptor = WeaponCatalog.standard[.raptor]
+        XCTAssertGreaterThanOrEqual(raptor.damage(zone: .torso, distance: 10, isSteady: true), 100)
+        XCTAssertEqual(WeaponCatalog.standard[.vx4].damage(zone: .torso, distance: nil, isSteady: true), 24)
+    }
+
+    func testSpreadOpensWhileFiringAndClosesAfterwards() {
+        var weapon = readyWeapon(Loadout(primary: .k9))
+        for i in 0..<20 { _ = weapon.fire(now: 10 + Double(i) * 0.08) }
+        XCTAssertGreaterThan(weapon.spreadLevel(now: 11.6), 0.8)
+        XCTAssertEqual(weapon.spreadLevel(now: 13), 0)
+    }
+
+    func testOverchargeIsFasterAndFree() {
+        var weapon = readyWeapon()
+        _ = weapon.fire(now: 10)
+        weapon.overcharge(until: 12)
+        XCTAssertEqual(weapon.currentAmmo.magazine, 30)
+        weapon.update(now: 10.5)
+        XCTAssertEqual(weapon.fire(now: 10.5), [.fired(.vx4, remaining: 30)])
+        XCTAssertEqual(weapon.fire(now: 10.58), [.fired(.vx4, remaining: 30)])
+        XCTAssertEqual(weapon.fire(now: 12.1), [.fired(.vx4, remaining: 29)])
+    }
+
+    func testRefillKeepsTheWeaponInHand() {
+        var weapon = readyWeapon()
+        for i in 0..<30 { _ = weapon.fire(now: 10 + Double(i)) }
+        weapon.update(now: 50)
+        weapon.refill()
+        XCTAssertEqual(weapon.state, .idle)
+        XCTAssertEqual(weapon.currentAmmo, WeaponCatalog.standard[.vx4].fullAmmo)
+    }
+
+    // MARK: Attachments
+
+    func testAttachmentsTradeOneThingForAnother() {
+        for part in AttachmentID.allCases {
+            let changes = part.effect.changes
+            XCTAssertTrue(changes.contains { $0.isGood }, "\(part) has no advantage")
+            XCTAssertTrue(changes.contains { !$0.isGood }, "\(part) has no disadvantage")
+            XCTAssertTrue((300...1000).contains(part.price))
+        }
+        for slot in AttachmentSlot.allCases { XCTAssertGreaterThanOrEqual(AttachmentID.allCases.filter { $0.slot == slot }.count, 2) }
+    }
+
+    func testFittingHoldsOnePartPerSlot() throws {
+        var fitting = Fitting([.compensator, .scope])
+        fitting[.muzzle] = .longBarrel
+        fitting[.grip] = .scope
+        XCTAssertEqual(Set(fitting.attachments), [.longBarrel, .scope])
+        fitting[.sight] = nil
+        XCTAssertEqual(try JSONDecoder().decode(Fitting.self, from: JSONEncoder().encode(fitting)), fitting)
+        XCTAssertEqual(try JSONDecoder().decode(Fitting.self, from: Data(#"["scope","fromTheFuture","quickSight"]"#.utf8)).attachments, [.quickSight])
+    }
+
+    func testFittedWeaponsStayBalanced() {
+        // Every damage and fire rate combination, on every weapon.
+        for weapon in WeaponCatalog.standard.all {
+            for parts in [[], [.rapidAction], [.heavyAction]] as [[AttachmentID]] {
+                let w = weapon.fitted(with: Fitting(parts))
+                let time = ((100.0 / Double(w.damage)).rounded(.up) - 1) * w.sustainedInterval
+                XCTAssertTrue((0.25...1.5).contains(time), "\(w.name) with \(parts) needs \(time) s")
+            }
+        }
+        var loadout = Loadout(primary: .vx4)
+        loadout[fitting: .vx4] = Fitting([.extendedMagazine])
+        let weapon = readyWeapon(loadout)
+        XCTAssertEqual(weapon.currentAmmo.magazine, 41)
+        XCTAssertGreaterThan(weapon.definition.reloadDuration, 2.4)
+        XCTAssertEqual(loadout.definition(of: .p12), WeaponCatalog.standard[.p12])
     }
 }

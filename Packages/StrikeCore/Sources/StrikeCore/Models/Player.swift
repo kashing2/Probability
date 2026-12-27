@@ -33,13 +33,32 @@ public enum AccentColor: String, Codable, CaseIterable, Sendable {
 public struct Loadout: Codable, Equatable, Sendable {
     public var primary: WeaponID
     public var secondary: WeaponID
+    public var skill: SkillID
+    /// Keyed by weapon name, so it stays a plain dictionary on the wire.
+    private var fittings: [String: Fitting] = [:]
 
-    public init(primary: WeaponID = .vx4, secondary: WeaponID = .p12) {
+    public init(primary: WeaponID = .vx4, secondary: WeaponID = .p12, skill: SkillID = .shield) {
         self.primary = primary
         self.secondary = secondary
+        self.skill = skill
     }
 
     public var weapons: [WeaponID] { primary == secondary ? [primary] : [primary, secondary] }
+
+    /// The parts on a weapon. Kept for weapons that are not carried right now as well.
+    public subscript(fitting id: WeaponID) -> Fitting {
+        get { fittings[id.rawValue] ?? Fitting() }
+        set { fittings[id.rawValue] = newValue.attachments.isEmpty ? nil : newValue }
+    }
+
+    /// Carried weapons with their parts applied.
+    public func definition(of id: WeaponID, in catalog: WeaponCatalog = .standard) -> WeaponDefinition {
+        catalog[id].fitted(with: fittings[id.rawValue])
+    }
+
+    func definitions(in catalog: WeaponCatalog) -> [WeaponID: WeaponDefinition] {
+        Dictionary(uniqueKeysWithValues: weapons.map { ($0, definition(of: $0, in: catalog)) })
+    }
 }
 
 public struct RosterEntry: Codable, Equatable, Identifiable, Sendable {

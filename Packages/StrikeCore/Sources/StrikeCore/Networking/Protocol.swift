@@ -2,7 +2,7 @@ import Foundation
 
 public enum StrikeProtocol {
     /// Bump on any incompatible wire change.
-    public static let version: UInt8 = 4
+    public static let version: UInt8 = 5
     public static let bonjourType = "_strikear._tcp"
     public static let maximumFrameSize = 64 * 1024
     public static let maximumPlayers = 6
@@ -59,6 +59,7 @@ public enum Message: Codable, Equatable, Sendable {
     case shot(ShotReport)
     case reloadStarted(WeaponID, at: TimeInterval)
     case reloadCancelled(WeaponID, at: TimeInterval)
+    case useSkill
     case requestPause
     /// Identifies the AR session this player runs for the current match.
     case setSpace(UUID)

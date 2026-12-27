@@ -4,7 +4,9 @@ public enum WeaponState: Equatable, Sendable {
     case idle
     case equipping(until: TimeInterval)
     case firing(until: TimeInterval)
+    /// For weapons loaded round by round, the times are those of the current round.
     case reloading(started: TimeInterval, until: TimeInterval)
+    case overheated(started: TimeInterval, until: TimeInterval)
     case empty
     case switching(to: WeaponID, until: TimeInterval)
     case disabled
@@ -15,31 +17,51 @@ public enum WeaponEvent: Equatable, Sendable {
     case fired(WeaponID, remaining: Int)
     case dryFire(WeaponID)
     case reloadStarted(WeaponID, duration: TimeInterval)
+    /// One round of a weapon that is loaded round by round.
+    case roundLoaded(WeaponID)
     case reloadCancelled(WeaponID)
     case reloadCompleted(WeaponID)
+    case overheated(WeaponID)
+    case cooledDown(WeaponID)
     case switchStarted(from: WeaponID, to: WeaponID)
     case equipped(WeaponID)
 }
 
 /// Client-side weapon handling. Time is always passed in, which keeps it deterministic.
 public struct WeaponStateMachine: Sendable {
+    /// Fire intervals are multiplied by this while overcharged, and rounds are free.
+    public static let overchargeFactor = 0.65
+
     public private(set) var state: WeaponState
     public private(set) var current: WeaponID
     public private(set) var ammo: [WeaponID: AmmoCount]
     public private(set) var loadout: Loadout
     /// Rounds that follow from the last trigger pull.
     private var burstLeft = 0
+    private var overchargedUntil: TimeInterval = -.infinity
+    /// How far the weapon has spun up, its heat and its spread, 0...1, as of the last shot.
+    private var spin = 0.0
+    private var heat = 0.0
+    private var spread = 0.0
+    private var lastShot: TimeInterval = -.infinity
+    private var lastInterval: TimeInterval = 0
+    private var aimingSince: TimeInterval?
+    /// Whether the latest shot was aimed long enough for the weapon's bonus.
+    public private(set) var wasSteady = false
     private let catalog: WeaponCatalog
+    private var definitions: [WeaponID: WeaponDefinition]
 
     public init(loadout: Loadout, catalog: WeaponCatalog = .standard, now: TimeInterval) {
         self.loadout = loadout
         self.catalog = catalog
+        definitions = loadout.definitions(in: catalog)
         current = loadout.primary
-        ammo = Dictionary(uniqueKeysWithValues: loadout.weapons.map { ($0, catalog[$0].fullAmmo) })
-        state = .equipping(until: now + catalog[loadout.primary].equipDuration)
+        ammo = definitions.mapValues(\.fullAmmo)
+        state = .idle
+        state = .equipping(until: now + definition.equipDuration)
     }
 
-    public var definition: WeaponDefinition { catalog[current] }
+    public var definition: WeaponDefinition { definitions[current] ?? catalog[current] }
     public var currentAmmo: AmmoCount { ammo[current] ?? AmmoCount(magazine: 0, reserve: 0) }
 
     public var canReload: Bool {
@@ -49,8 +71,51 @@ public struct WeaponStateMachine: Sendable {
 
     public func reloadProgress(now: TimeInterval) -> Double? {
         guard case .reloading(let started, let until) = state, until > started else { return nil }
-        return min(1, max(0, (now - started) / (until - started)))
+        let part = min(1, max(0, (now - started) / (until - started)))
+        guard definition.loadsSingly == true else { return part }
+        return (Double(currentAmmo.magazine) + part) / Double(definition.magazineSize)
     }
+
+    // MARK: What firing does to the weapon
+
+    /// 0 = closed, 1 = as wide as it gets.
+    public func spreadLevel(now: TimeInterval) -> Double {
+        guard let profile = definition.spread else { return 0 }
+        return max(0, spread - max(0, now - lastShot - definition.fireInterval) * profile.recoveryPerSecond)
+    }
+
+    /// 0 = cold, 1 = at the limit. Falls to 0 while an overheated weapon recovers.
+    public func heatLevel(now: TimeInterval) -> Double {
+        if case .overheated(let started, let until) = state { return max(0, 1 - (now - started) / max(0.01, until - started)) }
+        guard let profile = definition.heat else { return 0 }
+        return max(0, heat - max(0, now - lastShot - 0.35) * profile.coolingPerSecond)
+    }
+
+    public mutating func setAiming(_ isAiming: Bool, now: TimeInterval) {
+        if !isAiming { aimingSince = nil } else if aimingSince == nil { aimingSince = now }
+    }
+
+    /// 0...1 towards the bonus for holding the aim. Nil for weapons without one and while not aiming.
+    public func steadiness(now: TimeInterval) -> Double? {
+        guard let profile = definition.steady, let aimingSince else { return nil }
+        let start = max(aimingSince + definition.aimDuration, lastShot + definition.fireInterval)
+        return min(1, max(0, (now - start) / profile.after))
+    }
+
+    public func isOvercharged(now: TimeInterval) -> Bool { now < overchargedUntil }
+
+    /// Rounds are free and come faster until then. Also fills the magazines.
+    public mutating func overcharge(until: TimeInterval) {
+        overchargedUntil = until
+        for (id, definition) in definitions { ammo[id]?.magazine = definition.magazineSize }
+        switch state {
+        case .reloading, .empty, .overheated: settle()
+        default: break
+        }
+        heat = 0
+    }
+
+    // MARK: Actions
 
     /// Advances timed states. Call every frame and before any action.
     @discardableResult
@@ -66,13 +131,26 @@ public struct WeaponStateMachine: Sendable {
                 return []
             }
             burstLeft -= 1
-            return [shoot(now: now, isLast: burstLeft == 0)]
+            return shoot(now: now, isLast: burstLeft == 0)
         case .reloading(_, let until) where now >= until:
-            finishReload()
+            ammo[current] = Self.reloaded(currentAmmo, definition: definition)
+            guard definition.loadsSingly == true else {
+                settle()
+                return [.reloadCompleted(current)]
+            }
+            guard canReload else {
+                settle()
+                return [.roundLoaded(current), .reloadCompleted(current)]
+            }
+            state = .reloading(started: until, until: until + definition.reloadDuration)
+            return [.roundLoaded(current)] + update(now: now)
+        case .overheated(_, let until) where now >= until:
+            heat = 0
             settle()
-            return [.reloadCompleted(current)]
+            return [.cooledDown(current)]
         case .switching(let target, let until) where now >= until:
             current = target
+            calmDown()
             state = .equipping(until: until + definition.equipDuration)
             return update(now: now)
         default:
@@ -95,15 +173,32 @@ public struct WeaponStateMachine: Sendable {
             return events
         }
         burstLeft = (definition.burst?.count ?? 1) - 1
-        events.append(shoot(now: now, isLast: burstLeft == 0))
+        events += shoot(now: now, isLast: burstLeft == 0)
         return events
     }
 
-    private mutating func shoot(now: TimeInterval, isLast: Bool) -> WeaponEvent {
-        ammo[current, default: AmmoCount(magazine: 0, reserve: 0)].magazine -= 1
-        let rest = isLast ? definition.burst?.pause ?? definition.fireInterval : definition.fireInterval
+    private mutating func shoot(now: TimeInterval, isLast: Bool) -> [WeaponEvent] {
+        let weapon = definition, isFree = isOvercharged(now: now)
+        wasSteady = steadiness(now: now) == 1
+        if !isFree { ammo[current, default: AmmoCount(magazine: 0, reserve: 0)].magazine -= 1 }
+        var rest = isLast ? weapon.burst?.pause ?? weapon.fireInterval : weapon.fireInterval
+        if let profile = weapon.spinUp {
+            let idle = now - lastShot - lastInterval
+            if idle > 0.1 { spin = max(0, spin - idle / 0.7) }
+            rest *= profile.slowest + (1 - profile.slowest) * spin
+            spin = min(1, spin + rest / profile.duration)
+        }
+        if isFree { rest *= Self.overchargeFactor }
+        spread = min(1, spreadLevel(now: now) + (weapon.spread?.perShot ?? 0))
+        heat = isFree ? 0 : heatLevel(now: now) + (weapon.heat?.perShot ?? 0)
+        lastShot = now
+        lastInterval = rest
         state = .firing(until: now + rest)
-        return .fired(current, remaining: currentAmmo.magazine)
+        let fired = WeaponEvent.fired(current, remaining: currentAmmo.magazine)
+        guard let profile = weapon.heat, heat >= 1 else { return [fired] }
+        burstLeft = 0
+        state = .overheated(started: now, until: now + profile.recovery)
+        return [fired, .overheated(current)]
     }
 
     public mutating func reload(now: TimeInterval) -> [WeaponEvent] {
@@ -114,8 +209,9 @@ public struct WeaponStateMachine: Sendable {
         default: return events
         }
         burstLeft = 0
+        let rounds = definition.loadsSingly == true ? definition.magazineSize - currentAmmo.magazine : 1
         state = .reloading(started: now, until: now + definition.reloadDuration)
-        events.append(.reloadStarted(current, duration: definition.reloadDuration))
+        events.append(.reloadStarted(current, duration: definition.reloadDuration * Double(rounds)))
         return events
     }
 
@@ -151,16 +247,31 @@ public struct WeaponStateMachine: Sendable {
 
     public mutating func eliminate() {
         burstLeft = 0
+        overchargedUntil = -.infinity
         state = .eliminated
     }
 
     /// Starts over with full magazines, optionally with other weapons.
     public mutating func respawn(with new: Loadout? = nil, now: TimeInterval) {
         burstLeft = 0
-        if let new { loadout = new }
-        ammo = Dictionary(uniqueKeysWithValues: loadout.weapons.map { ($0, catalog[$0].fullAmmo) })
+        overchargedUntil = -.infinity
+        if let new {
+            loadout = new
+            definitions = new.definitions(in: catalog)
+        }
+        ammo = definitions.mapValues(\.fullAmmo)
         current = loadout.primary
+        calmDown()
         state = .equipping(until: now + definition.equipDuration)
+    }
+
+    /// Fills up every weapon without interrupting anything but a reload.
+    public mutating func refill() {
+        ammo = definitions.mapValues(\.fullAmmo)
+        switch state {
+        case .reloading, .empty: settle()
+        default: break
+        }
     }
 
     /// Applies an authoritative ammo correction from the host.
@@ -172,16 +283,21 @@ public struct WeaponStateMachine: Sendable {
 
     private mutating func settle() { state = currentAmmo.magazine > 0 ? .idle : .empty }
 
-    private mutating func finishReload() {
-        ammo[current] = Self.reloaded(currentAmmo, definition: definition)
+    private mutating func calmDown() {
+        spin = 0
+        heat = 0
+        spread = 0
+        lastShot = -.infinity
+        aimingSince = nil
     }
 
+    /// The ammunition after one reload, or after one round for weapons loaded round by round.
     static func reloaded(_ ammo: AmmoCount, definition: WeaponDefinition) -> AmmoCount {
         let needed = definition.magazineSize - ammo.magazine
-        if definition.infiniteReserve {
-            return AmmoCount(magazine: definition.magazineSize, reserve: ammo.reserve)
-        }
-        let moved = min(needed, ammo.reserve)
+        guard needed > 0 else { return ammo }
+        let wanted = definition.loadsSingly == true ? 1 : needed
+        if definition.infiniteReserve { return AmmoCount(magazine: ammo.magazine + wanted, reserve: ammo.reserve) }
+        let moved = min(wanted, ammo.reserve)
         return AmmoCount(magazine: ammo.magazine + moved, reserve: ammo.reserve - moved)
     }
 }
