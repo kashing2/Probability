@@ -37,11 +37,10 @@ version 0.2.0: new hit timing, ten weapons, Gun Game, new lobby, armory, results
 
 - Game logic on Linux: 123 tests, 0 failures.
 - Release build for iPhone and iPad, unsigned: succeeded. An unsigned IPA was produced.
-- iPhone 17 Pro Max, iPad Pro 13-inch and iPad mini Simulators, each: 8 app tests and 4 UI tests passed,
+- iPhone 17 Pro Max, iPad Pro 13-inch, iPad mini and iPhone SE Simulators, each: 8 app tests and 4 UI tests passed,
   including a bot match, a rematch and the start of a gun game.
-- iPhone SE Simulator: not run for this commit when this was written, because GitHub had no free Mac.
 - Open: on commit 6a7ed06 the iPhone SE Simulator stood still for 60 seconds after leaving CAREER, and the
-  next test could not close the app. The cause is not proven.
+  next test could not close the app. It did not happen again on 14f4b5f, in one run. The cause is not proven.
 - On commit e1088ea the app was aborted once at launch in the iPad mini Simulator, while the main thread
   waited for the audio service. Audio now has its own queue. It has not happened since, in one run.
 
@@ -50,5 +49,8 @@ detection, linking phones, phone-to-phone networking, how the sounds feel, frame
 Nothing in this version has been tried on a real device yet.
 
 ## Next
+
+- Reported from a phone: the weapon fires on release instead of on touch. Not reproduced in the Simulator, not
+  fixed yet.
 
 Sign and install the IPA, then work through [DEVICE_TEST_CHECKLIST.md](DEVICE_TEST_CHECKLIST.md).
