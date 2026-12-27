@@ -129,7 +129,7 @@ struct MatchView: View {
         } else if let snapshot = room.snapshot {
             switch snapshot.phase {
             case .linking(let linked):
-                LinkingPanel(room: room, linked: linked, unlinked: c.unlinked) { isConfirmingLeave = true }
+                LinkingPanel(room: room, linked: linked) { isConfirmingLeave = true }
             case .countdown:
                 VStack(spacing: 6) {
                     Text(snapshot.config.mode.displayName).font(.display(22)).foregroundStyle(Palette.amber)
@@ -171,14 +171,13 @@ struct MatchView: View {
 private struct LinkingPanel: View {
     let room: RoomSession
     let linked: [PlayerID]
-    let unlinked: [String]
     let onLeave: () -> Void
 
     var body: some View {
-        VStack(spacing: 8) {
-            Text("LINK PHONES").font(.display(24)).foregroundStyle(Palette.amber)
-            Text("Stand side by side. Point every phone at the same detailed area and move it slowly.")
-                .font(.label(15, weight: .medium)).multilineTextAlignment(.center)
+        VStack(spacing: 6) {
+            Text("LINK PHONES").font(.display(20)).foregroundStyle(Palette.amber)
+            Text("1. STAND SIDE BY SIDE, NOT FACE TO FACE\n2. AIM AT THE SAME OBJECTS, LIKE A DESK OR BAG\n3. MOVE SLOWLY LEFT AND RIGHT")
+                .font(.label(14, weight: .bold))
             HStack(spacing: 14) {
                 ForEach((room.snapshot?.players ?? []).filter { !$0.hasForfeited }) { player in
                     let isLinked = linked.contains(player.id)
@@ -191,19 +190,13 @@ private struct LinkingPanel: View {
                     .accessibilityLabel("\(player.nickname), \(isLinked ? "linked" : "searching")")
                 }
             }
-            if !unlinked.isEmpty {
-                Text("This phone is looking for \(unlinked.joined(separator: ", ")).").font(.label(13)).foregroundStyle(Palette.muted)
-            }
             HStack(spacing: 10) {
                 TacticalButton("LEAVE", role: .quiet, height: 38) { onLeave() }
                 if room.isHost { TacticalButton("START ANYWAY", role: .standard, height: 38) { room.skipLinking() } }
             }
-            if room.isHost {
-                Text("Players who are not linked cannot be hit.").font(.label(12)).foregroundStyle(Palette.muted)
-            }
         }
-        .padding(14).frame(width: 440).panel()
-        .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 14)
+        .padding(10).frame(width: 360).panel()
+        .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 4)
     }
 }
 

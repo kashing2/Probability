@@ -76,8 +76,10 @@ public struct WeaponAnimator: Sendable {
     static let hipPosition = Vec3(0.115, -0.072, -0.42)
     static let hipPitch = 0.03
     static let hipYaw = 0.11
-    static let aimPosition = Vec3(0, -0.045, -0.28)
     static let loweredDrop = 0.32
+
+    /// Magnification enlarges the weapon too, so strongly magnified weapons sit lower.
+    private var aimPosition: Vec3 { Vec3(0, -0.04 * definition.aimZoom, -0.28) }
 
     private var definition: WeaponDefinition
     private var kickBack: DampedSpring
@@ -151,7 +153,7 @@ public struct WeaponAnimator: Sendable {
         let hip = Self.hipPosition
         // The model origin is on its sight line. Aiming centres it horizontally but keeps it
         // slightly low, so the reticle area stays clear.
-        pose.position = hip + (Self.aimPosition - hip) * aimed
+        pose.position = hip + (aimPosition - hip) * aimed
         pose.position = pose.position + Vec3(swayX.value + breathX,
                                              swayY.value + breathY + kickUp.value - lowered.value * Self.loweredDrop,
                                              kickBack.value)

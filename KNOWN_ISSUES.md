@@ -2,7 +2,8 @@
 
 ## Not verified
 
-- Nothing has run on a phone. Linking time, position accuracy, hit accuracy, latency, frame rate and heat are unknown.
+- First run on an iPhone and an iPad on 2026-12-27: joining, linking and scoring worked. Linking time,
+  position accuracy, latency, frame rate and heat have not been measured.
 - Apple does not document how often ARKit updates the position of another phone. If it is slow, fast
   players will be hard to identify.
 - The weapon hangs on a camera anchor. Its orientation in both landscape directions needs a check.

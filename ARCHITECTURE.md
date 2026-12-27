@@ -39,6 +39,10 @@ faster when the phone is seen to be elsewhere. When two bodies overlap, both los
 their phones tell them apart. A position that has not changed for 2 s counts as lost. Clothing colour
 can only take an identity away, never grant one. No face landmarks are read.
 
+`HiddenTorso` fills in a torso that is covered by the device or folded up by sitting. It needs a visible
+arm or shoulder next to the device, or a depth reading of the device itself, so nobody is hit through a
+wall.
+
 A match starts in the `linking` phase. The countdown begins when every phone can locate every other
 one, or when the host starts anyway.
 

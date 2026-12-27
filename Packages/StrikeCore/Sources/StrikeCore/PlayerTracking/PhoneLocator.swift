@@ -55,12 +55,15 @@ public struct PhoneSighting: Equatable, Sendable {
     /// Metres in front of the camera.
     public var distance: Double
     public var focal: Double
+    /// Measured distance to whatever is visible at `point`, with a depth sensor.
+    public var visibleDistance: Double?
 
-    public init(player: PlayerID, point: CGPoint?, distance: Double, focal: Double) {
+    public init(player: PlayerID, point: CGPoint?, distance: Double, focal: Double, visibleDistance: Double? = nil) {
         self.player = player
         self.point = point
         self.distance = distance
         self.focal = focal
+        self.visibleDistance = visibleDistance
     }
 
     /// Tracking units per metre at the phone's distance.

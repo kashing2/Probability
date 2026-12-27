@@ -22,6 +22,8 @@ public struct TrackingConfig: Codable, Equatable, Sendable {
     public var identityMargin = 0.35
     /// Farthest a phone is held from the hands or upper torso, in metres, including tracking delay.
     public var phoneReach = 0.75
+    /// Farthest a visible hand, elbow or shoulder is from the device its owner holds, in metres.
+    public var holdingReach = 0.45
     /// Typical shoulder-to-hip length of a player, in metres.
     public var torsoMetres = 0.5
     /// Below this torso-colour similarity the track probably jumped to someone else.
@@ -125,15 +127,16 @@ public struct PlayerTracker: Sendable {
 
     public mutating func update(detections: [PersonDetection], phones: [PhoneSighting],
                                 timestamp: TimeInterval) -> TrackingSnapshot {
-        let usable = suppressDuplicates(detections.compactMap { detection -> PersonDetection? in
+        let known = phones.filter { registered.contains($0.player) && $0.player != localPlayer }
+        let clear = detections.map { detection -> PersonDetection in
             var d = detection
             d.pose = d.pose.filtered(minimumConfidence: config.minimumJointConfidence)
-            return d.pose.torsoCenter == nil ? nil : d
-        })
+            return d
+        }
+        let usable = suppressDuplicates(HiddenTorso.completed(clear, phones: known, config: config).filter { $0.pose.torsoCenter != nil })
         associate(usable, timestamp: timestamp)
         tracks.removeAll { timestamp - $0.lastSeen > config.trackLifetime }
 
-        let known = phones.filter { registered.contains($0.player) && $0.player != localPlayer }
         decayIdentities(timestamp: timestamp)
         flagOverlaps()
         applyPhones(known, timestamp: timestamp)

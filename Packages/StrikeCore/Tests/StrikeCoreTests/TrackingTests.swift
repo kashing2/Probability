@@ -222,6 +222,60 @@ final class TrackingTests: XCTestCase {
     }
 }
 
+/// A seated player whose chest is hidden behind the tablet they hold.
+final class HiddenTorsoTests: XCTestCase {
+    private func run(_ poses: [BodyPose], phone: PhoneSighting, frames: Int = 6) -> TrackingSnapshot {
+        var t = PlayerTracker()
+        t.register(players: [PlayerID(1), PlayerID(2)], localPlayer: PlayerID(1))
+        var s = TrackingSnapshot.empty
+        for i in 0..<frames { s = t.update(detections: poses.map { PersonDetection(pose: $0) }, phones: [phone], timestamp: Double(i) * 0.08) }
+        return s
+    }
+
+    private func resolve(_ s: TrackingSnapshot, _ x: Double, _ y: Double) -> ShotResolution {
+        HitResolver().resolve(reticle: CGPoint(x: x, y: y), snapshot: s, now: s.timestamp)
+    }
+
+    private func keeping(_ joints: Set<BodyJoint>, of pose: BodyPose) -> BodyPose { BodyPose(joints: pose.joints.filter { joints.contains($0.key) }) }
+
+    private var seated: BodyPose { keeping([.leftElbow, .rightElbow, .leftWrist, .rightWrist, .leftKnee, .rightKnee], of: Figures.pose(x: 0.6)) }
+    private let tablet = Figures.phone(2, x: 0.62, y: 0.46)
+
+    func testPlayerBehindATabletCanBeHit() {
+        let s = run([seated], phone: tablet)
+        guard case .hit(let claim) = resolve(s, 0.6, 0.55) else { return XCTFail("Got \(resolve(s, 0.6, 0.55))") }
+        XCTAssertEqual(claim.target, PlayerID(2))
+        XCTAssertEqual(claim.zone, .torso)
+        XCTAssertEqual(resolve(s, 0.6, 0.3), .miss, "The head stays excluded")
+        XCTAssertEqual(resolve(s, 0.95, 0.55), .miss)
+    }
+
+    func testFoldedTorsoIsRestored() {
+        var folded = Figures.pose(x: 0.6)
+        for hip in [BodyJoint.leftHip, .rightHip] { folded.joints[hip]?.position.y = 0.45 }
+        guard case .hit = resolve(run([folded], phone: tablet), 0.6, 0.55) else { return XCTFail() }
+    }
+
+    func testNeighbourWithoutPhoneIsNotHit() {
+        let s = run([seated, Figures.pose(x: 0.95)], phone: tablet)
+        guard case .hit = resolve(s, 0.6, 0.55) else { return XCTFail("Got \(resolve(s, 0.6, 0.55))") }
+        XCTAssertEqual(resolve(s, 0.95, 0.5), .unidentifiedTarget)
+    }
+
+    func testNothingVisibleMeansNoTarget() {
+        XCTAssertTrue(run([], phone: tablet).people.isEmpty, "A player behind a wall")
+        var measured = tablet
+        measured.visibleDistance = 1.2
+        XCTAssertTrue(run([], phone: measured).people.isEmpty, "Something nearer hides the tablet")
+        measured.visibleDistance = 2.05
+        guard case .hit = resolve(run([], phone: measured), 0.62, 0.6) else { return XCTFail("The tablet itself is visible") }
+    }
+
+    func testArmsWithoutAPhoneStayUnknown() {
+        XCTAssertTrue(run([seated], phone: Figures.phone(2, x: 1.2)).people.isEmpty)
+    }
+}
+
 final class CoordinateMapperTests: XCTestCase {
     /// iPhone 15 Pro Max landscape points against a 4:3 camera image.
     private let mapper = CoordinateMapper(imageSize: CGSize(width: 1920, height: 1440), viewSize: CGSize(width: 932, height: 430), orientation: .sensorNative)

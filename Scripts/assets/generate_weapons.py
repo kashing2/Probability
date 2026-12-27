@@ -366,9 +366,8 @@ def build_k9(b):
     for side in (-1, 1):
         b.tube("Body", -0.225, -0.100, top - 0.020, 0.0038, "steel", x=side * 0.0175, sides=16)
     b.box("Body", -0.236, -0.222, top - 0.070, top - 0.008, 0.043, "rubber", bevel=0.003)
-    b.tube("Body", -0.030, 0.026, 0.0, 0.0185, "polymer", bore=0.0155)
-    b.tube("Body", -0.034, -0.029, 0.0, 0.0200, "steel", bore=0.0155)
-    b.box("Body", -0.018, 0.014, top + 0.003, -0.016, 0.020, "steel")
+    # Open sight: a closed tube would hide the target while aiming.
+    reflex_sight(b, 0.0, 0.0, top + 0.004)
     b.prism("Magazine", [(-0.030, top - 0.126), (-0.066, top - 0.126), (-0.084, top - 0.190), (-0.048, top - 0.190)], 0.024,
             "steel", bevel=0.002)
     b.prism("Magazine", [(-0.044, top - 0.186), (-0.088, top - 0.186), (-0.091, top - 0.198), (-0.046, top - 0.198)], 0.032, "rubber")

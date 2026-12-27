@@ -101,7 +101,12 @@ final class VisionPipeline: @unchecked Sendable {
                 return PersonDetection(pose: pose, color: sampler.torsoColor(pose), depth: sampler.torsoDepth(pose))
             }
         }
-        let sightings = locator.locate(phones, lens: lens, at: timestamp)
+        var sightings = locator.locate(phones, lens: lens, at: timestamp)
+        if let depth {
+            for i in sightings.indices {
+                sightings[i].visibleDistance = sightings[i].point.flatMap { PixelSampler.depth(in: depth, at: mapper.sensor(fromTracking: $0)) }
+            }
+        }
         let snapshot = tracker.update(detections: detections, phones: sightings, timestamp: timestamp)
         return Output(snapshot: snapshot, inferenceTime: GameClock.now - started, skippedFrames: skipped,
                       resolution: size, orientation: orientation)

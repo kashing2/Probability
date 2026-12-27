@@ -4,8 +4,8 @@ A native iOS augmented-reality paintball game for a small group of friends in th
 player looks through their iPhone, aims at the others and fires virtual paintballs. The phones
 share their positions in the room, so the game knows who is who. Nothing needs to be printed or worn. There is no server, account, advertising or analytics.
 
-**Status:** the app compiles with Xcode 26.6 and passes its tests in the Simulator. It has not been run
-on a phone yet. See [PROGRESS.md](PROGRESS.md).
+**Status:** the app compiles with Xcode 26.6 and passes its tests in the Simulator. A first match
+between an iPhone and an iPad worked, but accuracy and performance have not been measured. See [PROGRESS.md](PROGRESS.md).
 
 ## What you need
 

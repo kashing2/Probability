@@ -125,7 +125,7 @@ final class MatchController {
             // Only the host can confirm; until then this is a pending mark.
             show(.pending, now)
             scene.launchPaintball(to: scene.aimRay.map { $0.origin + $0.direction * (hit.distance ?? 4) })
-        case .miss: scene.launchPaintball(to: nil)
+        case .miss: block("MISS", now)
         case .unidentifiedTarget: block("NOT IDENTIFIED", now)
         case .ambiguousTarget: block("TARGETS OVERLAP", now)
         case .obstructed: block("OBSTRUCTED", now)
