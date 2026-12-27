@@ -25,24 +25,25 @@ Last updated 2026-12-27.
 | 3D weapons, effects, training scene | Yes | Yes, Xcode 26.6 | Passed in the Simulator | Required |
 | Linking phones once for several matches | Yes | Yes, Xcode 26.6 | Room and matching logic passed on Linux | Required |
 | Wi-Fi transport and Bonjour | Yes | Yes, Xcode 26.6 | No | Required |
+| Weapon choice between lives, awards, career | Yes | Yes, Xcode 26.6 | Rules passed on Linux, storage and screens in the Simulator | Required |
 | All screens and HUD | Yes | Yes, Xcode 26.6 | Main paths passed in the Simulator | Required |
 | CI workflow and unsigned IPA | Yes | n/a | Passed | Required |
 | Signed IPA workflow | Yes | n/a | Lint passed, never run | Required |
 
 ## What actually ran
 
-[CI run 52091772797](https://github.com/kashing2/Probability/actions/runs/52091772797), commit df2cf9b,
-the version with the skeleton overlay, kept phone links, damage direction and recorded gunfire. Jobs
-that GitHub had no Mac for were rerun; no test failed.
+[CI run 52141433366](https://github.com/kashing2/Probability/actions/runs/52141433366), commit 14f4b5f,
+version 0.2.0: new hit timing, ten weapons, Gun Game, new lobby, armory, results and career.
 
-- Game logic on Linux: 98 tests, 0 failures.
+- Game logic on Linux: 123 tests, 0 failures.
 - Release build for iPhone and iPad, unsigned: succeeded. An unsigned IPA was produced.
-- iPhone 17 Pro Max, iPad Pro 13-inch, iPad mini and iPhone SE Simulators, each: 6 app tests and
-  4 UI tests passed, including a bot match followed by a rematch.
-- Screenshots from all four were looked at: every screen fills the display. Four seconds after the
-  skeletons are switched on, the bones sit on the simulated figures and have moved with them.
-- Open: in the screenshot taken the moment they are switched on, bones and figures were apart on two
-  of the four Simulators (iPhone 17 Pro Max, iPad Pro). The cause is not proven.
+- iPhone 17 Pro Max, iPad Pro 13-inch and iPad mini Simulators, each: 8 app tests and 4 UI tests passed,
+  including a bot match, a rematch and the start of a gun game.
+- iPhone SE Simulator: not run for this commit when this was written, because GitHub had no free Mac.
+- Open: on commit 6a7ed06 the iPhone SE Simulator stood still for 60 seconds after leaving CAREER, and the
+  next test could not close the app. The cause is not proven.
+- On commit e1088ea the app was aborted once at launch in the iPad mini Simulator, while the main thread
+  waited for the audio service. Audio now has its own queue. It has not happened since, in one run.
 
 The Simulator uses a synthetic room and players. It says nothing about the real camera, body
 detection, linking phones, phone-to-phone networking, how the sounds feel, frame rate or heat.
