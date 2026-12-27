@@ -98,6 +98,14 @@ final class GameScene {
         if isSimulatedWorld { buildSimulatedWorld() }
     }
 
+    /// Lights virtual things from the player's side, so dark enemies stand out in a dim room.
+    func addHeadlight() {
+        let light = DirectionalLight()
+        light.light.intensity = 1100
+        light.look(at: [0, -0.35, -1], from: .zero, relativeTo: nil)
+        weaponAnchor.addChild(light)
+    }
+
     // MARK: Lifecycle
 
     func start() {

@@ -238,10 +238,12 @@ private struct ShopRow<Detail: View>: View {
     let isInUse: Bool
     let onBuy: () -> Bool
     let onUse: () -> Void
+    /// Buying takes a second tap, because coins cannot be returned. Holds the title of the row that was tapped once.
+    @Binding var confirming: String?
     @ViewBuilder var detail: Detail
-    /// Buying takes a second tap, because coins cannot be returned.
-    @State private var isConfirming = false
     @Environment(AppModel.self) private var app
+
+    private var isConfirming: Bool { confirming == title }
 
     var body: some View {
         Button(action: tap) {
@@ -270,20 +272,18 @@ private struct ShopRow<Detail: View>: View {
     }
 
     private func tap() {
+        guard isConfirming || isOwned || app.progress.coins < price else {
+            app.audio.play(.menuTap)
+            confirming = title
+            return
+        }
+        confirming = nil
         if isOwned {
             app.audio.play(.magazineIn)
             onUse()
         } else if app.progress.coins < price {
             app.audio.play(.dryFire)
-        } else if !isConfirming {
-            app.audio.play(.menuTap)
-            isConfirming = true
-            Task {
-                try? await Task.sleep(for: .seconds(3))
-                isConfirming = false
-            }
         } else if onBuy() {
-            isConfirming = false
             app.audio.play(.coin)
             app.haptics.play(.reloadComplete)
             onUse()
@@ -293,6 +293,7 @@ private struct ShopRow<Detail: View>: View {
 
 private struct AttachmentShop: View {
     @Binding var fitting: Fitting
+    @State private var confirming: String?
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -310,7 +311,7 @@ private struct AttachmentShop: View {
 
     private func row(_ part: AttachmentID, isInUse: Bool) -> some View {
         ShopRow(title: part.name, price: part.price, isOwned: app.progress.attachments.contains(part), isInUse: isInUse,
-                onBuy: { app.buy(part) }, onUse: { fitting[part.slot] = isInUse ? nil : part }) {
+                onBuy: { app.buy(part) }, onUse: { fitting[part.slot] = isInUse ? nil : part }, confirming: $confirming) {
             ForEach(part.effect.changes, id: \.text) { change in
                 Text(change.text).font(.label(11, weight: .bold))
                     .foregroundStyle(isInUse ? Palette.obsidian.opacity(change.isGood ? 0.9 : 0.6) : change.isGood ? Palette.success : Palette.damage)
@@ -321,6 +322,7 @@ private struct AttachmentShop: View {
 
 private struct PaintShop: View {
     let weapon: WeaponID
+    @State private var confirming: String?
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -329,7 +331,8 @@ private struct PaintShop: View {
                 Text("Looks only. Bought once, fits every weapon.").font(.label(12, weight: .medium)).foregroundStyle(Palette.muted)
                 ForEach(WeaponFinish.allCases, id: \.self) { finish in
                     ShopRow(title: finish.name, price: finish.price, isOwned: app.progress.finishes.contains(finish),
-                            isInUse: app.progress.finish(of: weapon) == finish, onBuy: { app.buy(finish) }, onUse: { app.setFinish(finish, of: weapon) }) {
+                            isInUse: app.progress.finish(of: weapon) == finish, onBuy: { app.buy(finish) }, onUse: { app.setFinish(finish, of: weapon) },
+                            confirming: $confirming) {
                         Rectangle().fill(finish.color).frame(width: ui(120), height: ui(6))
                     }
                 }

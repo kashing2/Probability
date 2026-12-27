@@ -38,6 +38,8 @@ enum SpriteAtlas {
         var material = UnlitMaterial(color: tint.color)
         if let texture = texture(shape) { material.color = .init(tint: tint.color, texture: .init(texture)) }
         material.blending = .transparent(opacity: .init(floatLiteral: 1))
+        // Otherwise the clear corners of one picture cut into those behind it.
+        material.writesDepth = false
         materials[key] = material
         return material
     }
@@ -46,6 +48,7 @@ enum SpriteAtlas {
     static func film(_ tint: Tint, opacity: Float) -> UnlitMaterial {
         var material = UnlitMaterial(color: tint.color)
         material.blending = .transparent(opacity: .init(floatLiteral: opacity))
+        material.writesDepth = false
         return material
     }
 

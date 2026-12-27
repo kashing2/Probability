@@ -28,6 +28,7 @@ final class RaidStage {
     init(scene: GameScene) {
         self.scene = scene
         scene.add(root)
+        scene.addHeadlight()
     }
 
     func clear() {

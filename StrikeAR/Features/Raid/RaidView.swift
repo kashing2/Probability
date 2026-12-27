@@ -239,7 +239,8 @@ private struct RaidPlayView: View {
             }
             if c.scene.isSimulatedWorld { SimulationBadge() }
             if let warning = c.scene.status.warning { WarningBanner(message: warning.message, showsSettings: warning == .permissionDenied) }
-            if let text = c.announcement {
+            // The upgrade cards have a heading of their own in this place.
+            if let text = c.announcement, c.phase == .running {
                 Text(text).font(.display(26, weight: .black)).foregroundStyle(Palette.amber)
                     .id(text).transition(.opacity.combined(with: .scale(scale: 1.2))).accessibilityAddTraits(.updatesFrequently)
             } else if let hint = c.hint {
