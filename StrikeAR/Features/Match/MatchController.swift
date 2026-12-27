@@ -71,6 +71,12 @@ final class MatchController {
         room.onMatchEvent = nil
     }
 
+    /// Settings can change while playing, and heat can lower the quality.
+    func applySettings() {
+        weapon.settings = app.settings
+        scene.apply(app.performance.profile(for: app.settings.quality), reducedFlash: app.settings.reducedFlash)
+    }
+
     var names: [PlayerID: String] {
         Dictionary(uniqueKeysWithValues: (room.snapshot?.players ?? []).map { ($0.id, $0.nickname) })
     }

@@ -77,22 +77,39 @@ struct OnboardingView: View {
                 explanation("NO HEADSHOTS", "Heads and faces are excluded from scoring and never analysed.")
             }
         case .practice:
-            HStack(alignment: .top, spacing: 14) {
-                ForEach(PracticeAction.allCases, id: \.self) { action in
-                    let isDone = completed.contains(action)
-                    Button { practice(action) } label: {
-                        VStack(spacing: 12) {
-                            GameIconView(icon: isDone ? .check : action.icon).frame(width: 34, height: 34)
-                                .foregroundStyle(isDone ? Palette.success : Palette.amber)
-                            Text(action.rawValue).font(.display(20))
-                            Text(action.hint).font(.label(13, weight: .medium)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                        }
-                        .padding(12).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    .buttonStyle(TacticalButtonStyle(role: .quiet))
-                }
+            VStack(spacing: 14) {
+                practiceButtons
+                comfortSettings
             }
         }
+    }
+
+    private var practiceButtons: some View {
+        HStack(alignment: .top, spacing: 14) {
+            ForEach(PracticeAction.allCases, id: \.self) { action in
+                let isDone = completed.contains(action)
+                Button { practice(action) } label: {
+                    VStack(spacing: 12) {
+                        GameIconView(icon: isDone ? .check : action.icon).frame(width: 34, height: 34)
+                            .foregroundStyle(isDone ? Palette.success : Palette.amber)
+                        Text(action.rawValue).font(.display(20))
+                        Text(action.hint).font(.label(13, weight: .medium)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                    }
+                    .padding(12).frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .buttonStyle(TacticalButtonStyle(role: .quiet))
+            }
+        }
+    }
+
+    private var comfortSettings: some View {
+        @Bindable var app = app
+        return HStack(spacing: 22) {
+            Text("Weapon sway")
+            Slider(value: $app.settings.swaySensitivity, in: 0...2).accessibilityLabel("Weapon sway")
+            Toggle("Left-handed", isOn: $app.settings.leftHanded).frame(width: 190)
+        }
+        .font(.label(15, weight: .medium)).tint(Palette.amber)
     }
 
     private func explanation(_ title: String, _ text: String) -> some View {

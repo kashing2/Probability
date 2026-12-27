@@ -54,6 +54,8 @@ struct MainMenuView: View {
                     Rectangle().fill(app.profile.accent.color).frame(width: 4, height: 20)
                     Text(app.profile.nickname).font(.display(20)).lineLimit(1).minimumScaleFactor(0.6)
                 }
+                StatRow(label: "WI-FI", value: app.network.isOnWiFi ? "READY" : "OFF",
+                        tint: app.network.isOnWiFi ? Palette.success : Palette.amber)
                 StatRow(label: "MATCHES", value: "\(career.matches)")
                 StatRow(label: "WINS", value: "\(career.wins)")
                 StatRow(label: "ELIMINATIONS", value: "\(career.eliminations)")

@@ -5,10 +5,12 @@ struct TrainingView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var scenePhase
     @State private var controller: TrainingController?
+    @State private var showsSettings = false
 
     var body: some View {
         ZStack {
             if let controller { content(controller) } else { Palette.obsidian.ignoresSafeArea() }
+            if showsSettings { SettingsView(onClose: { showsSettings = false }) }
         }
         .task {
             guard controller == nil else { return }
@@ -18,9 +20,8 @@ struct TrainingView: View {
         }
         .onDisappear { controller?.stop() }
         .onChange(of: scenePhase) { _, phase in if phase != .active { controller?.pause() } }
-        .onChange(of: app.performance.thermal) {
-            controller?.scene.apply(app.performance.profile(for: app.settings.quality), reducedFlash: app.settings.reducedFlash)
-        }
+        .onChange(of: app.performance.thermal) { controller?.applySettings() }
+        .onChange(of: app.settings) { controller?.applySettings() }
     }
 
     @ViewBuilder
@@ -70,6 +71,7 @@ struct TrainingView: View {
             ModalPanel(title: "PAUSED") {
                 HStack(spacing: 12) {
                     TacticalButton("LEAVE", role: .danger) { app.route = .menu }
+                    TacticalButton("SETTINGS", icon: .settings) { showsSettings = true }
                     TacticalButton("RESUME", icon: .play, role: .primary) { c.resume() }
                 }
             }

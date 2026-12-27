@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     private enum Tab: String, CaseIterable { case controls = "CONTROLS", display = "DISPLAY", audio = "AUDIO", profile = "PROFILE" }
 
+    let onClose: () -> Void
     @Environment(AppModel.self) private var app
     @State private var tab = Tab.controls
     @State private var nickname = ""
@@ -23,7 +24,8 @@ struct SettingsView: View {
                         slider("Weapon sway", $app.settings.swaySensitivity, 0...2)
                         slider("Button opacity", $app.settings.hud.opacity, 0.3...1)
                         TacticalButton("EDIT BUTTON LAYOUT", icon: .settings) { isEditingHUD = true }
-                        TacticalButton("CHECK PLAYER CARDS", icon: .card) { app.route = .markerCheck }
+                        // Needs the camera, which a running match already uses.
+                        if app.route == .settings { TacticalButton("CHECK PLAYER CARDS", icon: .card) { app.route = .markerCheck } }
                     case .display:
                         caption("GRAPHICS QUALITY")
                         SegmentPicker(options: QualityPreset.allCases.map { ($0, $0.rawValue.uppercased()) }, selection: $app.settings.quality)
@@ -50,7 +52,7 @@ struct SettingsView: View {
             }
             .panel()
         }
-        .fullScreenCover(isPresented: $isEditingHUD) { HUDEditorView() }
+        .overlay { if isEditingHUD { HUDEditorView(onDone: { isEditingHUD = false }) } }
         .onAppear {
             nickname = app.profile.nickname
             accent = app.profile.accent
@@ -83,14 +85,14 @@ struct SettingsView: View {
         app.profile.nickname = Nickname.sanitize(nickname)
         app.profile.accent = accent
         app.store.save()
-        app.route = .menu
+        onClose()
     }
 }
 
 /// Drag buttons to move them; the slider resizes the selected one.
 struct HUDEditorView: View {
+    let onDone: () -> Void
     @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
     @State private var selected = HUDElement.fire
 
     var body: some View {
@@ -123,7 +125,7 @@ struct HUDEditorView: View {
                     Slider(value: Binding(get: { app.settings.hud.placement(for: selected, leftHanded: false).scale },
                                           set: { app.settings.hud.resize(selected, scale: $0) }), in: 0.7...1.5)
                         .tint(Palette.amber).frame(width: 200).accessibilityLabel("Button size")
-                    TacticalButton("DONE", icon: .check, role: .primary) { dismiss() }.frame(width: 130)
+                    TacticalButton("DONE", icon: .check, role: .primary) { onDone() }.frame(width: 130)
                 }
                 Text("Drag to move. The centre stays clear for aiming.").font(.label(13)).foregroundStyle(Palette.muted)
                 Spacer()

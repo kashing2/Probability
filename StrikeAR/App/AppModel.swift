@@ -29,6 +29,7 @@ final class AppModel {
     let audio = AudioPlayer()
     let haptics = HapticsPlayer()
     let performance = PerformanceMonitor()
+    let network = NetworkStatus()
     private static let settingsKey = "settings.v1"
 
     init() {

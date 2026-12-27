@@ -24,6 +24,8 @@ final class SmokeTests: XCTestCase {
         capture("Training")
         XCTAssertNotEqual(ammo.label, full, "Firing must use ammunition")
         tap("PAUSE")
+        tap("SETTINGS")
+        tap("BACK")
         tap("LEAVE")
         XCTAssertTrue(app.buttons["CREATE ROOM"].waitForExistence(timeout: 10))
     }

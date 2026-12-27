@@ -7,10 +7,13 @@ struct MatchView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var controller: MatchController?
     @State private var isConfirmingLeave = false
+    @State private var showsSettings = false
 
     var body: some View {
         ZStack {
             if let controller { content(controller) } else { Palette.obsidian.ignoresSafeArea() }
+            // Drawn on top, so the match keeps running underneath.
+            if showsSettings { SettingsView(onClose: { showsSettings = false }) }
         }
         .task {
             guard controller == nil else { return }
@@ -21,9 +24,8 @@ struct MatchView: View {
         .onDisappear { controller?.stop() }
         // Leaving the app hides the camera, so the match stops for everyone's safety.
         .onChange(of: scenePhase) { _, phase in if phase == .inactive { room.requestPause() } }
-        .onChange(of: app.performance.thermal) {
-            controller?.scene.apply(app.performance.profile(for: app.settings.quality), reducedFlash: app.settings.reducedFlash)
-        }
+        .onChange(of: app.performance.thermal) { controller?.applySettings() }
+        .onChange(of: app.settings) { controller?.applySettings() }
         .confirmationDialog("Leave the match?", isPresented: $isConfirmingLeave) {
             Button("Leave match", role: .destructive) { app.leaveRoom() }
         } message: { Text(room.isHost ? "You are the host, so the room closes for everyone." : "You cannot rejoin this match.") }
@@ -68,6 +70,11 @@ struct MatchView: View {
         stateOverlay(c)
     }
 
+    private func openSettings(_ c: MatchController) {
+        c.weapon.releaseTrigger()
+        showsSettings = true
+    }
+
     private var lowHealthGlow: Double {
         guard let me = room.localState, me.isAlive, me.health <= 30 else { return 0 }
         return 0.35
@@ -94,6 +101,7 @@ struct MatchView: View {
             VStack(alignment: .trailing, spacing: 5) {
                 HStack(spacing: 8) {
                     NetworkBadge(quality: room.quality)
+                    HUDButton(icon: .settings, label: "Settings") { openSettings(c) }.scaleEffect(0.8)
                     HUDButton(icon: .pause, label: "Pause") { room.requestPause() }.scaleEffect(0.8)
                 }
                 ForEach(c.feed) { entry in

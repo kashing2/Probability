@@ -113,7 +113,10 @@ struct DiagnosticsPanel: View {
             line("MEMORY", String(format: "%.0f MB", PerformanceMonitor.memoryUsage))
             if let room {
                 line("PING", room.roundTrip.map { String(format: "%.0f ms", $0 * 1000) } ?? "–")
-                line("TRAFFIC", "↑\(room.trafficBytes.sent / 1024) KB ↓\(room.trafficBytes.received / 1024) KB")
+                let traffic = room.traffic
+                line("SENT", "\(traffic.messagesSent) messages, \(traffic.bytesSent / 1024) KB")
+                line("RECEIVED", "\(traffic.messagesReceived) messages, \(traffic.bytesReceived / 1024) KB")
+                ForEach(room.log.entries) { entry in line(String(format: "%.1f", entry.time.truncatingRemainder(dividingBy: 1000)), entry.text) }
             }
         }
         .padding(8).background(Palette.obsidian.opacity(0.7)).allowsHitTesting(false)

@@ -21,6 +21,8 @@ final class PeerConnection {
     private var decoder = FrameDecoder()
     private var isFinished = false
     private(set) var bytesSent = 0
+    private(set) var messagesSent = 0
+    private(set) var messagesReceived = 0
     private(set) var bytesReceived = 0
 
     init(_ connection: NWConnection) { self.connection = connection }
@@ -39,6 +41,7 @@ final class PeerConnection {
     func send(_ envelope: Envelope) {
         guard !isFinished, let frame = try? FrameCodec.encode(envelope) else { return }
         bytesSent += frame.count
+        messagesSent += 1
         connection.send(content: frame, completion: .contentProcessed { [weak self] error in
             guard error != nil else { return }
             MainActor.assumeIsolated { self?.finish(.closed) }
@@ -84,7 +87,10 @@ final class PeerConnection {
     private func decode(_ data: Data) -> Bool {
         bytesReceived += data.count
         do {
-            for envelope in try decoder.append(data) where !isFinished { onEnvelope?(envelope) }
+            for envelope in try decoder.append(data) where !isFinished {
+                messagesReceived += 1
+                onEnvelope?(envelope)
+            }
             return !isFinished
         } catch FrameCodec.CodecError.incompatibleVersion {
             // The peer can read our version byte from this frame and show the same message.

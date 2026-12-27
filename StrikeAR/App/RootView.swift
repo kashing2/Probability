@@ -25,7 +25,7 @@ struct RootView: View {
         case .menu: MainMenuView()
         case .training: PlayAreaGate { TrainingView() }
         case .loadout: LoadoutView()
-        case .settings: SettingsView()
+        case .settings: SettingsView(onClose: { app.route = .menu })
         case .join: JoinRoomView()
         case .room:
             if let room = app.room { PlayAreaGate { RoomView(room: room) } }

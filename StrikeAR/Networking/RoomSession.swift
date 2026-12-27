@@ -16,7 +16,9 @@ final class RoomSession {
         case closed(String)
     }
 
-    private(set) var status = Status.connecting
+    private(set) var status = Status.connecting {
+        didSet { if status != oldValue { log.add("connection \(status)") } }
+    }
     private(set) var lobby: LobbyState?
     private(set) var snapshot: MatchSnapshot?
     private(set) var playerID: PlayerID?
@@ -26,6 +28,7 @@ final class RoomSession {
     private(set) var matchID: UInt32 = 0
     private(set) var serviceName: String
     let isHost: Bool
+    let log = EventLog()
     let roomCode: String
     /// Any participant is a bot, so results do not count.
     private(set) var isSimulation = false
@@ -47,9 +50,11 @@ final class RoomSession {
     var localEntry: RosterEntry? { lobby?.roster.first { $0.id == playerID } }
     var localState: PlayerState? { playerID.flatMap { snapshot?.player($0) } }
     var roundTrip: TimeInterval? { client.clock.smoothedRoundTrip }
-    var trafficBytes: (sent: Int, received: Int) {
+    /// Totals over the currently open connections.
+    var traffic: (messagesSent: Int, messagesReceived: Int, bytesSent: Int, bytesReceived: Int) {
         let all = Array(peers.values) + (connection.map { [$0] } ?? [])
-        return (all.reduce(0) { $0 + $1.bytesSent }, all.reduce(0) { $0 + $1.bytesReceived })
+        return (all.reduce(0) { $0 + $1.messagesSent }, all.reduce(0) { $0 + $1.messagesReceived },
+                all.reduce(0) { $0 + $1.bytesSent }, all.reduce(0) { $0 + $1.bytesReceived })
     }
 
     // MARK: Creating and joining
@@ -243,6 +248,7 @@ final class RoomSession {
             case .hostClosed:
                 if !isHost { return shutDown("The host closed the room.") }
             case .match(let matchEvent):
+                log.add(matchEvent)
                 onMatchEvent?(matchEvent)
             case .lobbyChanged, .matchStarted, .snapshotApplied, .returnedToLobby:
                 break

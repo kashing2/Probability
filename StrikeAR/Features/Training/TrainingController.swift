@@ -71,6 +71,12 @@ final class TrainingController {
 
     func stop() { scene.stop() }
 
+    /// Settings can change while playing, and heat can lower the quality.
+    func applySettings() {
+        weapon.settings = app.settings
+        scene.apply(app.performance.profile(for: app.settings.quality), reducedFlash: app.settings.reducedFlash)
+    }
+
     private func update(_ frame: GameScene.Frame) {
         weapon.update(frame)
         if feedback != nil, frame.now > feedbackUntil { feedback = nil }
