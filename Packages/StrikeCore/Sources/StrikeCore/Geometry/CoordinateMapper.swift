@@ -1,3 +1,6 @@
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import Foundation
 
 /// How the interface is rotated relative to the camera sensor.
@@ -37,42 +40,53 @@ public struct CoordinateMapper: Equatable, Sendable {
         return Double(fill * imageSize.height)
     }
 
-    private var screenOffset: CGPoint {
-        CGPoint(x: (Double(viewSize.width) - aspect * screenScale) / 2,
-                y: (Double(viewSize.height) - screenScale) / 2)
+    private var screenOffset: (x: Double, y: Double) {
+        let width = aspect * screenScale
+        return ((Double(viewSize.width) - width) / 2, (Double(viewSize.height) - screenScale) / 2)
     }
 
+    // Plain Double steps: mixing CGFloat and Double in one expression is very slow to compile.
+
     public func tracking(fromVision p: CGPoint) -> CGPoint {
-        CGPoint(x: Double(p.x) * aspect, y: 1 - Double(p.y))
+        let x = Double(p.x) * aspect
+        let y = 1 - Double(p.y)
+        return CGPoint(x: x, y: y)
     }
 
     /// Vision rectangles have their origin at the bottom-left corner.
     public func tracking(fromVision r: CGRect) -> CGRect {
-        CGRect(x: Double(r.minX) * aspect, y: 1 - Double(r.maxY),
-               width: Double(r.width) * aspect, height: Double(r.height))
+        let x = Double(r.minX) * aspect
+        let y = 1 - Double(r.maxY)
+        let width = Double(r.width) * aspect
+        return CGRect(x: x, y: y, width: width, height: Double(r.height))
     }
 
     public func screen(fromTracking p: CGPoint) -> CGPoint {
-        CGPoint(x: Double(p.x) * screenScale + Double(screenOffset.x),
-                y: Double(p.y) * screenScale + Double(screenOffset.y))
+        let offset = screenOffset, scale = screenScale
+        let x = Double(p.x) * scale + offset.x
+        let y = Double(p.y) * scale + offset.y
+        return CGPoint(x: x, y: y)
     }
 
     public func screen(fromTracking r: CGRect) -> CGRect {
         let origin = screen(fromTracking: r.origin)
-        return CGRect(x: Double(origin.x), y: Double(origin.y),
-                      width: Double(r.width) * screenScale, height: Double(r.height) * screenScale)
+        let width = Double(r.width) * screenScale
+        let height = Double(r.height) * screenScale
+        return CGRect(x: Double(origin.x), y: Double(origin.y), width: width, height: height)
     }
 
     public func tracking(fromScreen p: CGPoint) -> CGPoint {
-        CGPoint(x: (Double(p.x) - Double(screenOffset.x)) / screenScale,
-                y: (Double(p.y) - Double(screenOffset.y)) / screenScale)
+        let offset = screenOffset, scale = screenScale
+        let x = (Double(p.x) - offset.x) / scale
+        let y = (Double(p.y) - offset.y) / scale
+        return CGPoint(x: x, y: y)
     }
 
     public func sensor(fromTracking p: CGPoint) -> CGPoint {
-        let upright = CGPoint(x: Double(p.x) / aspect, y: Double(p.y))
+        let x = Double(p.x) / aspect, y = Double(p.y)
         switch orientation {
-        case .sensorNative: return upright
-        case .rotated180: return CGPoint(x: 1 - upright.x, y: 1 - upright.y)
+        case .sensorNative: return CGPoint(x: x, y: y)
+        case .rotated180: return CGPoint(x: 1 - x, y: 1 - y)
         }
     }
 }

@@ -3,9 +3,15 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)/"
-cat build/*.log 2>/dev/null \
+ERRORS="$(cat build/*.log 2>/dev/null \
   | grep -E '^(/|error:|xcodebuild: error|.*: error:|.*Fatal error)' | grep -E 'error' \
-  | sort -u | head -50 | while IFS= read -r line; do
+  | sort -u | head -80)"
+[[ -n "$ERRORS" ]] || exit 0
+# GitHub shows only ten annotations per step, so the first one lists everything.
+ALL="${ERRORS//"$ROOT"/}"
+ALL="${ALL//%/%25}"
+echo "::error title=All errors::${ALL//$'\n'/%0A}"
+head -9 <<< "$ERRORS" | while IFS= read -r line; do
     line="${line#"$ROOT"}"
     if [[ "$line" =~ ^([^:]+):([0-9]+):([0-9]+:)?\ *(fatal\ )?error:\ *(.*)$ ]]; then
       echo "::error file=${BASH_REMATCH[1]},line=${BASH_REMATCH[2]}::${BASH_REMATCH[5]}"
