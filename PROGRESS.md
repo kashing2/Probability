@@ -18,23 +18,25 @@ Last updated 2026-12-27.
 | Protocol, lobby, reconnecting, clock sync | Yes | Yes, Linux | Passed, in-process | Required |
 | Tracking, identity, hit regions | Yes | Yes, Linux | Passed, synthetic data | Required |
 | Animation, sound synthesis, settings | Yes | Yes, Linux | Passed | Required |
-| Camera, Vision and depth pipeline | Yes | No, BLOCKED | No | Required |
-| 3D weapons, effects, training scene | Yes | No, BLOCKED | Written, not run | Required |
-| Wi-Fi transport and Bonjour | Yes | No, BLOCKED | No | Required |
-| All screens and HUD | Yes | No, BLOCKED | Written, not run | Required |
-| CI workflow | Yes | n/a | Lint passed, never started | n/a |
+| Camera, Vision and depth pipeline | Yes | Yes, Xcode 26.6 | No | Required |
+| 3D weapons, effects, training scene | Yes | Yes, Xcode 26.6 | Passed in the Simulator | Required |
+| Wi-Fi transport and Bonjour | Yes | Yes, Xcode 26.6 | No | Required |
+| All screens and HUD | Yes | Yes, Xcode 26.6 | Main paths passed in the Simulator | Required |
+| CI workflow and unsigned IPA | Yes | n/a | Passed | Required |
 | Signed IPA workflow | Yes | n/a | Lint passed, never run | Required |
 
 ## What actually ran
 
-- `Scripts/test-core.sh` with Swift 6.3.3 on Linux: 77 tests, 0 failures.
-- XcodeGen 2.46.0, built on Linux, generates the project from `project.yml` without errors.
-- `actionlint` on both workflows: no findings.
-- The app sources type-check on Linux against hand-written stand-ins for Apple's frameworks. This
-  found and fixed three real errors, but it is **not** a build: wrong assumptions about Apple's APIs
-  stay hidden.
+[CI run 52051025647](https://github.com/kashing2/Probability/actions/runs/52051025647), commit 911ca94:
 
-## Blocked
+- Game logic on Linux: 77 tests, 0 failures.
+- Release build for iPhone, unsigned: succeeded. An unsigned IPA was produced.
+- App tests in the iOS Simulator: 6 passed.
+- UI tests in the iOS Simulator: 3 passed (menu screens, training, a bot match from lobby to results).
 
-GitHub did not start either CI run: "recent account payments have failed or your spending limit needs
-to be increased". Until the account owner fixes that, the app cannot be compiled.
+The Simulator uses a synthetic room and players. It says nothing about the real camera, card
+recognition, phone-to-phone networking, frame rate or heat.
+
+## Next
+
+Sign and install the IPA, then work through [DEVICE_TEST_CHECKLIST.md](DEVICE_TEST_CHECKLIST.md).

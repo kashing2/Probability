@@ -2,7 +2,6 @@
 
 ## Not verified
 
-- The app has never been compiled with Xcode. Expect some compile errors on the first CI run.
 - Nothing has run on a phone. Card range, hit accuracy, latency, frame rate and heat are unknown.
 - The weapon hangs on a camera anchor. Its orientation in both landscape directions needs a check.
 

@@ -4,8 +4,8 @@ A native iOS augmented-reality paintball game for a small group of friends in th
 player looks through their iPhone, aims at the others and fires virtual paintballs. Players wear a
 printed QR card so the game knows who is who. There is no server, account, advertising or analytics.
 
-**Status:** all planned screens and rules are written and the game logic is tested, but the iOS app
-has not been compiled with Xcode or run on a phone yet. See [PROGRESS.md](PROGRESS.md).
+**Status:** the app compiles with Xcode 26.6 and passes its tests in the Simulator. It has not been run
+on a phone yet. See [PROGRESS.md](PROGRESS.md).
 
 ## What you need
 
