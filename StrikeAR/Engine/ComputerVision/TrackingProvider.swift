@@ -2,12 +2,15 @@ import CoreGraphics
 import Foundation
 import StrikeCore
 
-/// Source of people and marker observations: the real camera or a simulation.
+/// Source of people and their phones: the real camera or a simulation.
 @MainActor
 protocol TrackingProvider: AnyObject {
     var isSimulated: Bool { get }
     var snapshot: TrackingSnapshot { get }
-    func configure(markerSet: MarkerSetID?, players: Set<PlayerID>, localPlayer: PlayerID?)
+    /// `spaces` are the AR sessions of the players' phones.
+    func configure(players: Set<PlayerID>, spaces: [PlayerID: UUID], localPlayer: PlayerID?)
+    /// Players whose phones can be located right now.
+    var linkedPlayers: Set<PlayerID> { get }
     /// Metres to the surface under a tracking-space point, when a depth sensor is available.
     func depth(at point: CGPoint) -> Double?
 }
@@ -19,19 +22,21 @@ final class SimulatedTracking: TrackingProvider {
     private(set) var snapshot = TrackingSnapshot.empty
     private var tracker = PlayerTracker()
     private var world = SimulatedWorld()
-    private var markerSet: MarkerSetID?
+    private(set) var linkedPlayers: Set<PlayerID> = []
     private var gate = FrameGate(rate: 12)
 
-    func configure(markerSet: MarkerSetID?, players: Set<PlayerID>, localPlayer: PlayerID?) {
-        self.markerSet = markerSet
-        tracker.register(markerSet: markerSet, players: players, localPlayer: localPlayer)
-        world.setPlayers(players.filter { $0 != localPlayer }.sorted())
+    func configure(players: Set<PlayerID>, spaces: [PlayerID: UUID], localPlayer: PlayerID?) {
+        tracker.register(players: players, localPlayer: localPlayer)
+        let others = players.filter { $0 != localPlayer }
+        guard others != linkedPlayers else { return }
+        linkedPlayers = others
+        world.setPlayers(others.sorted())
     }
 
     func update(camera: SimulatedCamera, aspect: Double, now: TimeInterval) {
-        guard let markerSet, gate.tryBegin(at: now) else { return }
-        let seen = world.observe(camera: camera, aspect: aspect, markerSet: markerSet, time: now)
-        snapshot = tracker.update(detections: seen.detections, markers: seen.markers, timestamp: now)
+        guard gate.tryBegin(at: now) else { return }
+        let seen = world.observe(camera: camera, aspect: aspect, time: now)
+        snapshot = tracker.update(detections: seen.detections, phones: seen.phones, timestamp: now)
         gate.finish()
     }
 

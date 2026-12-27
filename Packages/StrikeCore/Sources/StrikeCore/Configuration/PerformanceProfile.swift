@@ -8,18 +8,16 @@ public enum ThermalLevel: Int, Comparable, Sendable {
 public struct PerformanceProfile: Equatable, Sendable {
     public var targetFrameRate: Int
     public var visionRate: Double
-    /// Barcode detection runs on every nth vision frame.
-    public var markerInterval: Int
     public var renderScale: Double
     public var particleBudget: Int
     public var usesDepth: Bool
 
     public static func preset(_ quality: QualityPreset) -> PerformanceProfile {
         switch quality {
-        case .low: .init(targetFrameRate: 30, visionRate: 10, markerInterval: 2, renderScale: 0.6, particleBudget: 8, usesDepth: false)
-        case .medium: .init(targetFrameRate: 60, visionRate: 10, markerInterval: 2, renderScale: 0.75, particleBudget: 14, usesDepth: true)
-        case .high, .auto: .init(targetFrameRate: 60, visionRate: 12, markerInterval: 2, renderScale: 0.9, particleBudget: 22, usesDepth: true)
-        case .ultra: .init(targetFrameRate: 60, visionRate: 15, markerInterval: 1, renderScale: 1, particleBudget: 32, usesDepth: true)
+        case .low: .init(targetFrameRate: 30, visionRate: 10, renderScale: 0.6, particleBudget: 8, usesDepth: false)
+        case .medium: .init(targetFrameRate: 60, visionRate: 10, renderScale: 0.75, particleBudget: 14, usesDepth: true)
+        case .high, .auto: .init(targetFrameRate: 60, visionRate: 12, renderScale: 0.9, particleBudget: 22, usesDepth: true)
+        case .ultra: .init(targetFrameRate: 60, visionRate: 15, renderScale: 1, particleBudget: 32, usesDepth: true)
         }
     }
 

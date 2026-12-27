@@ -112,13 +112,12 @@ final class SimulationTests: XCTestCase {
     func testSimulatedPlayersAreHittableAndBystanderIsNot() {
         var world = SimulatedWorld()
         world.setPlayers([PlayerID(2)])
-        let set = MarkerSetID.random()
         var tracker = PlayerTracker()
-        tracker.register(markerSet: set, players: [PlayerID(1), PlayerID(2)], localPlayer: PlayerID(1))
+        tracker.register(players: [PlayerID(1), PlayerID(2)], localPlayer: PlayerID(1))
         var snapshot = TrackingSnapshot.empty
         for i in 0..<10 {
-            let seen = world.observe(camera: SimulatedCamera(), aspect: 4.0 / 3, markerSet: set, time: Double(i) / 12)
-            snapshot = tracker.update(detections: seen.detections, markers: seen.markers, timestamp: Double(i) / 12)
+            let seen = world.observe(camera: SimulatedCamera(), aspect: 4.0 / 3, time: Double(i) / 12)
+            snapshot = tracker.update(detections: seen.detections, phones: seen.phones, timestamp: Double(i) / 12)
         }
         XCTAssertEqual(snapshot.people.count, 2)
         var outcomes: [ShotResolution] = []

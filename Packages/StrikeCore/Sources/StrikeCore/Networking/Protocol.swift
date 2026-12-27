@@ -2,7 +2,7 @@ import Foundation
 
 public enum StrikeProtocol {
     /// Bump on any incompatible wire change.
-    public static let version: UInt8 = 1
+    public static let version: UInt8 = 2
     public static let bonjourType = "_strikear._tcp"
     public static let maximumFrameSize = 64 * 1024
     public static let maximumPlayers = 6
@@ -44,8 +44,6 @@ public struct LobbyState: Codable, Equatable, Sendable {
     public var roomName: String
     public var config: MatchConfig
     public var roster: [RosterEntry]
-    /// Identifies the current set of printed marker cards.
-    public var markerSet: MarkerSetID
     /// True from match start until the host returns everyone to the lobby.
     public var isMatchOpen: Bool
 }
@@ -60,6 +58,10 @@ public enum Message: Codable, Equatable, Sendable {
     case reloadStarted(WeaponID, at: TimeInterval)
     case reloadCancelled(WeaponID, at: TimeInterval)
     case requestPause
+    /// Identifies the AR session this player runs for the current match.
+    case setSpace(UUID)
+    /// Players whose phones this player can locate.
+    case linked([PlayerID])
     case leave
     case ping(sentAt: TimeInterval)
     // Host to client
@@ -95,7 +97,13 @@ public struct Envelope: Codable, Equatable, Sendable {
     public var eventID: UInt64 { UInt64(sender) << 32 | UInt64(sequence) }
 }
 
-/// Frame layout: 4-byte big-endian length of the rest, 1-byte protocol version, JSON envelope.
+public enum Frame: Equatable, Sendable {
+    case envelope(Envelope)
+    case space(SpaceChunk)
+}
+
+/// Frame layout: 4-byte big-endian length of the rest, 1-byte protocol version, 1-byte kind,
+/// then a JSON envelope (kind 0) or a binary shared-space chunk (kind 1).
 public enum FrameCodec {
     public enum CodecError: Error, Equatable {
         case frameTooLarge(Int)
@@ -104,12 +112,18 @@ public enum FrameCodec {
     }
 
     public static func encode(_ envelope: Envelope) throws -> Data {
-        let body = try JSONEncoder().encode(envelope)
-        let length = body.count + 1
+        try frame(kind: 0, body: JSONEncoder().encode(envelope))
+    }
+
+    public static func encode(_ chunk: SpaceChunk) throws -> Data { try frame(kind: 1, body: chunk.encoded) }
+
+    private static func frame(kind: UInt8, body: Data) throws -> Data {
+        let length = body.count + 2
         guard length <= StrikeProtocol.maximumFrameSize else { throw CodecError.frameTooLarge(length) }
         var frame = Data(capacity: length + 4)
         withUnsafeBytes(of: UInt32(length).bigEndian) { frame.append(contentsOf: $0) }
         frame.append(StrikeProtocol.version)
+        frame.append(kind)
         frame.append(body)
         return frame
     }
@@ -122,25 +136,28 @@ public struct FrameDecoder: Sendable {
     public init() {}
 
     /// Throws on corrupt or incompatible input; the caller must then drop the connection.
-    public mutating func append(_ data: Data) throws -> [Envelope] {
+    public mutating func append(_ data: Data) throws -> [Frame] {
         buffer.append(data)
-        var envelopes: [Envelope] = []
+        var frames: [Frame] = []
         while buffer.count >= 5 {
             let length = buffer.prefix(4).reduce(0) { $0 << 8 | Int($1) }
-            guard length > 1 else { throw FrameCodec.CodecError.malformed }
+            guard length > 2 else { throw FrameCodec.CodecError.malformed }
             guard length <= StrikeProtocol.maximumFrameSize else { throw FrameCodec.CodecError.frameTooLarge(length) }
             let version = buffer[buffer.startIndex + 4]
             guard version == StrikeProtocol.version else { throw FrameCodec.CodecError.incompatibleVersion(version) }
             guard buffer.count >= length + 4 else { break }
-            let body = buffer.dropFirst(5).prefix(length - 1)
-            do {
-                envelopes.append(try JSONDecoder().decode(Envelope.self, from: Data(body)))
-            } catch {
+            let kind = buffer[buffer.startIndex + 5]
+            let body = Data(buffer.dropFirst(6).prefix(length - 2))
+            if kind == 0, let envelope = try? JSONDecoder().decode(Envelope.self, from: body) {
+                frames.append(.envelope(envelope))
+            } else if kind == 1, let chunk = SpaceChunk(encoded: body) {
+                frames.append(.space(chunk))
+            } else {
                 throw FrameCodec.CodecError.malformed
             }
             buffer = Data(buffer.dropFirst(length + 4))
         }
-        return envelopes
+        return frames
     }
 }
 

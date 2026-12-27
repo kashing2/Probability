@@ -15,12 +15,17 @@ final class CameraTracking: TrackingProvider {
     private(set) var orientation = CameraOrientation.sensorNative
     private(set) var imageSize = CGSize(width: 1920, height: 1440)
 
-    init(session: ARSession, status: CameraStatus) {
+    /// Our own AR session's identifier, which other phones use to find us.
+    var space: UUID? { session?.identifier }
+    var linkedPlayers: Set<PlayerID> { snapshot.linkedPlayers }
+
+    /// - Parameter onSpaceData: called on the camera queue with map updates for the other phones. Nil when playing alone.
+    init(session: ARSession, status: CameraStatus, onSpaceData: (@Sendable (Data, Bool) -> Void)?) {
         self.session = session
         self.status = status
         let relay = OutputRelay()
         pipeline = VisionPipeline { output in relay.deliver(output) }
-        feed = CameraFeed(pipeline: pipeline, status: status)
+        feed = CameraFeed(pipeline: pipeline, status: status, onSpaceData: onSpaceData)
         session.delegateQueue = feed.queue
         session.delegate = feed
         relay.receiver = self
@@ -39,8 +44,13 @@ final class CameraTracking: TrackingProvider {
         snapshot = .empty
     }
 
-    func configure(markerSet: MarkerSetID?, players: Set<PlayerID>, localPlayer: PlayerID?) {
-        pipeline.register(markerSet: markerSet, players: players, localPlayer: localPlayer)
+    func configure(players: Set<PlayerID>, spaces: [PlayerID: UUID], localPlayer: PlayerID?) {
+        pipeline.register(players: players, spaces: spaces, localPlayer: localPlayer)
+    }
+
+    func receiveSpaceData(_ data: Data) {
+        guard let session else { return }
+        feed.receive(data, for: session)
     }
 
     func depth(at point: CGPoint) -> Double? {
@@ -85,10 +95,12 @@ final class CameraFeed: NSObject, ARSessionDelegate, @unchecked Sendable {
     private var orientation = CameraOrientation.sensorNative
     private var isInterrupted = false
     private var lastWarning: CameraWarning?
+    private let onSpaceData: (@Sendable (Data, Bool) -> Void)?
 
-    init(pipeline: VisionPipeline, status: CameraStatus) {
+    init(pipeline: VisionPipeline, status: CameraStatus, onSpaceData: (@Sendable (Data, Bool) -> Void)?) {
         self.pipeline = pipeline
         self.status = status
+        self.onSpaceData = onSpaceData
     }
 
     func setOrientation(_ new: CameraOrientation) {
@@ -101,10 +113,51 @@ final class CameraFeed: NSObject, ARSessionDelegate, @unchecked Sendable {
         lock.lock()
         let current = orientation
         lock.unlock()
-        pipeline.submit(image: frame.capturedImage, depth: frame.sceneDepth?.depthMap, timestamp: frame.timestamp,
-                        orientation: current)
+        pipeline.submit(image: frame.capturedImage, depth: frame.sceneDepth?.depthMap,
+                        phones: onSpaceData == nil ? [] : Self.phones(in: frame), lens: Self.lens(of: frame.camera, current),
+                        timestamp: frame.timestamp)
         publish(warning(for: frame))
     }
+
+    private static func phones(in frame: ARFrame) -> [PhonePose] {
+        let toCamera = frame.camera.transform.inverse
+        return frame.anchors.compactMap { anchor in
+            guard let participant = anchor as? ARParticipantAnchor, let space = participant.sessionIdentifier else { return nil }
+            let world = participant.transform.columns.3
+            let local = toCamera * world
+            return PhonePose(space: space, world: Vec3(SIMD3(world.x, world.y, world.z)), camera: Vec3(SIMD3(local.x, local.y, local.z)))
+        }
+    }
+
+    private static func lens(of camera: ARCamera, _ orientation: CameraOrientation) -> CameraLens {
+        let k = camera.intrinsics, height = Double(camera.imageResolution.height)
+        return CameraLens(focal: Double(k.columns.1.y) / height,
+                          center: CGPoint(x: Double(k.columns.2.x) / height, y: Double(k.columns.2.y) / height),
+                          aspect: Double(camera.imageResolution.width) / height, orientation: orientation)
+    }
+
+    // MARK: Shared space
+
+    /// Map updates describe visual features of the room. They hold no pictures and go only to the other players.
+    func session(_ session: ARSession, didOutputCollaborationData data: ARSession.CollaborationData) {
+        guard let onSpaceData,
+              let encoded = try? NSKeyedArchiver.archivedData(withRootObject: data, requiringSecureCoding: true) else { return }
+        onSpaceData(encoded, data.priority == .critical)
+    }
+
+    func receive(_ data: Data, for session: ARSession) {
+        queue.async {
+            guard let update = try? NSKeyedUnarchiver.unarchivedObject(ofClass: ARSession.CollaborationData.self, from: data) else {
+                let status = self.status
+                Task { @MainActor in if !status.cannotReadSpace { status.cannotReadSpace = true } }
+                return
+            }
+            session.update(with: update)
+        }
+    }
+
+    /// After an interruption the shared map must be found again, not replaced.
+    func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { onSpaceData != nil }
 
     func sessionWasInterrupted(_ session: ARSession) {
         isInterrupted = true

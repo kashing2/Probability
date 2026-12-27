@@ -33,7 +33,7 @@ struct RoomView: View {
 struct LobbyView: View {
     let room: RoomSession
     @Environment(AppModel.self) private var app
-    @State private var showsCards = false
+    @State private var showsInvite = false
 
     var body: some View {
         ScreenScaffold(title: "LOBBY", onBack: { app.leaveRoom() }) {
@@ -49,12 +49,12 @@ struct LobbyView: View {
                             if room.isHost { MatchConfigEditor(config: lobby.config) { room.setConfig($0) } } else { ConfigSummary(config: lobby.config) }
                         }
                         .frame(maxHeight: .infinity).padding(14).panel()
-                        TacticalButton("PLAYER CARDS & INVITE", icon: .card) { showsCards = true }
+                        if !room.isSimulation { TacticalButton("INVITE", icon: .card) { showsInvite = true } }
                         mainAction
                     }
                     .frame(width: 330)
                 }
-                .sheet(isPresented: $showsCards) { CardsView(room: room).presentationBackground(Palette.obsidian) }
+                .sheet(isPresented: $showsInvite) { InviteView(room: room).presentationBackground(Palette.obsidian) }
             }
         }
     }
@@ -89,7 +89,7 @@ struct LobbyView: View {
         HStack(spacing: 10) {
             Text("\(entry.id.rawValue)").font(.numeric(18)).foregroundStyle(Palette.obsidian).frame(width: 30, height: 30)
                 .background(mode.isTeamBased ? entry.team.color : entry.accent.color)
-                .accessibilityLabel("Card number \(entry.id.rawValue)")
+                .accessibilityLabel("Player number \(entry.id.rawValue)")
             VStack(alignment: .leading, spacing: 0) {
                 Text(entry.nickname).font(.display(18)).lineLimit(1)
                 Text(entry.loadout.weapons.map { WeaponCatalog.standard[$0].name }.joined(separator: " + "))
@@ -173,57 +173,23 @@ private struct ConfigSummary: View {
     }
 }
 
-/// Invitation QR code, printable cards and the marker check.
-private struct CardsView: View {
+/// Another way to join, instead of typing the code.
+private struct InviteView: View {
     let room: RoomSession
     @Environment(\.dismiss) private var dismiss
-    @State private var file: URL?
-    @State private var problem: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text("INVITE & CARDS").font(.display(26))
-                    Spacer()
-                    TacticalButton("DONE", role: .quiet) { dismiss() }.frame(width: 110)
-                }
-                HStack(alignment: .top, spacing: 18) {
-                    if !room.isSimulation {
-                        VStack(spacing: 6) {
-                            QRCodeView(payload: RoomInvitation(serviceName: room.serviceName, code: room.roomCode).payload).frame(width: 170, height: 170)
-                            Text("SCAN TO JOIN").font(.label(13)).foregroundStyle(Palette.muted)
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Print one front and one back card per player. Each player wears the number shown next to their name in the lobby. The cards work for this set only: \(room.lobby?.markerSet.rawValue ?? "")")
-                            .font(.label(15, weight: .medium)).foregroundStyle(Palette.muted)
-                        if let file {
-                            ShareLink(item: file) {
-                                Text("PRINT OR SHARE PDF").font(.display(17, weight: .bold)).frame(maxWidth: .infinity, minHeight: 46)
-                            }
-                            .buttonStyle(TacticalButtonStyle(role: .primary))
-                        }
-                        if let problem { Text(problem).font(.label(14)).foregroundStyle(Palette.damage) }
-                        if room.isHost {
-                            TacticalButton("NEW CARD SET", icon: .reload, role: .quiet) { room.regenerateMarkers() }
-                            Text("A new set makes earlier printouts stop working.").font(.label(13)).foregroundStyle(Palette.muted)
-                        }
-                    }
-                }
+        VStack(spacing: 12) {
+            HStack {
+                Text("INVITE").font(.display(26))
+                Spacer()
+                TacticalButton("DONE", role: .quiet) { dismiss() }.frame(width: 110)
             }
-            .padding(22)
+            QRCodeView(payload: RoomInvitation(serviceName: room.serviceName, code: room.roomCode).payload).frame(width: 190, height: 190)
+            Text("Friends on the same Wi-Fi scan this in JOIN ROOM, or type \(room.roomCode).")
+                .font(.label(15, weight: .medium)).foregroundStyle(Palette.muted)
         }
+        .padding(22)
         .foregroundStyle(Palette.warmWhite)
-        .onChange(of: room.lobby?.markerSet, initial: true) { _, set in
-            guard let set else { return }
-            do {
-                file = try MarkerCardPDF.write(set: set, players: 1...UInt8(StrikeProtocol.maximumPlayers))
-                problem = nil
-            } catch {
-                file = nil
-                problem = "The PDF could not be saved. Free some storage and try again."
-            }
-        }
     }
 }

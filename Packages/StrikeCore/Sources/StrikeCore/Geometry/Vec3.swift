@@ -19,6 +19,7 @@ public struct Vec3: Codable, Equatable, Sendable {
     public static func * (a: Vec3, s: Double) -> Vec3 { Vec3(a.x * s, a.y * s, a.z * s) }
 
     public func dot(_ o: Vec3) -> Double { x * o.x + y * o.y + z * o.z }
+    public var isFinite: Bool { x.isFinite && y.isFinite && z.isFinite }
     public var length: Double { dot(self).squareRoot() }
 
     public var normalized: Vec3 {

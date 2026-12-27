@@ -63,7 +63,7 @@ targets:
           - UIInterfaceOrientationLandscapeRight
           - UIInterfaceOrientationLandscapeLeft
         UIRequiredDeviceCapabilities: [arm64, arkit]
-        NSCameraUsageDescription: STRIKE AR shows your surroundings behind the game and looks for player marker cards. Frames are processed on this iPhone and never saved or sent.
+        NSCameraUsageDescription: STRIKE AR shows your surroundings behind the game and finds the other players. Pictures are processed on this iPhone and never saved or sent.
         NSLocalNetworkUsageDescription: STRIKE AR finds and connects to friends playing in the same room over your local network.
         NSBonjourServices: ["_strikear._tcp"]
 

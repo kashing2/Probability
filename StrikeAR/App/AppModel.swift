@@ -3,7 +3,7 @@ import StrikeCore
 import SwiftUI
 
 enum Route: Equatable {
-    case splash, onboarding, menu, training, loadout, settings, join, room, markerCheck, developer
+    case splash, onboarding, menu, training, loadout, settings, join, room, developer
 }
 
 /// Application-wide services and navigation.

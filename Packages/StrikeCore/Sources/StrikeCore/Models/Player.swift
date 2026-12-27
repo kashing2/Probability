@@ -1,6 +1,6 @@
 import Foundation
 
-/// In-match player slot (1...6). Doubles as the number printed on the player's marker card.
+/// In-match player slot (1...6).
 public struct PlayerID: RawRepresentable, Codable, Hashable, Comparable, Sendable, CustomStringConvertible {
     public let rawValue: UInt8
     public init(rawValue: UInt8) { self.rawValue = rawValue }
@@ -51,6 +51,8 @@ public struct RosterEntry: Codable, Equatable, Identifiable, Sendable {
     public var isReady: Bool
     public var isHost: Bool
     public var isConnected: Bool
+    /// AR session of the player's phone in the current match.
+    public var space: UUID?
 
     public init(id: PlayerID, nickname: String, accent: AccentColor, team: Team,
                 loadout: Loadout, isReady: Bool = false, isHost: Bool = false, isConnected: Bool = true) {

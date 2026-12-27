@@ -2,7 +2,7 @@ import ARKit
 import Vision
 import StrikeCore
 
-/// Runs body-pose and QR detection on its own queue, then updates the player tracker.
+/// Runs body-pose detection on its own queue, then updates the player tracker.
 ///
 /// One camera frame is held at a time. Frames arriving while inference is busy are dropped,
 /// so the newest frame always wins and nothing queues up.
@@ -19,7 +19,6 @@ final class VisionPipeline: @unchecked Sendable {
     }
 
     private struct Settings {
-        var markerInterval = 2
         var usesDepth = true
         var detectsPeople = true
     }
@@ -30,13 +29,8 @@ final class VisionPipeline: @unchecked Sendable {
     private var settings = Settings()
 
     private var tracker = PlayerTracker()
-    private var frameIndex = 0
+    private var locator = PhoneLocator()
     private let poseRequest = VNDetectHumanBodyPoseRequest()
-    private let barcodeRequest: VNDetectBarcodesRequest = {
-        let request = VNDetectBarcodesRequest()
-        request.symbologies = [.qr]
-        return request
-    }()
 
     /// Called on the vision queue.
     private let onOutput: @Sendable (Output) -> Void
@@ -47,25 +41,27 @@ final class VisionPipeline: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         gate.rate = profile.visionRate
-        settings.markerInterval = max(1, profile.markerInterval)
         settings.usesDepth = profile.usesDepth
     }
 
-    /// The marker check screen only needs QR codes.
+    /// Training has no other players, so it skips the expensive part.
     func setDetectsPeople(_ enabled: Bool) {
         lock.lock()
         defer { lock.unlock() }
         settings.detectsPeople = enabled
     }
 
-    func register(markerSet: MarkerSetID?, players: Set<PlayerID>, localPlayer: PlayerID?) {
-        queue.async { self.tracker.register(markerSet: markerSet, players: players, localPlayer: localPlayer) }
+    func register(players: Set<PlayerID>, spaces: [PlayerID: UUID], localPlayer: PlayerID?) {
+        queue.async {
+            self.tracker.register(players: players, localPlayer: localPlayer)
+            self.locator.register(spaces)
+        }
     }
 
     func reset() { queue.async { self.tracker.reset() } }
 
     /// Safe to call from any queue, at camera rate. Never blocks on inference.
-    func submit(image: CVPixelBuffer, depth: CVPixelBuffer?, timestamp: TimeInterval, orientation: CameraOrientation) {
+    func submit(image: CVPixelBuffer, depth: CVPixelBuffer?, phones: [PhonePose], lens: CameraLens, timestamp: TimeInterval) {
         lock.lock()
         let accepted = gate.tryBegin(at: timestamp)
         let current = settings
@@ -75,8 +71,8 @@ final class VisionPipeline: @unchecked Sendable {
 
         queue.async {
             let output = autoreleasepool {
-                self.process(image: image, depth: current.usesDepth ? depth : nil, timestamp: timestamp,
-                             orientation: orientation, settings: current, skipped: skipped)
+                self.process(image: image, depth: current.usesDepth ? depth : nil, phones: phones, lens: lens,
+                             timestamp: timestamp, detectsPeople: current.detectsPeople, skipped: skipped)
             }
             self.lock.lock()
             self.gate.finish()
@@ -85,39 +81,28 @@ final class VisionPipeline: @unchecked Sendable {
         }
     }
 
-    private func process(image: CVPixelBuffer, depth: CVPixelBuffer?, timestamp: TimeInterval,
-                         orientation: CameraOrientation, settings: Settings, skipped: Int) -> Output {
+    private func process(image: CVPixelBuffer, depth: CVPixelBuffer?, phones: [PhonePose], lens: CameraLens,
+                         timestamp: TimeInterval, detectsPeople: Bool, skipped: Int) -> Output {
         let started = GameClock.now
+        let orientation = lens.orientation
         let size = CGSize(width: CVPixelBufferGetWidth(image), height: CVPixelBufferGetHeight(image))
         // Only image-space conversions are used here, so the view size is irrelevant.
         let mapper = CoordinateMapper(imageSize: size, viewSize: size, orientation: orientation)
         let handler = VNImageRequestHandler(cvPixelBuffer: image, orientation: orientation == .sensorNative ? .up : .down)
 
-        frameIndex += 1
-        let readsMarkers = !settings.detectsPeople || frameIndex % settings.markerInterval == 0
-        var requests: [VNRequest] = []
-        if settings.detectsPeople { requests.append(poseRequest) }
-        if readsMarkers { requests.append(barcodeRequest) }
         // A failed request leaves no results for this frame; the tracker then treats it as unseen.
-        let succeeded = (try? handler.perform(requests)) != nil
+        let succeeded = detectsPeople && (try? handler.perform([poseRequest])) != nil
 
         var detections: [PersonDetection] = []
-        if succeeded, settings.detectsPeople {
+        if succeeded {
             let sampler = PixelSampler(image: image, depth: depth, mapper: mapper)
             detections = (poseRequest.results ?? []).map { observation in
                 let pose = Self.pose(from: observation, mapper: mapper)
                 return PersonDetection(pose: pose, color: sampler.torsoColor(pose), depth: sampler.torsoDepth(pose))
             }
         }
-        var markers: [MarkerObservation] = []
-        if succeeded, readsMarkers {
-            markers = (barcodeRequest.results ?? []).compactMap { observation in
-                guard let string = observation.payloadStringValue, let payload = MarkerPayload(string: string) else { return nil }
-                return MarkerObservation(payload: payload, bounds: mapper.tracking(fromVision: observation.boundingBox),
-                                         confidence: Double(observation.confidence))
-            }
-        }
-        let snapshot = tracker.update(detections: detections, markers: markers, timestamp: timestamp)
+        let sightings = locator.locate(phones, lens: lens, at: timestamp)
+        let snapshot = tracker.update(detections: detections, phones: sightings, timestamp: timestamp)
         return Output(snapshot: snapshot, inferenceTime: GameClock.now - started, skippedFrames: skipped,
                       resolution: size, orientation: orientation)
     }

@@ -41,12 +41,17 @@ final class GameScene {
     private var isRunning = false
     private var lastRestartAt: TimeInterval = 0
 
-    /// - Parameter simulatedPlayers: replaces camera detections with synthetic people. Always on in the Simulator.
-    init(simulatedPlayers: Bool) {
+    private let isShared: Bool
+
+    /// - Parameters:
+    ///   - simulatedPlayers: replaces camera detections with synthetic people. Always on in the Simulator.
+    ///   - onSpaceData: receives map updates to send to the other phones, on the camera queue.
+    init(simulatedPlayers: Bool, onSpaceData: (@Sendable (Data, Bool) -> Void)? = nil) {
         #if targetEnvironment(simulator)
         view = ARView(frame: .zero)
         isSimulatedWorld = true
         weaponAnchor = AnchorEntity(world: SIMD3<Float>.zero)
+        isShared = false
         let simulated = SimulatedTracking()
         simulatedTracking = simulated
         cameraTracking = nil
@@ -56,13 +61,14 @@ final class GameScene {
         view.renderOptions.formUnion([.disableMotionBlur, .disableDepthOfField, .disableGroundingShadows, .disablePersonOcclusion])
         isSimulatedWorld = false
         weaponAnchor = AnchorEntity(.camera)
+        isShared = onSpaceData != nil && !simulatedPlayers
         if simulatedPlayers {
             let simulated = SimulatedTracking()
             simulatedTracking = simulated
             cameraTracking = nil
             tracking = simulated
         } else {
-            let camera = CameraTracking(session: view.session, status: status)
+            let camera = CameraTracking(session: view.session, status: status, onSpaceData: onSpaceData)
             simulatedTracking = nil
             cameraTracking = camera
             tracking = camera
@@ -114,6 +120,7 @@ final class GameScene {
         }
         let configuration = ARWorldTrackingConfiguration()
         configuration.environmentTexturing = .automatic
+        configuration.isCollaborationEnabled = isShared
         if profile.usesDepth, ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
             configuration.frameSemantics.insert(.sceneDepth)
         }
@@ -137,6 +144,13 @@ final class GameScene {
     }
 
     func setDetectsPeople(_ enabled: Bool) { cameraTracking?.setDetectsPeople(enabled) }
+
+    // MARK: Shared space
+
+    /// Identifies this phone to the others. Nil when the players are simulated.
+    var space: UUID? { cameraTracking?.space }
+
+    func receiveSpaceData(_ data: Data) { cameraTracking?.receiveSpaceData(data) }
 
     // MARK: Geometry
 

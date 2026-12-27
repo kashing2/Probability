@@ -27,6 +27,8 @@ final class MatchController {
     private(set) var isLoaded = false
     /// Name of the confirmed player under the reticle.
     private(set) var targetLabel: (name: String, isFriendly: Bool)?
+    /// Players whose phones cannot be located, so they cannot be hit right now.
+    private(set) var unlinked: [String] = []
     let scene: GameScene
     let weapon: WeaponController
     let room: RoomSession
@@ -40,19 +42,21 @@ final class MatchController {
     @ObservationIgnored private var wasAlive = true
     @ObservationIgnored private var lastLabelAt: TimeInterval = 0
     @ObservationIgnored private var lastLowHealthAt: TimeInterval = 0
+    @ObservationIgnored private var configuredRoster: [RosterEntry] = []
+    @ObservationIgnored private var lastReport: (links: Set<PlayerID>, at: TimeInterval) = ([], 0)
 
     init(app: AppModel, room: RoomSession) {
         self.app = app
         self.room = room
         // IDs must stay unique if this controller is rebuilt mid-match after a reconnect.
         shotID = UInt32.random(in: 0..<1_000_000) * 1000
-        scene = GameScene(simulatedPlayers: room.isSimulation)
+        scene = GameScene(simulatedPlayers: room.isSimulation, onSpaceData: { [weak room] data, isCritical in
+            Task { @MainActor in room?.sendSpaceData(data, isCritical: isCritical) }
+        })
         weapon = WeaponController(loadout: room.localState?.loadout ?? app.profile.loadout, scene: scene,
                                   audio: app.audio, haptics: app.haptics, settings: app.settings)
         scene.apply(app.performance.profile(for: app.settings.quality), reducedFlash: app.settings.reducedFlash)
-        if let lobby = room.lobby {
-            scene.tracking.configure(markerSet: lobby.markerSet, players: Set(lobby.roster.map(\.id)), localPlayer: room.playerID)
-        }
+        configureTracking()
         scene.onFrame = { [weak self] in self?.update($0) }
         weapon.onShot = { [weak self] in self?.fire($0, $1) }
         weapon.onEvent = { [weak self] in self?.forward($0, $1) }
@@ -61,6 +65,7 @@ final class MatchController {
 
     func load() async {
         room.onMatchEvent = { [weak self] in self?.handle($0) }
+        room.onSpaceData = { [weak self] in self?.scene.receiveSpaceData($0) }
         scene.start()
         await scene.preload((room.localState?.loadout ?? app.profile.loadout).weapons)
         scene.showWeapon(weapon.display.weapon.id)
@@ -70,6 +75,30 @@ final class MatchController {
     func stop() {
         scene.stop()
         room.onMatchEvent = nil
+        room.onSpaceData = nil
+    }
+
+    // MARK: Linking phones
+
+    private func configureTracking() {
+        guard let roster = room.lobby?.roster, roster != configuredRoster else { return }
+        configuredRoster = roster
+        let spaces = roster.reduce(into: [PlayerID: UUID]()) { $0[$1.id] = $1.space }
+        scene.tracking.configure(players: Set(roster.map(\.id)), spaces: spaces, localPlayer: room.playerID)
+    }
+
+    /// Repeats once a second, because messages are lost while reconnecting.
+    private func updateLinks(now: TimeInterval) {
+        configureTracking()
+        let links = scene.tracking.linkedPlayers
+        let missing = (room.snapshot?.players ?? []).filter {
+            $0.id != room.playerID && $0.isConnected && !$0.hasForfeited && !links.contains($0.id)
+        }.map(\.nickname)
+        if missing != unlinked { unlinked = missing }
+        guard room.status == .connected, now - lastReport.at > 1 || links != lastReport.links else { return }
+        lastReport = (links, now)
+        if let space = scene.space, room.localEntry?.space != space { room.announceSpace(space) }
+        if case .linking = room.snapshot?.phase { room.reportLinks(links) }
     }
 
     /// Settings can change while playing, and heat can lower the quality.
@@ -208,6 +237,7 @@ final class MatchController {
         if frame.now - lastLabelAt > 0.1 {
             lastLabelAt = frame.now
             updateTargetLabel(now: frame.now)
+            updateLinks(now: frame.now)
         }
     }
 
@@ -226,7 +256,7 @@ final class MatchController {
             setSeconds(Int(max(0, endsAt - hostNow).rounded(.up)))
         case .paused(let remaining):
             setSeconds(Int(remaining.rounded(.up)))
-        case .lobby, .ended:
+        case .lobby, .linking, .ended:
             break
         }
 

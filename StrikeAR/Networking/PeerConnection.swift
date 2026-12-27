@@ -15,11 +15,14 @@ enum ConnectionFailure: Equatable {
 final class PeerConnection {
     var onReady: (() -> Void)?
     var onEnvelope: ((Envelope) -> Void)?
+    var onSpace: ((SpaceChunk) -> Void)?
     var onClosed: ((ConnectionFailure) -> Void)?
 
     private let connection: NWConnection
     private var decoder = FrameDecoder()
     private var isFinished = false
+    private var spaceQueue = SpaceQueue()
+    private var isSendingSpace = false
     private(set) var bytesSent = 0
     private(set) var messagesSent = 0
     private(set) var messagesReceived = 0
@@ -45,6 +48,25 @@ final class PeerConnection {
         connection.send(content: frame, completion: .contentProcessed { [weak self] error in
             guard error != nil else { return }
             MainActor.assumeIsolated { self?.finish(.closed) }
+        })
+    }
+
+    /// Sends one piece at a time, so game messages slip in between.
+    func send(_ chunk: SpaceChunk) {
+        spaceQueue.enqueue(chunk)
+        sendNextChunk()
+    }
+
+    private func sendNextChunk() {
+        guard !isFinished, !isSendingSpace, let chunk = spaceQueue.next(), let frame = try? FrameCodec.encode(chunk) else { return }
+        isSendingSpace = true
+        bytesSent += frame.count
+        connection.send(content: frame, completion: .contentProcessed { [weak self] error in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.isSendingSpace = false
+                if error != nil { self.finish(.closed) } else { self.sendNextChunk() }
+            }
         })
     }
 
@@ -87,9 +109,14 @@ final class PeerConnection {
     private func decode(_ data: Data) -> Bool {
         bytesReceived += data.count
         do {
-            for envelope in try decoder.append(data) where !isFinished {
-                messagesReceived += 1
-                onEnvelope?(envelope)
+            for frame in try decoder.append(data) where !isFinished {
+                switch frame {
+                case .envelope(let envelope):
+                    messagesReceived += 1
+                    onEnvelope?(envelope)
+                case .space(let chunk):
+                    onSpace?(chunk)
+                }
             }
             return !isFinished
         } catch FrameCodec.CodecError.incompatibleVersion {

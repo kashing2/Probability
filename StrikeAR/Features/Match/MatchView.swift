@@ -50,6 +50,11 @@ struct MatchView: View {
             if let warning = c.scene.status.warning {
                 WarningBanner(message: warning.message, showsSettings: warning == .permissionDenied)
             }
+            if c.scene.status.cannotReadSpace {
+                WarningBanner(message: "PHONES CANNOT SHARE POSITIONS. UPDATE THEM ALL TO THE SAME iOS VERSION.", showsSettings: false)
+            } else if room.snapshot?.phase.isActive == true, !c.unlinked.isEmpty {
+                WarningBanner(message: "CANNOT LOCATE \(c.unlinked.joined(separator: ", ")). BOTH LOOK AT THE SAME AREA.", showsSettings: false)
+            }
             Spacer()
             HStack(alignment: .bottom, spacing: 26) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -123,6 +128,8 @@ struct MatchView: View {
             }
         } else if let snapshot = room.snapshot {
             switch snapshot.phase {
+            case .linking(let linked):
+                LinkingPanel(room: room, linked: linked, unlinked: c.unlinked) { isConfirmingLeave = true }
             case .countdown:
                 VStack(spacing: 6) {
                     Text(snapshot.config.mode.displayName).font(.display(22)).foregroundStyle(Palette.amber)
@@ -157,6 +164,46 @@ struct MatchView: View {
                 EmptyView()
             }
         }
+    }
+}
+
+/// Shown while the phones work out where they are relative to each other. The camera stays visible.
+private struct LinkingPanel: View {
+    let room: RoomSession
+    let linked: [PlayerID]
+    let unlinked: [String]
+    let onLeave: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("LINK PHONES").font(.display(24)).foregroundStyle(Palette.amber)
+            Text("Stand side by side. Point every phone at the same detailed area and move it slowly.")
+                .font(.label(15, weight: .medium)).multilineTextAlignment(.center)
+            HStack(spacing: 14) {
+                ForEach((room.snapshot?.players ?? []).filter { !$0.hasForfeited }) { player in
+                    let isLinked = linked.contains(player.id)
+                    HStack(spacing: 5) {
+                        GameIconView(icon: isLinked ? .check : .target).frame(width: 13, height: 13)
+                        Text(player.nickname).font(.label(14, weight: .bold)).lineLimit(1)
+                    }
+                    .foregroundStyle(isLinked ? Palette.success : Palette.muted)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(player.nickname), \(isLinked ? "linked" : "searching")")
+                }
+            }
+            if !unlinked.isEmpty {
+                Text("This phone is looking for \(unlinked.joined(separator: ", ")).").font(.label(13)).foregroundStyle(Palette.muted)
+            }
+            HStack(spacing: 10) {
+                TacticalButton("LEAVE", role: .quiet, height: 38) { onLeave() }
+                if room.isHost { TacticalButton("START ANYWAY", role: .standard, height: 38) { room.skipLinking() } }
+            }
+            if room.isHost {
+                Text("Players who are not linked cannot be hit.").font(.label(12)).foregroundStyle(Palette.muted)
+            }
+        }
+        .padding(14).frame(width: 440).panel()
+        .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 14)
     }
 }
 

@@ -2,7 +2,9 @@
 
 ## Not verified
 
-- Nothing has run on a phone. Card range, hit accuracy, latency, frame rate and heat are unknown.
+- Nothing has run on a phone. Linking time, position accuracy, hit accuracy, latency, frame rate and heat are unknown.
+- Apple does not document how often ARKit updates the position of another phone. If it is slow, fast
+  players will be hard to identify.
 - The weapon hangs on a camera anchor. Its orientation in both landscape directions needs a check.
 
 ## Limits by design
@@ -12,8 +14,12 @@
   [ARCHITECTURE.md](ARCHITECTURE.md).
 - The damage arrow shows only when the attacker is identified in view. No direction is invented.
 - Without LiDAR, shots are not blocked by furniture unless it hides the body from the camera.
-- Players must show a card. A player whose card is hidden for a few seconds cannot be hit.
-- Two people who overlap in the picture cannot be hit until they separate and their cards are read.
+- Every match starts with linking the phones, a rematch too. Plain walls and dim rooms make it slow.
+- Apple recommends at most four phones in a shared session, and the same iOS version on all of them.
+- A player whose phone cannot be located for a few seconds cannot be hit.
+- Two people who overlap in the picture cannot be hit until they separate.
+- Someone without a phone who stands right in front of a player, less than about a metre away, may be
+  mistaken for that player on phones without LiDAR.
 - The Simulator cannot test camera recognition or iPhone-to-iPhone networking.
 
 ## Quality

@@ -36,6 +36,8 @@ public struct MatchConfig: Codable, Equatable, Sendable {
 /// All times are host-clock seconds.
 public enum MatchPhase: Codable, Equatable, Sendable {
     case lobby
+    /// Phones are finding each other in the room. Lists the players who can locate everyone else.
+    case linking([PlayerID])
     case countdown(startsAt: TimeInterval)
     case active(endsAt: TimeInterval)
     case paused(remaining: TimeInterval)

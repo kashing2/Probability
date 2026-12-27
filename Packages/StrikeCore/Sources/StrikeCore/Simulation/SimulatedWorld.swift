@@ -19,6 +19,13 @@ public struct SimulatedCamera: Equatable, Sendable {
         self.fieldOfView = fieldOfView
     }
 
+    private var focal: Double { 0.5 / tan(fieldOfView / 2) }
+
+    /// Where a phone at `point` would be seen.
+    public func sighting(of player: PlayerID, at point: Vec3, aspect: Double) -> PhoneSighting {
+        PhoneSighting(player: player, point: project(point, aspect: aspect), distance: (point - position).length, focal: focal)
+    }
+
     /// Projects a world point to tracking space, or nil when behind the camera.
     public func project(_ point: Vec3, aspect: Double) -> CGPoint? {
         let d = point - position
@@ -27,7 +34,6 @@ public struct SimulatedCamera: Equatable, Sendable {
         let depth = forward * cos(pitch) + d.y * sin(pitch)
         let y = d.y * cos(pitch) - forward * sin(pitch)
         guard depth > 0.2 else { return nil }
-        let focal = 0.5 / tan(fieldOfView / 2)
         return CGPoint(x: aspect / 2 + x / depth * focal, y: 0.5 - y / depth * focal)
     }
 }
@@ -55,7 +61,7 @@ public struct SimulatedWorld: Sendable {
 
     public init() {}
 
-    /// Includes one bystander without a marker, who must never be hittable.
+    /// Includes one bystander without a phone, who must never be hittable.
     public mutating func setPlayers(_ players: [PlayerID], includeBystander: Bool = true) {
         let slots: [PlayerID?] = players.map { $0 } + (includeBystander ? [nil] : [])
         walkers = slots.enumerated().map { i, player in
@@ -64,10 +70,10 @@ public struct SimulatedWorld: Sendable {
         }
     }
 
-    public func observe(camera: SimulatedCamera, aspect: Double, markerSet: MarkerSetID,
-                        time: TimeInterval) -> (detections: [PersonDetection], markers: [MarkerObservation]) {
+    public func observe(camera: SimulatedCamera, aspect: Double,
+                        time: TimeInterval) -> (detections: [PersonDetection], phones: [PhoneSighting]) {
         var detections: [PersonDetection] = []
-        var markers: [MarkerObservation] = []
+        var phones: [PhoneSighting] = []
         for walker in walkers {
             let angle = walker.angle + sin(time * 0.35 + walker.phase) * 0.16
             let distance = walker.distance + sin(time * 0.22 + walker.phase) * 0.5
@@ -81,18 +87,16 @@ public struct SimulatedWorld: Sendable {
                       (-0.1...(aspect + 0.1)).contains(Double(p.x)), (-0.1...1.1).contains(Double(p.y)) else { continue }
                 joints[joint] = JointSample(position: p, confidence: 0.9)
             }
-            let pose = BodyPose(joints: joints)
-            guard let center = pose.torsoCenter, let length = pose.torsoLength else { continue }
-            detections.append(PersonDetection(pose: pose, depth: (foot - camera.position).length))
             if let player = walker.player {
-                let size = length * 0.4
-                markers.append(MarkerObservation(
-                    payload: MarkerPayload(set: markerSet, player: player, side: .front),
-                    bounds: CGRect(x: Double(center.x) - size / 2, y: Double(center.y) - size / 2, width: size, height: size),
-                    confidence: 0.95))
+                // Held in front of the chest, towards the camera.
+                let hands = foot + Vec3(sin(angle) * 0.3, 1.25, cos(angle) * 0.3)
+                phones.append(camera.sighting(of: player, at: hands, aspect: aspect))
             }
+            let pose = BodyPose(joints: joints)
+            guard pose.torsoCenter != nil else { continue }
+            detections.append(PersonDetection(pose: pose, depth: (foot - camera.position).length))
         }
-        return (detections, markers)
+        return (detections, phones)
     }
 }
 
@@ -131,6 +135,9 @@ public struct BotClient: Sendable {
             shotsInMagazine = weapon.magazineSize
             if session.myEntry?.isReady == false { output.append(session.outgoing(.setReady(true))) }
             return output
+        }
+        if case .linking(let linked) = snapshot.phase, let me = session.me, !linked.contains(me.id) {
+            output.append(session.outgoing(.linked(snapshot.players.map(\.id).filter { $0 != me.id })))
         }
         guard snapshot.phase.isActive, let me = session.me, me.isAlive, session.clock.isSynchronized else {
             nextShot = nil

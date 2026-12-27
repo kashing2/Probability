@@ -17,9 +17,10 @@ enum Figures {
         })
     }
 
-    static func marker(_ player: UInt8, x: Double, y: Double = 0.5, set: MarkerSetID, size: Double = 0.08) -> MarkerObservation {
-        MarkerObservation(payload: MarkerPayload(set: set, player: PlayerID(player), side: .front),
-                          bounds: CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size), confidence: 1)
+    /// A phone held in front of the chest of a person standing at `x`. The default distance matches
+    /// the default torso height.
+    static func phone(_ player: UInt8, x: Double, y: Double = 0.48, distance: Double = 2) -> PhoneSighting {
+        PhoneSighting(player: PlayerID(player), point: CGPoint(x: x, y: y), distance: distance, focal: 1)
     }
 
     static func color(_ r: Double, _ g: Double, _ b: Double) -> ColorSignature {
@@ -28,127 +29,151 @@ enum Figures {
 }
 
 final class TrackingTests: XCTestCase {
-    private let set = MarkerSetID(rawValue: "ABCDE")!
     private let center = CGPoint(x: 0.6, y: 0.5)
 
     private func tracker() -> PlayerTracker {
         var t = PlayerTracker()
-        t.register(markerSet: set, players: [PlayerID(1), PlayerID(2), PlayerID(3)], localPlayer: PlayerID(1))
+        t.register(players: [PlayerID(1), PlayerID(2), PlayerID(3)], localPlayer: PlayerID(1))
         return t
     }
 
-    /// Two sightings are enough evidence.
+    /// Three sightings are enough evidence.
     private func identified(_ t: inout PlayerTracker, player: UInt8 = 2, x: Double = 0.6, from time: Double = 0) -> TrackingSnapshot {
-        _ = t.update(detections: [PersonDetection(pose: Figures.pose(x: x))], markers: [Figures.marker(player, x: x, set: set)], timestamp: time)
-        return t.update(detections: [PersonDetection(pose: Figures.pose(x: x))], markers: [Figures.marker(player, x: x, set: set)], timestamp: time + 0.08)
-    }
-
-    func testMarkerPayloadRoundTripAndCorruption() {
-        let payload = MarkerPayload(set: set, player: PlayerID(4), side: .back)
-        XCTAssertEqual(MarkerPayload(string: payload.string), payload)
-        XCTAssertNil(MarkerPayload(string: payload.string.replacingOccurrences(of: "4B", with: "5B")))
-        XCTAssertNil(MarkerPayload(string: "https://example.com"))
-        XCTAssertNil(MarkerPayload(string: ""))
+        for i in 0..<2 {
+            _ = t.update(detections: [PersonDetection(pose: Figures.pose(x: x))], phones: [Figures.phone(player, x: x)], timestamp: time + Double(i) * 0.08)
+        }
+        return t.update(detections: [PersonDetection(pose: Figures.pose(x: x))], phones: [Figures.phone(player, x: x)], timestamp: time + 0.16)
     }
 
     func testUnknownPersonIsNeverATarget() {
         var t = tracker()
-        let snapshot = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6))], markers: [], timestamp: 1)
+        let snapshot = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6))], phones: [], timestamp: 1)
         XCTAssertEqual(snapshot.people.first?.identity, .unknown)
         XCTAssertEqual(HitResolver().resolve(reticle: center, snapshot: snapshot, now: 1), .unidentifiedTarget)
     }
 
-    func testMarkerIdentifiesAfterRepeatedSightings() {
+    func testPhoneIdentifiesAfterRepeatedSightings() {
         var t = tracker()
-        let first = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6))], markers: [Figures.marker(2, x: 0.6, set: set)], timestamp: 0)
+        let first = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6))], phones: [Figures.phone(2, x: 0.6)], timestamp: 0)
         guard case .tentative = first.people[0].identity else { return XCTFail("One sighting must not be enough") }
+        XCTAssertEqual(first.linkedPlayers, [PlayerID(2)])
         XCTAssertEqual(HitResolver().resolve(reticle: center, snapshot: first, now: 0), .unidentifiedTarget)
-        let second = identified(&t, from: 0.08)
-        guard case .hit(let claim) = HitResolver().resolve(reticle: center, snapshot: second, now: 0.2) else {
-            return XCTFail("Expected a hit")
-        }
+        let later = identified(&t, from: 0.08)
+        guard case .hit(let claim) = HitResolver().resolve(reticle: center, snapshot: later, now: 0.3) else { return XCTFail("Expected a hit") }
         XCTAssertEqual(claim.target, PlayerID(2))
         XCTAssertEqual(claim.zone, .torso)
     }
 
-    func testForeignUnregisteredAndOwnMarkersIgnored() {
-        for marker in [Figures.marker(2, x: 0.6, set: MarkerSetID(rawValue: "ZZZZZ")!),
-                       Figures.marker(5, x: 0.6, set: set), Figures.marker(1, x: 0.6, set: set)] {
-            var t = tracker()
-            for i in 0..<5 {
-                let s = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6))], markers: [marker], timestamp: Double(i) * 0.08)
-                XCTAssertNil(s.people[0].identity.playerID)
-            }
+    private func identity(of detection: PersonDetection, phones: [PhoneSighting]) -> TrackIdentity {
+        var t = tracker()
+        var s = TrackingSnapshot.empty
+        for i in 0..<8 { s = t.update(detections: [detection], phones: phones, timestamp: Double(i) * 0.08) }
+        return s.people[0].identity
+    }
+
+    func testUnregisteredAndOwnPhonesIgnored() {
+        for player: UInt8 in [5, 1] {
+            XCTAssertEqual(identity(of: PersonDetection(pose: Figures.pose(x: 0.6)), phones: [Figures.phone(player, x: 0.6)]), .unknown)
         }
     }
 
-    func testMarkerOutsideTorsoIsNotAssociated() {
-        var t = tracker()
-        for i in 0..<5 {
-            let s = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6))], markers: [Figures.marker(2, x: 0.9, set: set)], timestamp: Double(i) * 0.08)
-            XCTAssertEqual(s.people[0].identity, .unknown)
+    func testPhoneMustBeWithinReachAndAtTheBodysDistance() {
+        let person = PersonDetection(pose: Figures.pose(x: 0.6))
+        XCTAssertEqual(identity(of: person, phones: [Figures.phone(2, x: 1.3)]), .unknown, "Beside the body")
+        XCTAssertEqual(identity(of: person, phones: [Figures.phone(2, x: 0.6, distance: 6)]), .unknown, "A bystander in front of a player")
+        XCTAssertEqual(identity(of: person, phones: [PhoneSighting(player: PlayerID(2), point: nil, distance: -2, focal: 1)]), .unknown, "Behind the camera")
+        let measured = PersonDetection(pose: Figures.pose(x: 0.6), depth: 3.2)
+        XCTAssertEqual(identity(of: measured, phones: [Figures.phone(2, x: 0.6)]), .unknown, "Measured depth is stricter than the size estimate")
+        for y in [0.36, 0.48, 0.6] {
+            XCTAssertEqual(identity(of: person, phones: [Figures.phone(2, x: 0.6, y: y)]).playerID, PlayerID(2), "Phone held at \(y)")
         }
     }
 
-    func testIdentitySurvivesShortMarkerLossThenExpires() {
+    func testPhoneBetweenTwoPeopleIdentifiesNeither() {
         var t = tracker()
-        for i in 0..<4 { _ = identified(&t, from: Double(i) * 0.16) }
-        var time = 0.56
+        var s = TrackingSnapshot.empty
+        for i in 0..<8 {
+            s = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.45)), PersonDetection(pose: Figures.pose(x: 0.75))],
+                         phones: [Figures.phone(2, x: 0.6)], timestamp: Double(i) * 0.08)
+        }
+        XCTAssertTrue(s.people.allSatisfy { $0.identity == .unknown })
+    }
+
+    func testNeighboursAreToldApart() {
+        var t = tracker()
+        var s = TrackingSnapshot.empty
+        for i in 0..<8 {
+            s = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.45)), PersonDetection(pose: Figures.pose(x: 0.8))],
+                         phones: [Figures.phone(2, x: 0.45), Figures.phone(3, x: 0.8)], timestamp: Double(i) * 0.08)
+        }
+        let byPosition = s.people.sorted { $0.pose.torsoCenter!.x < $1.pose.torsoCenter!.x }
+        XCTAssertEqual(byPosition.map(\.identity.playerID), [PlayerID(2), PlayerID(3)])
+    }
+
+    func testIdentityIsLostWhenThePhoneIsElsewhere() {
+        var t = tracker()
+        for i in 0..<4 { _ = identified(&t, from: Double(i) * 0.24) }
+        var s = TrackingSnapshot.empty
+        for i in 0..<3 {
+            s = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6))], phones: [Figures.phone(2, x: 1.3)], timestamp: 0.96 + Double(i) * 0.08)
+        }
+        if case .identified = s.people[0].identity { XCTFail("The player walked away from this body") }
+    }
+
+    func testIdentitySurvivesShortSignalLossThenExpires() {
+        var t = tracker()
+        for i in 0..<4 { _ = identified(&t, from: Double(i) * 0.24) }
+        var time = 0.88
         func advance(to end: Double) -> TrackIdentity {
             var identity = TrackIdentity.unknown
             while time < end {
                 time += 0.08
-                identity = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6))], markers: [], timestamp: time).people[0].identity
+                identity = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6))], phones: [], timestamp: time).people[0].identity
             }
             return identity
         }
-        guard case .identified = advance(to: 1.6) else { return XCTFail("Should bridge a second without a marker") }
+        guard case .identified = advance(to: 1.5) else { return XCTFail("Should bridge half a second without a position") }
         let late = advance(to: 6)
         if case .identified = late { XCTFail("Identity must decay") }
         XCTAssertEqual(advance(to: 14), .unknown)
     }
 
-    func testOverlapInvalidatesBothPlayersUntilRemarked() {
+    func testOverlapInvalidatesBothPlayersUntilPhonesTellThemApart() {
         var t = tracker()
-        for i in 0..<3 {
-            let time = Double(i) * 0.08
+        for i in 0..<4 {
+            let time = Double(i) * 0.08 - 0.08
             _ = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.4)), PersonDetection(pose: Figures.pose(x: 0.8))],
-                         markers: [Figures.marker(2, x: 0.4, set: set), Figures.marker(3, x: 0.8, set: set)], timestamp: time)
+                         phones: [Figures.phone(2, x: 0.4), Figures.phone(3, x: 0.8)], timestamp: time)
         }
         var snapshot = TrackingSnapshot.empty
         for i in 1...10 {
             let shift = Double(i) * 0.018
             snapshot = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.4 + shift)), PersonDetection(pose: Figures.pose(x: 0.8 - shift))],
-                                markers: [], timestamp: 0.16 + Double(i) * 0.08)
+                                phones: [], timestamp: 0.16 + Double(i) * 0.08)
         }
         XCTAssertTrue(snapshot.people.allSatisfy { $0.identity == .ambiguous })
         XCTAssertEqual(HitResolver().resolve(reticle: center, snapshot: snapshot, now: snapshot.timestamp), .ambiguousTarget)
         for i in 1...10 {
             let shift = 0.18 - Double(i) * 0.018
             snapshot = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.4 + shift)), PersonDetection(pose: Figures.pose(x: 0.8 - shift))],
-                                markers: [], timestamp: 1 + Double(i) * 0.08)
+                                phones: [], timestamp: 1 + Double(i) * 0.08)
         }
         XCTAssertTrue(snapshot.people.allSatisfy { $0.identity.playerID == nil }, "Separation alone must not restore identity")
-    }
-
-    func testSameMarkerOnTwoPeopleIsAmbiguous() {
-        var t = tracker()
-        var s = TrackingSnapshot.empty
-        for i in 0..<4 {
-            s = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.4)), PersonDetection(pose: Figures.pose(x: 0.9))],
-                         markers: [Figures.marker(2, x: 0.4, set: set), Figures.marker(2, x: 0.9, set: set)], timestamp: Double(i) * 0.08)
+        for i in 1...4 {
+            snapshot = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.4)), PersonDetection(pose: Figures.pose(x: 0.8))],
+                                phones: [Figures.phone(2, x: 0.4), Figures.phone(3, x: 0.8)], timestamp: 1.8 + Double(i) * 0.08)
         }
-        XCTAssertTrue(s.people.allSatisfy { $0.identity == .ambiguous })
+        XCTAssertEqual(Set(snapshot.people.compactMap(\.identity.playerID)), [PlayerID(2), PlayerID(3)])
     }
 
     func testTrackExpiresAndIdentityDoesNotTransfer() {
         var t = tracker()
         _ = identified(&t)
-        let gap = t.update(detections: [], markers: [], timestamp: 0.4)
+        let gap = t.update(detections: [], phones: [], timestamp: 0.4)
         XCTAssertEqual(gap.people.count, 1)
         XCTAssertEqual(HitResolver().resolve(reticle: center, snapshot: gap, now: 0.4), .miss, "Unseen bodies cannot be hit")
-        XCTAssertTrue(t.update(detections: [], markers: [], timestamp: 0.8).people.isEmpty)
-        let back = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6))], markers: [], timestamp: 0.9)
+        XCTAssertTrue(t.update(detections: [], phones: [], timestamp: 0.8).people.isEmpty)
+        let back = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6))], phones: [], timestamp: 0.9)
         XCTAssertEqual(back.people[0].identity, .unknown)
     }
 
@@ -156,16 +181,16 @@ final class TrackingTests: XCTestCase {
         var t = tracker()
         let red = Figures.color(0.9, 0.1, 0.1), blue = Figures.color(0.1, 0.1, 0.9)
         for i in 0..<3 {
-            _ = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6), color: red)], markers: [Figures.marker(2, x: 0.6, set: set)], timestamp: Double(i) * 0.08)
+            _ = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6), color: red)], phones: [Figures.phone(2, x: 0.6)], timestamp: Double(i) * 0.08)
         }
-        let s = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6), color: blue)], markers: [], timestamp: 0.24)
+        let s = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6), color: blue)], phones: [], timestamp: 0.24)
         XCTAssertEqual(s.people[0].identity, .unknown)
         XCTAssertEqual(red.similarity(to: red), 1, accuracy: 1e-9)
     }
 
     func testDuplicateDetectionsCollapse() {
         var t = tracker()
-        let s = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6)), PersonDetection(pose: Figures.pose(x: 0.603, confidence: 0.6))], markers: [], timestamp: 0)
+        let s = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6)), PersonDetection(pose: Figures.pose(x: 0.603, confidence: 0.6))], phones: [], timestamp: 0)
         XCTAssertEqual(s.people.count, 1)
     }
 
@@ -180,7 +205,7 @@ final class TrackingTests: XCTestCase {
         var t = tracker()
         var s = TrackingSnapshot.empty
         for i in 0..<3 {
-            s = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6), depth: 5)], markers: [Figures.marker(2, x: 0.6, set: set)], timestamp: Double(i) * 0.08)
+            s = t.update(detections: [PersonDetection(pose: Figures.pose(x: 0.6), depth: 5)], phones: [Figures.phone(2, x: 0.6, distance: 4.7)], timestamp: Double(i) * 0.08)
         }
         XCTAssertEqual(HitResolver().resolve(reticle: center, snapshot: s, reticleDepth: 2, now: 0.2), .obstructed)
         guard case .hit = HitResolver().resolve(reticle: center, snapshot: s, reticleDepth: 4.9, now: 0.2) else { return XCTFail() }
@@ -233,5 +258,41 @@ final class CoordinateMapperTests: XCTestCase {
         XCTAssertEqual(Double(mapper.sensor(fromTracking: p).y), 0.25, accuracy: 1e-9)
         XCTAssertEqual(Double(flipped.sensor(fromTracking: p).x), 1, accuracy: 1e-9)
         XCTAssertEqual(Double(flipped.sensor(fromTracking: p).y), 0.75, accuracy: 1e-9)
+    }
+}
+
+final class PhoneLocatorTests: XCTestCase {
+    private let lens = CameraLens(focal: 1, center: CGPoint(x: 2.0 / 3, y: 0.5), aspect: 4.0 / 3, orientation: .sensorNative)
+    private let space = UUID()
+
+    private func pose(_ x: Double = 0) -> PhonePose { PhonePose(space: space, world: Vec3(x, 0, 0), camera: Vec3(0.5, 0.5, -2)) }
+
+    func testLensMatchesTheSimulatedCameraInBothOrientations() throws {
+        let p = try XCTUnwrap(lens.project(Vec3(0.5, 0.5, -2)))
+        XCTAssertEqual(Double(p.x), 2.0 / 3 + 0.25, accuracy: 1e-9)
+        XCTAssertEqual(Double(p.y), 0.25, accuracy: 1e-9)
+        var rotated = lens
+        rotated.orientation = .rotated180
+        let q = try XCTUnwrap(rotated.project(Vec3(0.5, 0.5, -2)))
+        XCTAssertEqual(Double(q.x), 2.0 / 3 - 0.25, accuracy: 1e-9)
+        XCTAssertEqual(Double(q.y), 0.75, accuracy: 1e-9)
+        XCTAssertNil(lens.project(Vec3(0, 0, 2)))
+    }
+
+    func testFrozenUnknownAndInvalidPhonesAreDropped() {
+        var locator = PhoneLocator()
+        XCTAssertTrue(locator.locate([pose()], lens: lens, at: 0).isEmpty)
+        locator.register([PlayerID(2): space])
+        XCTAssertEqual(locator.locate([pose()], lens: lens, at: 1).first?.distance, 2)
+        XCTAssertEqual(locator.locate([pose()], lens: lens, at: 2.5).count, 1)
+        XCTAssertTrue(locator.locate([pose()], lens: lens, at: 3.1).isEmpty)
+        XCTAssertEqual(locator.locate([pose(0.01)], lens: lens, at: 3.2).count, 1)
+        XCTAssertTrue(locator.locate([pose(.nan)], lens: lens, at: 3.3).isEmpty)
+    }
+
+    func testTwoPlayersClaimingOnePhoneAreBothRefused() {
+        var locator = PhoneLocator()
+        locator.register([PlayerID(2): space, PlayerID(3): space])
+        XCTAssertTrue(locator.locate([pose()], lens: lens, at: 0).isEmpty)
     }
 }

@@ -1,8 +1,8 @@
 # STRIKE AR
 
 A native iOS augmented-reality paintball game for a small group of friends in the same room. Each
-player looks through their iPhone, aims at the others and fires virtual paintballs. Players wear a
-printed QR card so the game knows who is who. There is no server, account, advertising or analytics.
+player looks through their iPhone, aims at the others and fires virtual paintballs. The phones
+share their positions in the room, so the game knows who is who. Nothing needs to be printed or worn. There is no server, account, advertising or analytics.
 
 **Status:** the app compiles with Xcode 26.6 and passes its tests in the Simulator. It has not been run
 on a phone yet. See [PROGRESS.md](PROGRESS.md).
@@ -10,7 +10,7 @@ on a phone yet. See [PROGRESS.md](PROGRESS.md).
 ## What you need
 
 - iPhone with iOS 18 or later. LiDAR is optional and only adds obstacle checks.
-- For multiplayer: 2 to 6 iPhones on one Wi-Fi network, and a printed card set (made in the app).
+- For multiplayer: 2 to 6 iPhones on one Wi-Fi network, all on the same iOS version. Up to 4 works best.
 - To build: a Mac with Xcode 26, or GitHub Actions. An Apple ID is needed to install on a phone.
 
 ## Start here
@@ -27,11 +27,11 @@ on a phone yet. See [PROGRESS.md](PROGRESS.md).
 ## How a match works
 
 1. One player taps CREATE ROOM. The others tap JOIN ROOM and type the room code or scan the invite.
-2. Print the cards from the lobby and wear the one with your number, front and back, at chest height.
-3. The host picks the mode and starts: Free For All, Team Deathmatch or Last Player Standing.
+2. The host picks the mode and starts: Free For All, Team Deathmatch or Last Player Standing.
+3. Everyone stands side by side and points their phone at the same spot until all names turn green.
 
-Only the torso, arms and legs can be hit. Heads are never a target, and people without a confirmed
-card can never be hit.
+Only the torso, arms and legs can be hit. Heads are never a target, and people without a linked
+phone can never be hit.
 
 ## Playing safely
 

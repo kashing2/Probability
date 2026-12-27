@@ -34,6 +34,17 @@ final class RoomSession {
     private(set) var isSimulation = false
 
     @ObservationIgnored var onMatchEvent: ((MatchEvent) -> Void)?
+    /// Shared-space updates from other phones. Kept until the match scene is ready for them.
+    @ObservationIgnored var onSpaceData: ((Data) -> Void)? {
+        didSet {
+            guard let onSpaceData else { return }
+            waitingSpaceData.forEach(onSpaceData)
+            waitingSpaceData = []
+        }
+    }
+    @ObservationIgnored private var waitingSpaceData: [Data] = []
+    @ObservationIgnored private var assembler = SpaceAssembler()
+    @ObservationIgnored private var nextTransfer: UInt32 = 0
     @ObservationIgnored private var client = ClientSession(now: GameClock.now)
     @ObservationIgnored private var host: HostCoordinator?
     @ObservationIgnored private var listener: RoomListener?
@@ -111,6 +122,7 @@ final class RoomSession {
         nextPeer += 1
         peers[peer] = connection
         connection.onEnvelope = { [weak self] envelope in self?.deliverToHost(envelope, from: peer) }
+        connection.onSpace = { [weak self] chunk in self?.relay(chunk, from: peer) }
         connection.onClosed = { [weak self] _ in
             guard let self else { return }
             peers[peer] = nil
@@ -127,6 +139,7 @@ final class RoomSession {
             connection.send(joinRequest())
         }
         connection.onEnvelope = { [weak self] envelope in self?.handleFromHost(envelope) }
+        connection.onSpace = { [weak self] chunk in self?.receive(chunk) }
         connection.onClosed = { [weak self] failure in self?.connectionLost(failure) }
         self.connection = connection
         connection.start()
@@ -187,6 +200,8 @@ final class RoomSession {
     func setTeam(_ team: Team) { send(.setTeam(team)) }
     func setLoadout(_ loadout: Loadout) { send(.setLoadout(loadout)) }
     func requestPause() { send(.requestPause) }
+    func announceSpace(_ space: UUID) { send(.setSpace(space)) }
+    func reportLinks(_ players: Set<PlayerID>) { send(.linked(players.sorted())) }
 
     /// Host-clock time for a moment on this device.
     func hostTime(_ local: TimeInterval) -> TimeInterval { client.clock.hostTime(local: local) }
@@ -204,12 +219,34 @@ final class RoomSession {
     // MARK: Host actions
 
     func setConfig(_ config: MatchConfig) { runHost { $0.setConfig(config) } }
-    func regenerateMarkers() { runHost { $0.regenerateMarkers() } }
+    func skipLinking() { runHost { $0.skipLinking(now: GameClock.now) } }
     func kick(_ player: PlayerID) { runHost { $0.kick(player, now: GameClock.now) } }
     func startMatch() { runHost { (try? $0.startMatch(now: GameClock.now)) ?? [] } }
     func resumeMatch() { runHost { $0.resume(now: GameClock.now) } }
     func endMatch() { runHost { $0.endMatch(now: GameClock.now) } }
     func returnToLobby() { runHost { $0.returnToLobby(now: GameClock.now) } }
+
+    // MARK: Shared space
+
+    func sendSpaceData(_ data: Data, isCritical: Bool) {
+        guard let playerID else { return }
+        nextTransfer &+= 1
+        for chunk in SpaceChunk.split(data, matchID: client.matchID, origin: playerID, transfer: nextTransfer, isCritical: isCritical) {
+            if isHost { relay(chunk, from: Self.localPeer) } else { connection?.send(chunk) }
+        }
+    }
+
+    private func relay(_ chunk: SpaceChunk, from peer: PeerID) {
+        guard let relayed = host?.relay(chunk, from: peer) else { return }
+        for target in relayed.peers {
+            if target == Self.localPeer { receive(relayed.chunk) } else { peers[target]?.send(relayed.chunk) }
+        }
+    }
+
+    private func receive(_ chunk: SpaceChunk) {
+        guard chunk.matchID == client.matchID, let data = assembler.add(chunk) else { return }
+        if let onSpaceData { onSpaceData(data) } else { waitingSpaceData.append(data) }
+    }
 
     // MARK: Message flow
 
@@ -266,7 +303,11 @@ final class RoomSession {
         if playerID != client.playerID { playerID = client.playerID }
         if lobby != client.lobby { lobby = client.lobby }
         if snapshot != client.snapshot { snapshot = client.snapshot }
-        if matchID != client.matchID { matchID = client.matchID }
+        if matchID != client.matchID {
+            matchID = client.matchID
+            waitingSpaceData = []
+            assembler = SpaceAssembler()
+        }
     }
 
     private static func explain(_ reason: JoinRejection) -> String {

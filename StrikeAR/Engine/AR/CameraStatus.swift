@@ -49,4 +49,6 @@ struct SceneDiagnostics: Equatable {
 final class CameraStatus {
     var warning: CameraWarning?
     var diagnostics = SceneDiagnostics()
+    /// Another phone sent map data this iOS version does not understand.
+    var cannotReadSpace = false
 }

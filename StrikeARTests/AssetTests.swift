@@ -34,12 +34,11 @@ final class AssetTests: XCTestCase {
 }
 
 @MainActor
-final class MarkerCardTests: XCTestCase {
-    /// What the card draws must be what the camera pipeline accepts.
-    func testPrintedCodeIsReadByVision() throws {
-        let set = try XCTUnwrap(MarkerSetID(rawValue: "ABCDE"))
-        let payload = MarkerPayload(set: set, player: PlayerID(3), side: .back)
-        let code = try XCTUnwrap(QRCode.modules(payload.string))
+final class InvitationTests: XCTestCase {
+    /// What the lobby shows must be what the join screen accepts.
+    func testInvitationCodeIsReadable() throws {
+        let invitation = RoomInvitation(serviceName: "NOVA 42", code: "ABC234")
+        let code = try XCTUnwrap(QRCode.modules(invitation.payload))
         let size = CGSize(width: 480, height: 480)
         let image = UIGraphicsImageRenderer(size: size).image { context in
             UIColor.white.setFill()
@@ -51,13 +50,7 @@ final class MarkerCardTests: XCTestCase {
         // The context above is flipped, so flip back before decoding.
         let upright = try XCTUnwrap(CIImage(image: image)).transformed(by: CGAffineTransform(scaleX: 1, y: -1))
         let strings = detector.features(in: upright).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
-        XCTAssertEqual(strings.first.flatMap(MarkerPayload.init(string:)), payload)
-    }
-
-    func testCardsPDFHasTwoPagesPerPlayer() throws {
-        let set = try XCTUnwrap(MarkerSetID(rawValue: "ABCDE"))
-        let url = try MarkerCardPDF.write(set: set, players: 1...3)
-        XCTAssertEqual(CGPDFDocument(url as CFURL)?.numberOfPages, 6)
+        XCTAssertEqual(strings.first.flatMap(RoomInvitation.init(payload:)), invitation)
     }
 }
 

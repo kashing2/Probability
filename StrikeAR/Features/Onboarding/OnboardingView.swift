@@ -66,14 +66,14 @@ struct OnboardingView: View {
         case .identity: ProfileEditor(nickname: $nickname, accent: $accent)
         case .permissions:
             VStack(alignment: .leading, spacing: 16) {
-                explanation("CAMERA", "Shows the room behind the game and reads the QR cards players wear. Frames are analysed on this iPhone, never saved and never sent.")
-                explanation("LOCAL NETWORK", "Connects directly to friends on the same Wi-Fi. No internet, account or server is involved.")
+                explanation("CAMERA", "Shows the room behind the game and finds the players. Pictures are analysed on this iPhone, never saved and never sent.")
+                explanation("LOCAL NETWORK", "Connects directly to friends on the same Wi-Fi. During a match, phones share their position and a map of the room's visual features, encrypted. No internet, account or server is involved.")
                 Text("iOS will ask for each one the first time it is needed.").font(.label(14)).foregroundStyle(Palette.muted)
             }
         case .rules:
             VStack(alignment: .leading, spacing: 16) {
                 explanation("PRIVATE SPACE ONLY", "Play somewhere enclosed, well lit and free of hazards, with everyone's consent.")
-                explanation("WEAR YOUR CARD", "Each player wears a printed QR card, front and back. People without a card can never be hit.")
+                explanation("LINK UP FIRST", "Every match starts with all phones pointed at the same spot, so each one knows where the others are. People without a linked phone can never be hit.")
                 explanation("NO HEADSHOTS", "Heads and faces are excluded from scoring and never analysed.")
             }
         case .practice:

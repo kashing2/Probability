@@ -13,7 +13,7 @@ struct RootView: View {
         .foregroundStyle(Palette.warmWhite)
         // Playing means looking at the camera without touching the screen.
         .onChange(of: app.route, initial: true) { _, route in
-            UIApplication.shared.isIdleTimerDisabled = [.training, .room, .markerCheck].contains(route)
+            UIApplication.shared.isIdleTimerDisabled = [.training, .room].contains(route)
         }
     }
 
@@ -29,7 +29,6 @@ struct RootView: View {
         case .join: JoinRoomView()
         case .room:
             if let room = app.room { PlayAreaGate { RoomView(room: room) } }
-        case .markerCheck: MarkerCheckView()
         case .developer: DeveloperView()
         }
     }

@@ -3,7 +3,7 @@ import XCTest
 
 /// In-memory network connecting real host and client logic through encoded bytes.
 struct LoopbackRoom {
-    var host = HostCoordinator(roomName: "Test", roomCode: "ABC234", markerSet: MarkerSetID(rawValue: "ABCDE")!)
+    var host = HostCoordinator(roomName: "Test", roomCode: "ABC234")
     var clients: [Int: ClientSession] = [:]
     var decoders: [Int: FrameDecoder] = [:]
     var events: [Int: [ClientEvent]] = [:]
@@ -25,7 +25,7 @@ struct LoopbackRoom {
 
     mutating func transmit(_ peer: Int, _ envelope: Envelope) {
         var decoder = FrameDecoder()
-        for decoded in try! decoder.append(try! FrameCodec.encode(envelope)) {
+        for case .envelope(let decoded) in try! decoder.append(try! FrameCodec.encode(envelope)) {
             route(host.receive(decoded, from: PeerID(peer), now: now))
         }
     }
@@ -35,7 +35,7 @@ struct LoopbackRoom {
             switch output {
             case .send(let peer, let envelope):
                 guard !dropped.contains(peer.rawValue) else { continue }
-                for decoded in try! decoders[peer.rawValue]!.append(try! FrameCodec.encode(envelope)) {
+                for case .envelope(let decoded) in try! decoders[peer.rawValue]!.append(try! FrameCodec.encode(envelope)) {
                     let new = clients[peer.rawValue]!.receive(decoded, now: now - skew)
                     events[peer.rawValue, default: []] += new
                 }
@@ -66,27 +66,34 @@ struct LoopbackRoom {
         send(2, .setReady(true))
         advance(1)
         route(try host.startMatch(now: now))
+        link()
         advance(8)
+    }
+
+    /// Both phones have found each other in the room.
+    mutating func link() {
+        send(1, .linked([PlayerID(2)]))
+        send(2, .linked([PlayerID(1)]))
     }
 }
 
 final class NetworkingTests: XCTestCase {
     func testEveryMessageRoundTrips() throws {
-        let lobby = LobbyState(roomName: "R", config: MatchConfig(), roster: [], markerSet: .random(), isMatchOpen: false)
+        let lobby = LobbyState(roomName: "R", config: MatchConfig(), roster: [], isMatchOpen: false)
         var engine = MatchEngine(config: MatchConfig(), roster: [], now: 0)
         let messages: [Message] = [
             .join(JoinRequest(nickname: "A", accent: .amber, loadout: Loadout(), roomCode: "ABC234", resumeToken: "t")),
-            .setReady(true), .setTeam(.bravo), .setLoadout(Loadout()), .requestPause, .leave, .ping(sentAt: 1),
+            .setReady(true), .setTeam(.bravo), .setLoadout(Loadout()), .requestPause, .setSpace(UUID()), .linked([PlayerID(2)]), .leave, .ping(sentAt: 1),
             .shot(ShotReport(shotID: 1, weapon: .vx4, firedAt: 2, claim: HitClaim(target: PlayerID(2), zone: .arm, identityConfidence: 0.7, snapshotAge: 0.1, distance: 4))),
             .reloadStarted(.k9, at: 1), .reloadCancelled(.k9, at: 2), .pong(sentAt: 1, hostTime: 5),
             .welcome(Welcome(playerID: PlayerID(1), resumeToken: "t", matchID: 9, lobby: lobby, snapshot: engine.snapshot())),
             .rejected(.roomFull), .lobby(lobby), .snapshot(engine.snapshot()), .hostClosing,
-            .events([.respawn(PlayerID(1)), .phaseChanged(.active(endsAt: 3)), .elimination(shooter: PlayerID(1), target: PlayerID(2), weapon: .p12, assists: [PlayerID(3)])])
+            .events([.respawn(PlayerID(1)), .phaseChanged(.active(endsAt: 3)), .phaseChanged(.linking([PlayerID(1)])), .elimination(shooter: PlayerID(1), target: PlayerID(2), weapon: .p12, assists: [PlayerID(3)])])
         ]
         var decoder = FrameDecoder()
         for (i, message) in messages.enumerated() {
             let envelope = Envelope(matchID: 7, sender: 1, sequence: UInt32(i + 1), message: message)
-            XCTAssertEqual(try decoder.append(try FrameCodec.encode(envelope)), [envelope])
+            XCTAssertEqual(try decoder.append(try FrameCodec.encode(envelope)), [.envelope(envelope)])
         }
     }
 
@@ -100,9 +107,9 @@ final class NetworkingTests: XCTestCase {
         let b = Envelope(matchID: 1, sender: 1, sequence: 2, message: .setReady(true))
         let bytes = try FrameCodec.encode(a) + FrameCodec.encode(b)
         var decoder = FrameDecoder()
-        var received: [Envelope] = []
+        var received: [Frame] = []
         for byte in bytes { received += try decoder.append(Data([byte])) }
-        XCTAssertEqual(received, [a, b])
+        XCTAssertEqual(received, [.envelope(a), .envelope(b)])
 
         var bad = FrameDecoder()
         XCTAssertThrowsError(try bad.append(Data([0, 0, 0, 3, StrikeProtocol.version, 1, 2])))
@@ -189,6 +196,7 @@ final class NetworkingTests: XCTestCase {
         XCTAssertNotEqual(room.clients[2]?.matchID, firstMatch)
         XCTAssertNil(room.clients[2]?.snapshot?.result)
         XCTAssertEqual(room.events[2]?.filter { $0 == .matchStarted }.count, 2)
+        room.link()
         room.advance(8)
         room.shoot(1, at: PlayerID(2), id: 1)
         XCTAssertEqual(room.clients[2]?.me?.health, 15, "Shot IDs restart with a new match")
@@ -266,5 +274,75 @@ final class NetworkingTests: XCTestCase {
         try room.startTwoPlayerMatch()
         room.send(2, .leave)
         XCTAssertEqual(room.clients[1]?.snapshot?.result?.outcome, .player(PlayerID(1)))
+    }
+
+    func testCountdownWaitsUntilPhonesLocateEachOther() throws {
+        var room = LoopbackRoom()
+        room.join(1); room.join(2)
+        room.send(2, .setReady(true))
+        room.route(try room.host.startMatch(now: room.now))
+        room.advance(10)
+        XCTAssertEqual(room.clients[2]?.snapshot?.phase, .linking([]))
+        room.send(2, .linked([PlayerID(1)]))
+        XCTAssertEqual(room.clients[1]?.snapshot?.phase, .linking([PlayerID(2)]))
+        room.send(1, .linked([PlayerID(2)]))
+        guard case .countdown = room.clients[2]?.snapshot?.phase else { return XCTFail("Everyone is linked") }
+
+        room.route(room.host.endMatch(now: room.now))
+        room.route(try room.host.startMatch(now: room.now))
+        XCTAssertEqual(room.clients[2]?.snapshot?.phase, .linking([]), "A rematch links again")
+        room.route(room.host.skipLinking(now: room.now))
+        guard case .countdown = room.clients[2]?.snapshot?.phase else { return XCTFail("The host may start anyway") }
+    }
+
+    func testSpaceIsSharedDuringAMatchOnly() throws {
+        var room = LoopbackRoom()
+        let space = UUID()
+        room.join(1); room.join(2)
+        room.send(2, .setSpace(space))
+        XCTAssertNil(room.host.roster[PlayerID(2)]?.space)
+        room.send(2, .setReady(true))
+        room.route(try room.host.startMatch(now: room.now))
+        room.send(2, .setSpace(space))
+        XCTAssertEqual(room.clients[1]?.lobby?.roster.last?.space, space)
+
+        let chunk = SpaceChunk.split(Data([1]), matchID: room.host.matchID, origin: PlayerID(1), transfer: 1, isCritical: true)[0]
+        let relayed = try XCTUnwrap(room.host.relay(chunk, from: PeerID(2)))
+        XCTAssertEqual(relayed.chunk.origin, PlayerID(2), "The origin comes from the connection")
+        XCTAssertEqual(relayed.peers, [PeerID(1)])
+        XCTAssertNil(room.host.relay(chunk, from: PeerID(9)))
+        var old = chunk
+        old.matchID -= 1
+        XCTAssertNil(room.host.relay(old, from: PeerID(2)))
+    }
+
+    func testSpaceDataSurvivesTheWireInterleaved() throws {
+        let a = Data((0..<100_000).map { UInt8(truncatingIfNeeded: $0) }), b = Data(repeating: 7, count: 40_000)
+        let first = SpaceChunk.split(a, matchID: 9, origin: PlayerID(1), transfer: 3, isCritical: true)
+        let second = SpaceChunk.split(b, matchID: 9, origin: PlayerID(2), transfer: 3, isCritical: false)
+        XCTAssertEqual(first.count, 7)
+        XCTAssertTrue(SpaceChunk.split(Data(), matchID: 9, origin: PlayerID(1), transfer: 1, isCritical: true).isEmpty)
+        var stream = Data()
+        for i in first.indices {
+            stream += try FrameCodec.encode(first[i])
+            if i < second.count { stream += try FrameCodec.encode(second[i]) }
+        }
+        var decoder = FrameDecoder(), assembler = SpaceAssembler(), received: [Data] = []
+        for case .space(let chunk) in try decoder.append(stream) { if let data = assembler.add(chunk) { received.append(data) } }
+        XCTAssertEqual(received, [b, a])
+        XCTAssertNil(assembler.add(first[2]), "A missing piece discards the update")
+    }
+
+    func testBusyConnectionSkipsWholeOptionalUpdates() {
+        func update(_ transfer: UInt32, critical: Bool) -> [SpaceChunk] {
+            SpaceChunk.split(Data(count: 150_000), matchID: 1, origin: PlayerID(1), transfer: transfer, isCritical: critical)
+        }
+        var queue = SpaceQueue()
+        for chunk in update(1, critical: true) + update(2, critical: false) + update(3, critical: true) { queue.enqueue(chunk) }
+        var sent: [UInt32: Int] = [:]
+        while let chunk = queue.next() { sent[chunk.transfer, default: 0] += 1 }
+        XCTAssertEqual(sent, [1: 10, 3: 10])
+        update(4, critical: false).forEach { queue.enqueue($0) }
+        XCTAssertNotNil(queue.next(), "Optional updates flow again once the queue is empty")
     }
 }

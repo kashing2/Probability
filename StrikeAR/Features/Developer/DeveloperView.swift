@@ -11,7 +11,7 @@ struct DeveloperView: View {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 14) {
                     Toggle("Tracking and performance overlay", isOn: $app.showsDebugOverlay).font(.label(16, weight: .medium)).tint(Palette.amber)
-                    Text("Skeletons, hit regions, markers, identity confidence, frame rate, inference time, temperature, memory and network numbers, drawn during play.")
+                    Text("Skeletons, hit regions, phone positions, identity confidence, frame rate, inference time, temperature, memory and network numbers, drawn during play.")
                         .font(.label(13, weight: .medium)).foregroundStyle(Palette.muted)
                     Spacer(minLength: 0)
                 }

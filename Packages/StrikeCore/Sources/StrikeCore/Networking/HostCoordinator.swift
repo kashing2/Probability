@@ -29,7 +29,6 @@ public struct HostCoordinator: Sendable {
     public let roomName: String
     public let roomCode: String
     public private(set) var config: MatchConfig
-    public private(set) var markerSet: MarkerSetID
     public private(set) var matchID: UInt32
     public private(set) var engine: MatchEngine?
     public private(set) var roster: [PlayerID: RosterEntry] = [:]
@@ -42,18 +41,17 @@ public struct HostCoordinator: Sendable {
     private var lastSnapshot: TimeInterval = -.infinity
 
     public init(roomName: String, roomCode: String, config: MatchConfig = MatchConfig(),
-                markerSet: MarkerSetID = .random(), catalog: WeaponCatalog = .standard) {
+                catalog: WeaponCatalog = .standard) {
         self.roomName = roomName
         self.roomCode = roomCode
         self.config = config
-        self.markerSet = markerSet
         self.catalog = catalog
         matchID = UInt32.random(in: 1...UInt32.max)
     }
 
     public var lobby: LobbyState {
         LobbyState(roomName: roomName, config: config, roster: roster.values.sorted { $0.id < $1.id },
-                   markerSet: markerSet, isMatchOpen: engine != nil)
+                   isMatchOpen: engine != nil)
     }
 
     public var isMatchRunning: Bool {
@@ -81,7 +79,11 @@ public struct HostCoordinator: Sendable {
             return updateLobby(id) { $0.loadout = loadout }
         case .leave:
             return remove(id, now: now) + [.disconnect(peer)]
-        case .shot, .reloadStarted, .reloadCancelled, .requestPause:
+        case .setSpace(let space):
+            guard envelope.matchID == matchID, isMatchRunning, roster[id]?.space != space else { return [] }
+            roster[id]?.space = space
+            return broadcastLobby()
+        case .shot, .reloadStarted, .reloadCancelled, .requestPause, .linked:
             guard envelope.matchID == matchID else { return [] }
             return handleGameplay(envelope.message, from: id, now: now)
         case .join, .pong, .welcome, .rejected, .lobby, .events, .snapshot, .hostClosing:
@@ -97,6 +99,7 @@ public struct HostCoordinator: Sendable {
         case .reloadStarted(let weapon, let at): engine.startReload(id, weapon: weapon, at: at, now: now)
         case .reloadCancelled(let weapon, let at): engine.cancelReload(id, weapon: weapon, at: at, now: now)
         case .requestPause: events = engine.pause(now: now)
+        case .linked(let others): events = engine.setLinks(Set(others), for: id, now: now)
         default: break
         }
         self.engine = engine
@@ -140,12 +143,6 @@ public struct HostCoordinator: Sendable {
         return broadcastLobby()
     }
 
-    public mutating func regenerateMarkers() -> [HostOutput] {
-        guard !isMatchRunning else { return [] }
-        markerSet = .random()
-        return broadcastLobby()
-    }
-
     public func startProblem() -> StartProblem? {
         if isMatchRunning { return .alreadyRunning }
         let present = roster.values.filter(\.isConnected)
@@ -162,8 +159,10 @@ public struct HostCoordinator: Sendable {
             roster[id] = nil
             members[id] = nil
         }
+        // Every phone starts a new AR session for the match.
+        for id in roster.keys { roster[id]?.space = nil }
         matchID = matchID == .max ? 1 : matchID + 1
-        engine = MatchEngine(config: config, roster: lobby.roster, catalog: catalog, now: now)
+        engine = MatchEngine(config: config, roster: lobby.roster, catalog: catalog, requiresLink: true, now: now)
         // The match ID changes, so everyone gets a fresh welcome first.
         var output: [HostOutput] = []
         let snapshot = engine?.snapshot()
@@ -174,6 +173,11 @@ public struct HostCoordinator: Sendable {
         }
         lastSnapshot = now
         return output
+    }
+
+    public mutating func skipLinking(now: TimeInterval) -> [HostOutput] {
+        let events = engine?.skipLinking(now: now) ?? []
+        return publish(events, now: now)
     }
 
     public mutating func pause(now: TimeInterval) -> [HostOutput] {
@@ -214,6 +218,16 @@ public struct HostCoordinator: Sendable {
 
     public mutating func close() -> [HostOutput] {
         broadcast(.hostClosing)
+    }
+
+    // MARK: Shared space
+
+    /// Who should receive a shared-space chunk. The origin is set from the connection, never trusted.
+    public func relay(_ chunk: SpaceChunk, from peer: PeerID) -> (chunk: SpaceChunk, peers: [PeerID])? {
+        guard isMatchRunning, chunk.matchID == matchID, let id = playerID(for: peer) else { return nil }
+        var chunk = chunk
+        chunk.origin = id
+        return (chunk, members.values.compactMap(\.peer).filter { $0 != peer })
     }
 
     // MARK: Membership

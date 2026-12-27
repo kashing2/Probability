@@ -17,18 +17,22 @@ For numbers, tap the version on the main menu five times in a Debug build and sw
 - [ ] Buttons are reachable; left-handed layout and layout editor work.
 - [ ] Ten minutes of training: note frame rate, inference time, temperature and battery use.
 
-## Cards
+## Linking
 
-- [ ] The printed card is recognised in Settings > CHECK PLAYER CARDS.
-- [ ] Note the longest distance at which it reads in bright and in dim light.
-- [ ] Note the widest angle at which it reads.
+- [ ] Two phones side by side link; note how long it takes in a bright, a dim and a plain room.
+- [ ] With the overlay on, the green circle stays on the other phone while that player walks and runs.
+      Note how far it lags or drifts, also after 5 and 10 minutes.
+- [ ] Walk out of sight for 30 seconds and return: the circle is still right.
+- [ ] LiDAR and non-LiDAR phones link with each other.
+- [ ] A rematch links again. START ANYWAY works.
+- [ ] Phones with different iOS versions: note whether they link or show the version message.
 
 ## Two phones
 
 - [ ] JOIN ROOM finds the room; a wrong code is refused; the invite scan works.
-- [ ] A player with a card is identified; note how long it takes.
+- [ ] A player is identified; note how long it takes.
 - [ ] Shots at torso, arms and legs count. Shots at the head and next to the body do not.
-- [ ] A third person without a card is never hit.
+- [ ] A third person without a phone is never hit, also when standing next to or in front of a player.
 - [ ] Two players crossing in front of each other never swap names.
 - [ ] Repeat the crossing with clearly different clothes, then with nearly the same clothes.
 - [ ] Half of the body behind a door or sofa: only the visible part can be hit.
@@ -36,7 +40,7 @@ For numbers, tap the version on the main menu five times in a Debug build and sw
 - [ ] One player in landscape left, the other in landscape right: hits still land where aimed.
 - [ ] Film both screens in slow motion and note the time from shot to health change.
 - [ ] Switch Wi-Fi off for 10 seconds: the player returns with the same score.
-- [ ] Lock one phone: the match pauses. Take a call during a match: the camera comes back afterwards.
+- [ ] Lock one phone: the match pauses. Take a call during a match: the camera and the link come back afterwards.
 - [ ] Results agree on both phones. PLAY AGAIN and LOBBY & LOADOUT work.
 
 ## Three or more phones

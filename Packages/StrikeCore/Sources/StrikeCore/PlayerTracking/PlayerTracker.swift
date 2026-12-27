@@ -14,10 +14,16 @@ public struct TrackingConfig: Codable, Equatable, Sendable {
     public var maximumPrediction: TimeInterval = 0.15
     /// Torso overlap at which two people can no longer be told apart.
     public var ambiguityContainment = 0.35
-    /// How long an identity survives without its marker on a continuous track.
-    public var identityHalfLife: TimeInterval = 2.5
+    /// How long an identity survives on a continuous track while the phone's position is unknown.
+    public var identityHalfLife: TimeInterval = 1.2
     public var minimumIdentityConfidence = 0.55
-    public var identityGainPerSighting = 0.4
+    public var identityGainPerSighting = 0.25
+    /// How much better the best match must be than the next one.
+    public var identityMargin = 0.35
+    /// Farthest a phone is held from the hands or upper torso, in metres, including tracking delay.
+    public var phoneReach = 0.75
+    /// Typical shoulder-to-hip length of a player, in metres.
+    public var torsoMetres = 0.5
     /// Below this torso-colour similarity the track probably jumped to someone else.
     public var minimumColorSimilarity = 0.45
     public var maximumSnapshotAge: TimeInterval = 0.25
@@ -27,7 +33,7 @@ public struct TrackingConfig: Codable, Equatable, Sendable {
 
 public enum TrackIdentity: Equatable, Sendable {
     case unknown
-    /// Marker sighted, but not yet enough evidence to score.
+    /// Phone position fits, but not yet enough evidence to score.
     case tentative(PlayerID, confidence: Double)
     case identified(PlayerID, confidence: Double)
     /// Overlapping or contradictory evidence.
@@ -63,18 +69,23 @@ public struct TrackingSnapshot: Equatable, Sendable {
     /// Capture time of the camera frame.
     public var timestamp: TimeInterval
     public var people: [TrackedPerson]
-    public var markers: [MarkerObservation]
+    /// Phones of other players that currently have a live position.
+    public var phones: [PhoneSighting]
 
-    public static let empty = TrackingSnapshot(timestamp: -.infinity, people: [], markers: [])
-    public init(timestamp: TimeInterval, people: [TrackedPerson], markers: [MarkerObservation]) {
+    /// Players whose position is known, in view or not.
+    public var linkedPlayers: Set<PlayerID> { Set(phones.map(\.player)) }
+
+    public static let empty = TrackingSnapshot(timestamp: -.infinity, people: [], phones: [])
+    public init(timestamp: TimeInterval, people: [TrackedPerson], phones: [PhoneSighting]) {
         self.timestamp = timestamp
         self.people = people
-        self.markers = markers
+        self.phones = phones
     }
 }
 
-/// Follows anonymous bodies between frames and attaches player identities to them, using
-/// QR markers as the only source of identity. Colour can revoke an identity, never grant one.
+/// Follows anonymous bodies between frames and attaches player identities to them. The position
+/// of a player's phone is the only source of identity: a body holding it, at the right distance,
+/// is that player. Colour can revoke an identity, never grant one.
 public struct PlayerTracker: Sendable {
     private struct Track {
         var id: Int
@@ -96,7 +107,6 @@ public struct PlayerTracker: Sendable {
     }
 
     public var config: TrackingConfig
-    public private(set) var markerSet: MarkerSetID?
     private var registered: Set<PlayerID> = []
     private var localPlayer: PlayerID?
     private var tracks: [Track] = []
@@ -104,10 +114,8 @@ public struct PlayerTracker: Sendable {
 
     public init(config: TrackingConfig = TrackingConfig()) { self.config = config }
 
-    /// Only markers from this set belonging to these players can identify anyone.
-    public mutating func register(markerSet: MarkerSetID?, players: Set<PlayerID>, localPlayer: PlayerID?) {
-        if markerSet != self.markerSet { tracks.removeAll() }
-        self.markerSet = markerSet
+    /// Only the phones of these players can identify anyone.
+    public mutating func register(players: Set<PlayerID>, localPlayer: PlayerID?) {
         self.localPlayer = localPlayer
         registered = players
         for i in tracks.indices where !isEligible(tracks[i].candidate) { tracks[i].clearIdentity() }
@@ -115,7 +123,7 @@ public struct PlayerTracker: Sendable {
 
     public mutating func reset() { tracks.removeAll() }
 
-    public mutating func update(detections: [PersonDetection], markers: [MarkerObservation],
+    public mutating func update(detections: [PersonDetection], phones: [PhoneSighting],
                                 timestamp: TimeInterval) -> TrackingSnapshot {
         let usable = suppressDuplicates(detections.compactMap { detection -> PersonDetection? in
             var d = detection
@@ -125,12 +133,12 @@ public struct PlayerTracker: Sendable {
         associate(usable, timestamp: timestamp)
         tracks.removeAll { timestamp - $0.lastSeen > config.trackLifetime }
 
-        let valid = markers.filter { $0.payload.set == markerSet && registered.contains($0.payload.player) }
+        let known = phones.filter { registered.contains($0.player) && $0.player != localPlayer }
         decayIdentities(timestamp: timestamp)
         flagOverlaps()
-        applyMarkers(valid, timestamp: timestamp)
+        applyPhones(known, timestamp: timestamp)
         resolveSharedIdentities()
-        return snapshot(timestamp: timestamp, markers: markers)
+        return snapshot(timestamp: timestamp, phones: known)
     }
 
     // MARK: Body association
@@ -232,7 +240,7 @@ public struct PlayerTracker: Sendable {
     }
 
     /// Two overlapping people could swap tracks unnoticed, so both lose their identity
-    /// and must show a marker again after separating.
+    /// until their phones tell them apart again.
     private mutating func flagOverlaps() {
         for i in tracks.indices { tracks[i].isAmbiguous = false }
         for i in tracks.indices {
@@ -247,35 +255,43 @@ public struct PlayerTracker: Sendable {
         }
     }
 
-    private mutating func applyMarkers(_ markers: [MarkerObservation], timestamp: TimeInterval) {
-        var claims: [Int: Set<PlayerID>] = [:]
-        var strength: [Int: Double] = [:]
-        for marker in markers {
-            let owners = tracks.indices.filter { owns(tracks[$0], marker) }
-            // A marker inside two torsos proves nothing.
-            guard owners.count == 1, let owner = owners.first, !tracks[owner].isAmbiguous else { continue }
-            claims[owner, default: []].insert(marker.payload.player)
-            strength[owner] = max(strength[owner] ?? 0, marker.confidence)
-        }
-        for (index, players) in claims {
-            guard players.count == 1, let player = players.first, player != localPlayer else {
-                tracks[index].isAmbiguous = true
-                tracks[index].clearIdentity()
-                continue
+    private mutating func applyPhones(_ phones: [PhoneSighting], timestamp: TimeInterval) {
+        let seen = tracks.indices.filter { tracks[$0].lastSeen == timestamp }
+        var claims: [Int: [(player: PlayerID, mismatch: Double)]] = [:]
+        for phone in phones {
+            let fits = seen.compactMap { index in mismatch(tracks[index], phone).map { (index: index, mismatch: $0) } }
+                .sorted { $0.mismatch < $1.mismatch }
+            // The phone is demonstrably somewhere else, so this body is losing its claim to be that player.
+            for index in seen where tracks[index].candidate == phone.player && !fits.contains(where: { $0.index == index }) {
+                tracks[index].identityConfidence *= 0.5
             }
-            if tracks[index].candidate != player { tracks[index].clearIdentity() }
-            tracks[index].candidate = player
-            let gain = config.identityGainPerSighting * min(1, max(0, strength[index] ?? 0))
-            tracks[index].identityConfidence = min(1, tracks[index].identityConfidence + gain)
+            guard let best = fits.first, !tracks[best.index].isAmbiguous else { continue }
+            // Two bodies that fit almost equally well prove nothing.
+            if fits.count > 1, fits[1].mismatch - best.mismatch < config.identityMargin { continue }
+            claims[best.index, default: []].append((phone.player, best.mismatch))
+        }
+        for (index, unordered) in claims {
+            let claim = unordered.sorted { $0.mismatch < $1.mismatch }
+            if claim.count > 1, claim[1].mismatch - claim[0].mismatch < config.identityMargin { continue }
+            if tracks[index].candidate != claim[0].player { tracks[index].clearIdentity() }
+            tracks[index].candidate = claim[0].player
+            tracks[index].identityConfidence = min(1, tracks[index].identityConfidence + config.identityGainPerSighting)
         }
     }
 
-    private func owns(_ track: Track, _ marker: MarkerObservation) -> Bool {
-        guard track.lastSeen == track.identityUpdatedAt,
-              let torso = track.pose.torsoBounds, let length = track.pose.torsoLength else { return false }
-        // A card larger than the torso is much closer to the camera than this body.
-        guard Double(marker.bounds.height) < length * 1.1 else { return false }
-        return torso.insetBy(dx: -length * 0.08, dy: -length * 0.08).contains(marker.bounds.center)
+    /// How badly a phone fits a body holding it: 0 is perfect, nil is impossible.
+    private func mismatch(_ track: Track, _ phone: PhoneSighting) -> Double? {
+        guard let point = phone.point, phone.distance > 0.3, let torso = track.pose.torsoCenter,
+              let shoulders = track.pose.shoulderCenter, let length = track.pose.torsoLength, length > 0.01 else { return nil }
+        let holds = [track.pose.point(.leftWrist), track.pose.point(.rightWrist), torso.midpoint(to: shoulders)]
+        let reach = (holds.compactMap { $0?.distance(to: point) }.min() ?? .infinity) / phone.scale / config.phoneReach
+        guard reach <= 1 else { return nil }
+        // Without a depth sensor, distance is estimated from the size of the torso.
+        let bodyDistance = track.distance ?? phone.focal * config.torsoMetres / length
+        let tolerance = track.distance == nil ? phone.distance * 0.35 : 0.3
+        let depth = max(0, abs(bodyDistance - phone.distance) - config.phoneReach * 0.6) / tolerance
+        guard depth <= 1 else { return nil }
+        return reach + depth
     }
 
     /// One player cannot be in two places: the weaker claim, or both when close, is dropped.
@@ -293,7 +309,7 @@ public struct PlayerTracker: Sendable {
         }
     }
 
-    private func snapshot(timestamp: TimeInterval, markers: [MarkerObservation]) -> TrackingSnapshot {
+    private func snapshot(timestamp: TimeInterval, phones: [PhoneSighting]) -> TrackingSnapshot {
         let people = tracks.map { track -> TrackedPerson in
             let age = timestamp - track.lastSeen
             let decay = max(0, 1 - age / config.trackLifetime)
@@ -312,6 +328,6 @@ public struct PlayerTracker: Sendable {
                                  confidence: track.detectionConfidence * decay, identity: identity,
                                  lastSeen: track.lastSeen, distance: track.distance)
         }
-        return TrackingSnapshot(timestamp: timestamp, people: people, markers: markers)
+        return TrackingSnapshot(timestamp: timestamp, people: people, phones: phones)
     }
 }

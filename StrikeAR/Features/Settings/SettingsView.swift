@@ -25,7 +25,6 @@ struct SettingsView: View {
                         slider("Button opacity", $app.settings.hud.opacity, 0.3...1)
                         TacticalButton("EDIT BUTTON LAYOUT", icon: .settings) { isEditingHUD = true }
                         // Needs the camera, which a running match already uses.
-                        if app.route == .settings { TacticalButton("CHECK PLAYER CARDS", icon: .card) { app.route = .markerCheck } }
                     case .display:
                         caption("GRAPHICS QUALITY")
                         SegmentPicker(options: QualityPreset.allCases.map { ($0, $0.rawValue.uppercased()) }, selection: $app.settings.quality)

@@ -1,7 +1,7 @@
 import StrikeCore
 import SwiftUI
 
-/// Skeletons, hit regions, markers and performance numbers. Off by default.
+/// Skeletons, hit regions, phone positions and performance numbers. Off by default.
 struct TrackingOverlay: View {
     let scene: GameScene
     let names: [PlayerID: String]
@@ -52,11 +52,12 @@ struct TrackingOverlay: View {
             }
         }
         guard showsDebug else { return }
-        for marker in snapshot.markers {
-            let rect = mapper.screen(fromTracking: marker.bounds)
-            context.stroke(Path(rect), with: .color(Palette.success), lineWidth: 2)
-            context.draw(Text("\(marker.payload.player.description) \(marker.payload.side.rawValue)").font(.label(12, weight: .bold))
-                .foregroundStyle(Palette.success), at: CGPoint(x: rect.midX, y: rect.minY - 9))
+        for phone in snapshot.phones {
+            guard let point = phone.point else { continue }
+            let p = mapper.screen(fromTracking: point)
+            context.stroke(Path(ellipseIn: CGRect(x: p.x - 9, y: p.y - 9, width: 18, height: 18)), with: .color(Palette.success), lineWidth: 2)
+            context.draw(Text("\(names[phone.player] ?? phone.player.description) \(String(format: "%.1fm", phone.distance))")
+                .font(.label(12, weight: .bold)).foregroundStyle(Palette.success), at: CGPoint(x: p.x, y: p.y - 18))
         }
     }
 

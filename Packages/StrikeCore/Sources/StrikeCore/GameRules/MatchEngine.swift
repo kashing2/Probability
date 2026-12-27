@@ -34,13 +34,14 @@ public struct MatchEngine: Sendable {
     private var revision: UInt32 = 0
     private var activeTime: TimeInterval = 0
     private var lastTick: TimeInterval
+    private var links: [PlayerID: Set<PlayerID>] = [:]
 
     public init(config: MatchConfig, roster: [RosterEntry], catalog: WeaponCatalog = .standard,
-                limits: Limits = Limits(), now: TimeInterval) {
+                limits: Limits = Limits(), requiresLink: Bool = false, now: TimeInterval) {
         self.config = config
         self.catalog = catalog
         self.limits = limits
-        phase = .countdown(startsAt: now + config.countdown)
+        phase = requiresLink ? .linking([]) : .countdown(startsAt: now + config.countdown)
         lastTick = now
         for entry in roster {
             states[entry.id] = PlayerState(entry: entry, health: config.maxHealth)
@@ -68,6 +69,9 @@ public struct MatchEngine: Sendable {
         lastTick = now
 
         switch phase {
+        case .linking:
+            events += forfeitExpiredDisconnects(now: now)
+            events += updateLinking(now: now)
         case .countdown(let startsAt) where now >= startsAt:
             phase = .active(endsAt: now + config.duration)
             for id in states.keys { states[id]?.protectedUntil = now + config.spawnProtection }
@@ -106,6 +110,32 @@ public struct MatchEngine: Sendable {
             events += forfeit(id)
         }
         return events
+    }
+
+    // MARK: Linking
+
+    /// Records whose phones a player can locate. The countdown starts once everyone sees everyone.
+    public mutating func setLinks(_ others: Set<PlayerID>, for id: PlayerID, now: TimeInterval) -> [MatchEvent] {
+        guard case .linking = phase, states[id] != nil else { return [] }
+        links[id] = others
+        return updateLinking(now: now)
+    }
+
+    /// Lets the host start although some phones cannot locate each other.
+    public mutating func skipLinking(now: TimeInterval) -> [MatchEvent] {
+        guard case .linking = phase else { return [] }
+        phase = .countdown(startsAt: now + config.countdown)
+        return [.phaseChanged(phase)]
+    }
+
+    private mutating func updateLinking(now: TimeInterval) -> [MatchEvent] {
+        guard case .linking(let before) = phase else { return [] }
+        let present = states.values.filter { $0.isConnected && !$0.hasForfeited }.map(\.id).sorted()
+        let linked = present.filter { id in links[id, default: []].isSuperset(of: present.filter { $0 != id }) }
+        if present.count > 1, linked.count == present.count { return skipLinking(now: now) }
+        guard linked != before else { return [] }
+        phase = .linking(linked)
+        return [.phaseChanged(phase)]
     }
 
     // MARK: Host controls
