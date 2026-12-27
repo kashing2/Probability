@@ -41,8 +41,7 @@ version 0.3.0: trigger on touch-down, coins, attachments, skills and solo raids.
 
 - Game logic on Linux: 161 tests, 0 failures.
 - Release build for iPhone and iPad, unsigned: succeeded. An unsigned IPA was produced.
-- iPhone 17 Pro Max, iPad mini and iPhone SE Simulators, each: 12 app tests and 7 UI tests passed.
-- iPad Pro 13-inch: not tested in this version yet. GitHub had no free Mac for it. Version 0.2.0 passed there.
+- iPhone 17 Pro Max, iPad Pro 13-inch, iPad mini and iPhone SE Simulators, each: 12 app tests and 7 UI tests passed.
 - Open: on commit 6a7ed06 the iPhone SE Simulator stood still for 60 seconds after leaving CAREER, and the
   next test could not close the app. It did not happen again on 14f4b5f, in one run. The cause is not proven.
 - On commit e1088ea the app was aborted once at launch in the iPad mini Simulator, while the main thread
