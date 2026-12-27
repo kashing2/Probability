@@ -34,55 +34,88 @@ struct LobbyView: View {
     let room: RoomSession
     @Environment(AppModel.self) private var app
     @State private var showsInvite = false
+    @State private var armorySlot: LoadoutSlot?
 
     var body: some View {
-        ScreenScaffold(title: "LOBBY", onBack: { app.leaveRoom() }) {
-            if room.isSimulation { SimulationBadge() }
-            Text(room.roomCode).font(.numeric(28)).tracking(ui(3)).foregroundStyle(Palette.amber)
-                .accessibilityLabel("Room code \(room.roomCode)")
-        } content: {
-            if let lobby = room.lobby {
-                HStack(alignment: .top, spacing: ui(14)) {
-                    roster(lobby).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(ui(14)).panel()
-                    VStack(spacing: ui(10)) {
-                        ScrollView {
-                            if room.isHost { MatchConfigEditor(config: lobby.config) { room.setConfig($0) } } else { ConfigSummary(config: lobby.config) }
+        ZStack {
+            ScreenScaffold(title: "LOBBY", onBack: { app.leaveRoom() }) {
+                if room.isSimulation { SimulationBadge() }
+                Text(room.roomCode).font(.numeric(28)).tracking(ui(3)).foregroundStyle(Palette.amber)
+                    .accessibilityLabel("Room code \(room.roomCode)")
+            } content: {
+                if let lobby = room.lobby {
+                    HStack(alignment: .top, spacing: ui(14)) {
+                        VStack(spacing: ui(10)) {
+                            roster(lobby).padding(ui(14)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).panel()
+                            if let me = room.localEntry { equipment(me, lobby.config.mode) }
                         }
-                        .frame(maxHeight: .infinity).padding(ui(14)).panel()
-                        if !room.isSimulation { TacticalButton("INVITE", icon: .card) { showsInvite = true } }
-                        mainAction
+                        VStack(spacing: ui(10)) {
+                            ScrollView {
+                                if room.isHost {
+                                    MatchConfigEditor(config: lobby.config, onShuffle: { room.shuffleTeams() }) { room.setConfig($0) }
+                                } else {
+                                    ConfigSummary(config: lobby.config)
+                                }
+                            }
+                            .scrollIndicators(.hidden)
+                            .frame(maxHeight: .infinity).padding(ui(14)).panel()
+                            mainAction(lobby)
+                        }
+                        .frame(width: ui(350))
                     }
-                    .frame(width: ui(330))
                 }
-                .sheet(isPresented: $showsInvite) { InviteView(room: room).presentationBackground(Palette.obsidian) }
+            }
+            if armorySlot != nil, let me = room.localEntry {
+                ArmoryView(loadout: Binding(get: { me.loadout }, set: { choose($0) }), slot: armorySlot ?? .primary) { armorySlot = nil }
             }
         }
+        .sheet(isPresented: $showsInvite) { InviteView(room: room).presentationBackground(Palette.obsidian) }
+        .onChange(of: room.lobby?.roster.count) { old, new in
+            if let old, let new, new > old { app.audio.play(.menuConfirm) }
+        }
     }
+
+    private func choose(_ loadout: Loadout) {
+        app.choose(loadout)
+        room.setLoadout(loadout)
+    }
+
+    // MARK: Players
 
     private func roster(_ lobby: LobbyState) -> some View {
-        VStack(alignment: .leading, spacing: ui(8)) {
-            Text("PLAYERS \(lobby.roster.count)/\(StrikeProtocol.maximumPlayers)").font(.label(13)).foregroundStyle(Palette.muted)
+        let ready = lobby.roster.filter { $0.isReady || $0.isHost }.count
+        return VStack(alignment: .leading, spacing: ui(8)) {
+            HStack {
+                Text("PLAYERS \(lobby.roster.count)/\(StrikeProtocol.maximumPlayers)")
+                Spacer()
+                Text("\(ready) READY").foregroundStyle(ready == lobby.roster.count ? Palette.success : Palette.muted)
+            }
+            .font(.label(13)).foregroundStyle(Palette.muted)
             ScrollView {
-                VStack(spacing: ui(7)) { ForEach(lobby.roster) { row($0, lobby.config.mode) } }
-            }
-            if let me = room.localEntry {
-                if lobby.config.mode.isTeamBased {
-                    SegmentPicker(options: Team.allCases.map { ($0, "TEAM \($0.displayName)") },
-                                  selection: Binding(get: { me.team }, set: { room.setTeam($0) }))
+                VStack(spacing: ui(6)) {
+                    if lobby.config.mode.isTeamBased {
+                        ForEach(Team.allCases, id: \.self) { team in
+                            HStack(spacing: ui(8)) {
+                                Text("TEAM \(team.displayName)").font(.label(13, weight: .bold)).foregroundStyle(team.color)
+                                Rectangle().fill(team.color.opacity(0.4)).frame(height: 1)
+                                if let me = room.localEntry, me.team != team {
+                                    Button("JOIN \(team.displayName)") {
+                                        app.audio.play(.menuTap)
+                                        room.setTeam(team)
+                                    }
+                                    .font(.label(13, weight: .bold)).foregroundStyle(team.color).frame(minHeight: ui(32))
+                                }
+                            }
+                            ForEach(lobby.roster.filter { $0.team == team }) { row($0, lobby.config.mode) }
+                        }
+                    } else {
+                        ForEach(lobby.roster) { row($0, lobby.config.mode) }
+                    }
+                    if !room.isSimulation, lobby.roster.count < StrikeProtocol.maximumPlayers { openSlot }
                 }
-                SegmentPicker(options: WeaponCatalog.standard.all.map { ($0.id, $0.name) },
-                              selection: Binding(get: { me.loadout.primary }, set: { choosePrimary($0, from: me.loadout) }))
             }
+            .scrollIndicators(.hidden)
         }
-    }
-
-    private func choosePrimary(_ id: WeaponID, from current: Loadout) {
-        var loadout = current
-        if id == loadout.secondary { loadout.secondary = loadout.primary }
-        loadout.primary = id
-        app.profile.loadout = loadout
-        app.store.save()
-        room.setLoadout(loadout)
     }
 
     private func row(_ entry: RosterEntry, _ mode: GameMode) -> some View {
@@ -91,50 +124,153 @@ struct LobbyView: View {
                 .background(mode.isTeamBased ? entry.team.color : entry.accent.color)
                 .accessibilityLabel("Player number \(entry.id.rawValue)")
             VStack(alignment: .leading, spacing: 0) {
-                Text(entry.nickname).font(.display(18)).lineLimit(1)
-                Text(entry.loadout.weapons.map { WeaponCatalog.standard[$0].name }.joined(separator: " + "))
-                    .font(.label(12)).foregroundStyle(Palette.muted)
+                HStack(spacing: ui(6)) {
+                    Text(entry.nickname).font(.display(18)).lineLimit(1)
+                    if entry.id == room.playerID { Text("YOU").font(.label(11, weight: .bold)).foregroundStyle(Palette.amber) }
+                }
+                if mode.usesLoadouts {
+                    Text(entry.loadout.weapons.map { WeaponCatalog.standard[$0].name }.joined(separator: " + "))
+                        .font(.label(12)).foregroundStyle(Palette.muted)
+                }
             }
             Spacer()
-            Text(entry.isHost ? "HOST" : entry.isReady ? "READY" : "WAITING").font(.label(13, weight: .bold))
+            Text(entry.isHost ? "HOST" : entry.isReady ? "READY" : "NOT READY").font(.label(13, weight: .bold))
                 .foregroundStyle(entry.isHost ? Palette.amber : entry.isReady ? Palette.success : Palette.muted)
             if room.isHost, !entry.isHost {
                 Button { room.kick(entry.id) } label: { GameIconView(icon: .close).frame(width: ui(12), height: ui(12)).frame(width: ui(44), height: ui(36)) }
                     .foregroundStyle(Palette.muted).accessibilityLabel("Remove \(entry.nickname)")
             }
         }
-        .padding(.horizontal, ui(10)).frame(minHeight: ui(46)).background(Palette.obsidian.opacity(0.5))
+        .padding(.horizontal, ui(10)).frame(minHeight: ui(44)).background(Palette.obsidian.opacity(0.5))
     }
 
+    private var openSlot: some View {
+        Button {
+            app.audio.play(.menuTap)
+            showsInvite = true
+        } label: {
+            HStack(spacing: ui(10)) {
+                GameIconView(icon: .card).frame(width: ui(16), height: ui(16))
+                Text("INVITE A FRIEND").font(.display(16))
+                Spacer()
+                Text("CODE OR QR").font(.label(12))
+            }
+            .foregroundStyle(Palette.muted)
+            .padding(.horizontal, ui(16)).frame(maxWidth: .infinity, minHeight: ui(44)).contentShape(Rectangle())
+            .overlay(Rectangle().strokeBorder(Palette.line, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+        }
+        .buttonStyle(.plain).accessibilityIdentifier("INVITE")
+    }
+
+    // MARK: Own weapons
+
     @ViewBuilder
-    private var mainAction: some View {
+    private func equipment(_ me: RosterEntry, _ mode: GameMode) -> some View {
+        if mode.usesLoadouts {
+            HStack(spacing: ui(10)) {
+                slotButton("PRIMARY", .primary, me.loadout)
+                slotButton("SECONDARY", .secondary, me.loadout)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: ui(4)) {
+                Text("WEAPONS IN ORDER").font(.label(12)).foregroundStyle(Palette.muted)
+                ScrollView(.horizontal) {
+                    HStack(spacing: ui(12)) {
+                        ForEach(Array(GameMode.ladder.enumerated()), id: \.element) { index, id in
+                            VStack(spacing: 0) {
+                                WeaponThumbnail(id: id).frame(width: ui(72), height: ui(29))
+                                Text("\(index + 1) \(WeaponCatalog.standard[id].name)").font(.label(11, weight: .bold))
+                            }
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+            }
+            .padding(ui(10)).frame(maxWidth: .infinity).panel()
+        }
+    }
+
+    private func slotButton(_ title: String, _ slot: LoadoutSlot, _ loadout: Loadout) -> some View {
+        Button {
+            app.audio.play(.menuTap)
+            armorySlot = slot
+        } label: {
+            HStack(spacing: ui(8)) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title).font(.label(11)).foregroundStyle(Palette.muted)
+                    Text(WeaponCatalog.standard[loadout[slot]].name).font(.display(20)).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                WeaponThumbnail(id: loadout[slot]).frame(width: ui(112), height: ui(45))
+            }
+            .padding(.horizontal, ui(12)).frame(maxWidth: .infinity, minHeight: ui(56)).contentShape(Rectangle())
+        }
+        .buttonStyle(TacticalButtonStyle(role: .standard))
+        .accessibilityLabel("\(title), \(WeaponCatalog.standard[loadout[slot]].name)")
+        .accessibilityIdentifier(title)
+    }
+
+    // MARK: Starting
+
+    @ViewBuilder
+    private func mainAction(_ lobby: LobbyState) -> some View {
         if room.isHost {
-            TacticalButton("START MATCH", icon: .play, role: .primary, height: 54) { room.startMatch() }.disabled(room.hostProblem != nil)
-            Text(room.hostProblem?.rawValue ?? "Everyone is ready.").font(.label(13, weight: .medium)).foregroundStyle(Palette.muted)
+            TacticalButton("START MATCH", icon: .play, role: .primary, height: 52) { room.startMatch() }.disabled(room.hostProblem != nil)
+            status(hostStatus(lobby), isGood: room.hostProblem == nil)
         } else {
             let isReady = room.localEntry?.isReady ?? false
-            TacticalButton(isReady ? "NOT READY" : "READY", icon: isReady ? .close : .check, role: isReady ? .standard : .primary, height: 54) {
+            TacticalButton(isReady ? "NOT READY" : "READY", icon: isReady ? .close : .check, role: isReady ? .standard : .primary, height: 52) {
                 room.setReady(!isReady)
             }
+            status(isReady ? "Waiting for the host to start." : "Tap READY when you are set.", isGood: isReady)
+        }
+    }
+
+    private func status(_ text: String, isGood: Bool) -> some View {
+        Text(text).font(.label(13, weight: .medium)).foregroundStyle(isGood ? Palette.success : Palette.muted).lineLimit(1).minimumScaleFactor(0.7)
+    }
+
+    private func hostStatus(_ lobby: LobbyState) -> String {
+        switch room.hostProblem {
+        case nil: return "Everyone is ready."
+        case .notEveryoneReady:
+            let waiting = lobby.roster.filter { !$0.isReady && !$0.isHost }.map(\.nickname)
+            return "Waiting for \(waiting.joined(separator: ", "))."
+        case let problem?: return problem.rawValue
         }
     }
 }
 
 private struct MatchConfigEditor: View {
     let config: MatchConfig
+    let onShuffle: () -> Void
     let onChange: (MatchConfig) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: ui(10)) {
-            label("MODE")
-            ForEach(GameMode.allCases, id: \.self) { mode in
-                TacticalButton(mode.displayName, role: mode == config.mode ? .primary : .quiet, height: 38) { update { $0.mode = mode } }
+        VStack(alignment: .leading, spacing: ui(9)) {
+            Grid(horizontalSpacing: ui(6), verticalSpacing: ui(6)) {
+                ForEach([[GameMode.freeForAll, .teamDeathmatch], [.gunGame, .lastPlayerStanding]], id: \.self) { pair in
+                    GridRow {
+                        ForEach(pair, id: \.self) { mode in
+                            TacticalButton(mode.displayName, role: mode == config.mode ? .primary : .quiet, height: 40) { update { $0.mode = mode } }
+                                .accessibilityAddTraits(mode == config.mode ? .isSelected : [])
+                        }
+                    }
+                }
+            }
+            Text(config.mode.summary).font(.label(13, weight: .medium)).foregroundStyle(Palette.muted)
+            if config.mode.isTeamBased {
+                TacticalButton("SHUFFLE TEAMS", icon: .swap, role: .quiet, height: 40, action: onShuffle)
             }
             label("DURATION")
-            SegmentPicker(options: [(180, "3 MIN"), (300, "5 MIN"), (600, "10 MIN")], selection: binding(\.duration))
-            if config.mode != .lastPlayerStanding {
+            SegmentPicker(options: [(180, "3 MIN"), (300, "5 MIN"), (600, "10 MIN"), (900, "15 MIN")], selection: binding(\.duration))
+            if config.mode.usesScoreLimit {
                 label("ELIMINATIONS TO WIN")
                 SegmentPicker(options: [5, 10, 15, 25].map { ($0, "\($0)") }, selection: binding(\.scoreLimit))
+            }
+            label("HEALTH")
+            SegmentPicker(options: [(50, "50 FAST"), (100, "100"), (150, "150"), (200, "200 LONG")], selection: binding(\.maxHealth))
+            if config.mode.allowsRespawn {
                 label("RESPAWN")
                 SegmentPicker(options: [(3, "3 S"), (5, "5 S"), (10, "10 S")], selection: binding(\.respawnDelay))
             }
@@ -163,12 +299,14 @@ private struct ConfigSummary: View {
     var body: some View {
         VStack(alignment: .leading, spacing: ui(8)) {
             Text(config.mode.displayName).font(.display(22)).foregroundStyle(Palette.amber)
+            Text(config.mode.summary).font(.label(14, weight: .medium)).foregroundStyle(Palette.muted)
+            Rectangle().fill(Palette.line).frame(height: 1)
             StatRow(label: "DURATION", value: config.duration.clockText)
-            if config.mode != .lastPlayerStanding {
-                StatRow(label: "ELIMINATIONS TO WIN", value: "\(config.scoreLimit)")
-                StatRow(label: "RESPAWN", value: "\(Int(config.respawnDelay)) S")
-            }
+            if config.mode.usesScoreLimit { StatRow(label: "ELIMINATIONS TO WIN", value: "\(config.scoreLimit)") }
+            StatRow(label: "HEALTH", value: "\(config.maxHealth)")
+            if config.mode.allowsRespawn { StatRow(label: "RESPAWN", value: "\(Int(config.respawnDelay)) S") }
             if config.mode.isTeamBased { StatRow(label: "FRIENDLY FIRE", value: config.friendlyFire ? "ON" : "OFF") }
+            Text("The host chooses the rules.").font(.label(12)).foregroundStyle(Palette.muted).padding(.top, ui(4))
         }
     }
 }

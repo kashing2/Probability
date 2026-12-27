@@ -26,6 +26,13 @@ final class AssetTests: XCTestCase {
         }
     }
 
+    func testEveryWeaponHasAPicture() throws {
+        for id in WeaponID.allCases {
+            let image = try XCTUnwrap(UIImage(named: "thumb_\(id.rawValue)"), "\(id) has no picture")
+            XCTAssertGreaterThan(image.size.width, image.size.height)
+        }
+    }
+
     func testEveryRecordedSoundIsBundledAndReadable() throws {
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
         for name in SoundCue.all.flatMap(\.recordings) {
@@ -72,5 +79,25 @@ final class PersistenceTests: XCTestCase {
         store.save()
         XCTAssertEqual(store.profile.loadout.primary, .raptor)
         XCTAssertEqual(store.career().matches, 0)
+        XCTAssertEqual(store.career().level.level, 1)
+    }
+
+    func testMatchesBuildACareer() throws {
+        let store = PlayerStore(inMemory: true)
+        let me = PlayerID(1)
+        var engine = MatchEngine(config: MatchConfig(scoreLimit: 1), roster: [me, PlayerID(2)].map {
+            RosterEntry(id: $0, nickname: "N", accent: .amber, team: .alpha, loadout: Loadout(primary: .raptor))
+        }, now: 0)
+        _ = engine.tick(now: 5)
+        for i in 1...2 {
+            let now = 6 + Double(i) * 2
+            let claim = HitClaim(target: PlayerID(2), zone: .torso, identityConfidence: 1, snapshotAge: 0)
+            _ = engine.handleShot(ShotReport(shotID: UInt32(i), weapon: .raptor, firedAt: now, claim: claim), from: me, now: now)
+        }
+        store.record(try XCTUnwrap(engine.result), for: me)
+        XCTAssertEqual(store.recentMatches().map(\.isVictory), [true])
+        XCTAssertEqual(store.career().wins, 1)
+        XCTAssertEqual(store.career().bestStreak, 1)
+        XCTAssertEqual(store.career().experience, 100 + 100 + 10 + 250)
     }
 }

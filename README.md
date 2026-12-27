@@ -27,9 +27,14 @@ between an iPhone and an iPad worked, but accuracy and performance have not been
 ## How a match works
 
 1. One player taps CREATE ROOM. The others tap JOIN ROOM and type the room code or scan the invite.
-2. The host picks the mode and starts: Free For All, Team Deathmatch or Last Player Standing.
+2. The host picks the mode and starts: Free For All, Team Deathmatch, Gun Game or Last Player
+   Standing. Everyone picks two of ten weapons in the lobby.
 3. Everyone stands side by side and points their phone at the same spot until all names turn green.
    A rematch keeps this link; it is only needed again when someone new joins or the host taps SCAN AGAIN.
+
+The reticle turns red when a confirmed player is under it. After being eliminated, you can choose other
+weapons for the next life. Finished matches give experience and awards, kept on your phone under CAREER.
+Everyone needs the same version of the app.
 
 The skeleton button at the top right draws the bones of everyone in view, live.
 

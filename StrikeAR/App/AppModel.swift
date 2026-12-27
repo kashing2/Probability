@@ -3,7 +3,7 @@ import StrikeCore
 import SwiftUI
 
 enum Route: Equatable {
-    case splash, onboarding, menu, training, loadout, settings, join, room, developer
+    case splash, onboarding, menu, training, loadout, career, settings, join, room, developer
 }
 
 /// Application-wide services and navigation.
@@ -22,6 +22,8 @@ final class AppModel {
     var showsDebugOverlay = false
     /// Private-area confirmation, asked once per launch.
     var hasConfirmedPlayArea = false
+    /// What became of this player's shots in the latest match.
+    var shotLog = ShotLog()
     /// Shown on the menu after a room closes unexpectedly.
     var notice: String?
 
@@ -52,6 +54,11 @@ final class AppModel {
     func finishSplash() {
         guard route == .splash else { return }
         route = profile.hasCompletedOnboarding ? .menu : .onboarding
+    }
+
+    func choose(_ loadout: Loadout) {
+        profile.loadout = loadout
+        store.save()
     }
 
     func enter(_ room: RoomSession) {

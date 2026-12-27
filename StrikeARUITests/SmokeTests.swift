@@ -39,6 +39,13 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 10))
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: start)], timeout: 10), .completed)
         capture("Lobby")
+        tap("PRIMARY")
+        tap("TRIAD")
+        // For review: the model must have replaced the previous one.
+        Thread.sleep(forTimeInterval: 2)
+        capture("Armory")
+        tap("BACK")
+        XCTAssertTrue(app.buttons["PRIMARY"].label.contains("TRIAD"))
         start.tap()
         XCTAssertTrue(app.staticTexts["SIMULATION"].waitForExistence(timeout: 20), "Synthetic players must be labelled")
         XCTAssertTrue(app.staticTexts["AMMO"].waitForExistence(timeout: 30))
@@ -48,12 +55,23 @@ final class SmokeTests: XCTestCase {
         // For review: the bones must have moved along with the figures.
         capture("Simulated match later")
         tap("Skeleton")
+        // The bots shoot back, so standing still ends in an elimination. It is chance, so it is not required.
+        if app.staticTexts["ELIMINATED"].waitForExistence(timeout: 45) { capture("Eliminated") }
         tap("PAUSE")
         tap("END MATCH")
         XCTAssertTrue(app.buttons["PLAY AGAIN"].waitForExistence(timeout: 10))
         capture("Results")
         tap("PLAY AGAIN")
         XCTAssertTrue(app.staticTexts["AMMO"].waitForExistence(timeout: 30), "A rematch must start")
+        tap("PAUSE")
+        tap("END MATCH")
+        tap("LOBBY & LOADOUT")
+        tap("GUN GAME")
+        capture("Gun game lobby")
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: start)], timeout: 10), .completed)
+        start.tap()
+        XCTAssertTrue(app.staticTexts["K9"].waitForExistence(timeout: 30), "A gun game starts with its first weapon")
+        capture("Gun game")
         tap("PAUSE")
         tap("END MATCH")
         tap("MAIN MENU")
@@ -63,7 +81,7 @@ final class SmokeTests: XCTestCase {
     func testMenuScreensOpenAndClose() {
         XCTAssertTrue(app.buttons["CREATE ROOM"].waitForExistence(timeout: 20))
         capture("Menu")
-        for screen in ["LOADOUT", "SETTINGS", "JOIN ROOM"] {
+        for screen in ["LOADOUT", "CAREER", "SETTINGS", "JOIN ROOM"] {
             tap(screen)
             XCTAssertTrue(app.buttons["BACK"].waitForExistence(timeout: 10), "\(screen) did not open")
             capture(screen)

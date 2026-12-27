@@ -35,6 +35,10 @@ For numbers, tap the version on the main menu five times in a Debug build and sw
 
 - [ ] JOIN ROOM finds the room; a wrong code is refused; the invite scan works.
 - [ ] A player is identified; note how long it takes.
+- [ ] The reticle turns red with corner marks on a confirmed player, and shots then count.
+- [ ] Fire 20 aimed shots each: standing still, while turning, and at a walking target. Note YOUR SHOTS on the
+      results screen for each, at 2 m, 4 m and 6 m.
+- [ ] Shots clearly beside the body still miss.
 - [ ] Shots at torso, arms and legs count. Shots at the head and next to the body do not.
 - [ ] A third person without a phone is never hit, also when standing next to or in front of a player.
 - [ ] Two players crossing in front of each other never swap names.
@@ -52,5 +56,6 @@ For numbers, tap the version on the main menu five times in a Debug build and sw
 ## Three or more phones
 
 - [ ] With two people close together, hits go to the one under the reticle or to nobody.
-- [ ] Free For All, Team Deathmatch and Last Player Standing each finish correctly.
+- [ ] Free For All, Team Deathmatch, Gun Game and Last Player Standing each finish correctly.
+- [ ] Weapons chosen on the ELIMINATED screen are in hand after the respawn.
 - [ ] A 10-minute match completes without disconnects; note temperature on every phone.

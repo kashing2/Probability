@@ -17,7 +17,7 @@ struct MainMenuView: View {
             HStack(alignment: .top, spacing: 0) {
                 actions.frame(width: ui(268))
                 Spacer()
-                sidebar.frame(width: ui(190))
+                sidebar.frame(width: ui(214))
             }
             .padding(.vertical, ui(16)).padding(.horizontal, ui(20))
         }
@@ -56,10 +56,8 @@ struct MainMenuView: View {
                 }
                 StatRow(label: "WI-FI", value: app.network.isOnWiFi ? "READY" : "OFF",
                         tint: app.network.isOnWiFi ? Palette.success : Palette.amber)
-                StatRow(label: "MATCHES", value: "\(career.matches)")
-                StatRow(label: "WINS", value: "\(career.wins)")
-                StatRow(label: "ELIMINATIONS", value: "\(career.eliminations)")
-                StatRow(label: "ACCURACY", value: career.matches > 0 ? career.accuracy.formatted(.percent.precision(.fractionLength(0))) : "–")
+                LevelBadge(level: career.level).padding(.vertical, ui(4))
+                TacticalButton("CAREER", icon: .star, role: .quiet, height: 40) { app.route = .career }
             }
             .padding(ui(14)).panel(opacity: 0.7)
             Spacer(minLength: 0)

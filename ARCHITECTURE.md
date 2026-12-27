@@ -15,9 +15,21 @@ New logic belongs in StrikeCore whenever it does not need an Apple framework.
 2. `VisionPipeline` runs body-pose detection. One frame is held at a time; frames that arrive
    during inference are dropped, so nothing queues up.
 3. `PlayerTracker` matches bodies between frames and links players' phones to bodies.
-4. `HitResolver` checks what is under the reticle at the moment of the shot.
+4. `ShotQueue` compares the reticle with the picture that was on screen when the trigger was pulled, and
+   `HitResolver` decides what it hit. See "Timing of a shot".
 5. The shooter sends a claim. `MatchEngine` on the host accepts or rejects it, and everyone sees the
    host's answer.
+
+**Timing of a shot.** Body detection finishes some time after the picture was taken. Comparing the
+reticle with the newest result would compare it with where people used to be. A shot therefore keeps the
+capture time of its own picture. If it does not hit at once, it waits up to 0.25 s for the results on
+either side of that time, and the body is interpolated between them. Reloads queue behind waiting shots,
+because the host checks ammunition in time order.
+
+**What counts.** Hit regions follow the joints, so 12% of the torso length around them counts too
+(35% for the shotgun). The head never does, at any tolerance. A body that detection lost can be hit for
+another 0.2 s. When two bodies are under the reticle, the one clearly in front is the target; if that is
+an unknown person, the shot is refused. Nothing moves the aim or fires by itself.
 
 **Tracking space.** Points have their origin at the top left and both axes divided by the image
 height. `CoordinateMapper` is the only place that converts between sensor, Vision, tracking and
@@ -34,9 +46,9 @@ so a position belongs to a player.
 
 `PhoneLocator` projects those positions into the picture. `PlayerTracker` gives a body a name when a
 phone is within reach of its hands or chest, at the right distance, and no other body fits nearly as
-well. This must hold for three analysed frames. Confidence halves every 1.2 s without a position, and
-faster when the phone is seen to be elsewhere. When two bodies overlap, both lose their name until
-their phones tell them apart. A position that has not changed for 2 s counts as lost. Clothing colour
+well. This must hold for three analysed frames. Confidence halves every 4 s without a position, and
+faster when the phone is seen to be elsewhere. When two bodies of similar size overlap, both lose their
+name until their phones tell them apart. A position that has not changed for 2 s counts as lost. Clothing colour
 can only take an identity away, never grant one. No face landmarks are read.
 
 `HiddenTorso` fills in a torso that is covered by the device or folded up by sitting. It needs a visible
@@ -64,6 +76,8 @@ turns the poses into fluid motion for the skeleton overlay. Neither has any infl
 - Map updates travel in 16 KB chunks, one at a time, so shots slip in between. The host passes them on
   to the other players. Optional updates are skipped on a busy connection.
 - Snapshots are the source of truth. Events only make changes feel immediate.
+- A new loadout chosen during a match is used from the next respawn on. In a gun game the host hands out
+  the weapons through the snapshot.
 - A lost player keeps their place for 30 s and rejoins with a token.
 
 ## Trust model

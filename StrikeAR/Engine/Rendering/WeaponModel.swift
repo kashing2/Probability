@@ -72,9 +72,15 @@ enum FallbackWeapon {
         case .vx4: (0.26, 0.24, 0.036)
         case .k9: (0.24, 0.10, 0.034)
         case .raptor: (0.30, 0.40, 0.052)
+        case .triad: (0.40, 0.13, 0.036)
+        case .breach: (0.26, 0.27, 0.038)
+        case .atlas: (0.32, 0.38, 0.040)
+        case .lynx: (0.28, 0.36, 0.046)
         case .p12: (0.20, 0.02, 0.014)
+        case .magnus: (0.25, 0.02, 0.016)
+        case .wasp: (0.21, 0.06, 0.028)
         }
-        let isPistol = weapon == .p12
+        let isPistol = weapon == .p12 || weapon == .magnus
         let top = -drop
         var pieces = [
             Piece(size: [0.038, 0.034, body], at: [0, top - 0.018, -0.02]),

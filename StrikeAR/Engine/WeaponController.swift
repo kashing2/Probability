@@ -76,8 +76,12 @@ final class WeaponController {
         machine.eliminate()
     }
 
-    func respawn() {
-        machine.respawn(now: GameClock.now)
+    var loadout: Loadout { machine.loadout }
+
+    func respawn(with loadout: Loadout? = nil) {
+        isTriggerHeld = false
+        machine.respawn(with: loadout, now: GameClock.now)
+        animatorWeapon = machine.current
         animator = WeaponAnimator(definition: machine.definition)
         scene.showWeapon(machine.current)
     }
@@ -115,7 +119,7 @@ final class WeaponController {
             case .fired(let id, _):
                 animator.fire(reducedMotion: settings.reducedMotion)
                 audio.play(.shot(id))
-                haptics.play(.fire(heavy: id == .raptor))
+                haptics.play(.fire(heavy: machine.definition.isHeavy))
                 onShot?(machine.definition, now)
             case .dryFire:
                 audio.play(.dryFire)

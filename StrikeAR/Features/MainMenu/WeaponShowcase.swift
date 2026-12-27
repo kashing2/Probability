@@ -68,6 +68,8 @@ struct WeaponShowcase: UIViewRepresentable {
             Task {
                 let model: WeaponModel
                 if let cached = models[weapon] { model = cached } else { model = await WeaponModel.load(weapon) }
+                // Browsing the whole armory must not keep every texture in memory.
+                if models.count > 3 { models = models.filter { $0.key == current } }
                 models[weapon] = model
                 // The selection may have changed while loading.
                 guard current == weapon else { return }

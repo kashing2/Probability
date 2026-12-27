@@ -8,9 +8,19 @@ struct ReticleView: View {
     var isActive = false
     /// 0...1
     var aim = 0.0
+    /// Colour of the confirmed player under the reticle. Tells that a shot would count; aiming stays manual.
+    var target: Color?
 
     var body: some View {
         ZStack {
+            if target != nil {
+                ForEach(0..<4, id: \.self) { i in
+                    Path { p in
+                        p.move(to: CGPoint(x: 0, y: ui(8))); p.addLine(to: .zero); p.addLine(to: CGPoint(x: ui(8), y: 0))
+                    }
+                    .stroke(lineWidth: ui(2)).frame(width: ui(8), height: ui(8)).offset(x: ui(-22), y: ui(-22)).rotationEffect(.degrees(Double(i) * 90))
+                }
+            }
             switch style {
             case .cross:
                 ForEach(0..<4, id: \.self) { i in
@@ -33,7 +43,7 @@ struct ReticleView: View {
                 Circle().stroke(lineWidth: ui(1)).frame(width: ui(13), height: ui(13)).opacity(0.5)
             }
         }
-        .foregroundStyle(color)
+        .foregroundStyle(target ?? color)
         .shadow(color: .black.opacity(0.8), radius: ui(1))
         .animation(.easeOut(duration: 0.08), value: isActive)
         .allowsHitTesting(false)
@@ -227,7 +237,9 @@ struct CombatControls: View {
             place(.reload, in: proxy.size) {
                 HUDButton(icon: .reload, label: "Reload", progress: weapon.display.reloadProgress, action: weapon.reload)
             }
-            place(.switchWeapon, in: proxy.size) { HUDButton(icon: .swap, label: "Switch", action: weapon.switchWeapon) }
+            if weapon.display.other != nil {
+                place(.switchWeapon, in: proxy.size) { HUDButton(icon: .swap, label: "Switch", action: weapon.switchWeapon) }
+            }
         }
         .opacity(settings.hud.opacity)
     }
@@ -244,6 +256,7 @@ struct SightView<Overlay: View>: View {
     let weapon: WeaponController
     let settings: GameSettings
     var isActive = false
+    var target: Color?
     @ViewBuilder var overlay: Overlay
 
     var body: some View {
@@ -254,7 +267,7 @@ struct SightView<Overlay: View>: View {
             }
             .scaleEffect(1 + (weapon.display.weapon.aimZoom - 1) * weapon.aim)
             ReticleView(style: settings.reticleStyle ?? weapon.display.weapon.reticle, color: settings.reticleColor.color,
-                        isActive: isActive, aim: weapon.aim)
+                        isActive: isActive, aim: weapon.aim, target: target)
         }
         .ignoresSafeArea()
     }

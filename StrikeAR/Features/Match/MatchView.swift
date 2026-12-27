@@ -34,7 +34,8 @@ struct MatchView: View {
 
     @ViewBuilder
     private func content(_ c: MatchController) -> some View {
-        SightView(scene: c.scene, weapon: c.weapon, settings: app.settings, isActive: c.isFiring) {
+        SightView(scene: c.scene, weapon: c.weapon, settings: app.settings, isActive: c.isFiring,
+                  target: c.targetLabel.map { $0.isFriendly ? Palette.friendly : Palette.damage }) {
             TrackingOverlay(scene: c.scene, names: c.names, showsDebug: app.showsDebugOverlay)
             if app.settings.showsSkeleton { SkeletonOverlay(scene: c.scene) }
         }
@@ -57,6 +58,11 @@ struct MatchView: View {
             } else if room.snapshot?.phase.isActive == true, !c.unlinked.isEmpty {
                 WarningBanner(message: "CANNOT LOCATE \(c.unlinked.joined(separator: ", ")). BOTH LOOK AT THE SAME AREA.", showsSettings: false)
             }
+            if let announcement = c.announcement {
+                Text(announcement).font(.display(20, weight: .black)).foregroundStyle(Palette.amber)
+                    .id(announcement).transition(.opacity.combined(with: .scale(scale: 1.15)))
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
             Spacer()
             HStack(alignment: .bottom, spacing: ui(26)) {
                 VStack(alignment: .leading, spacing: ui(4)) {
@@ -66,6 +72,7 @@ struct MatchView: View {
                 Spacer()
             }
         }
+        .animation(app.settings.reducedMotion ? nil : .easeOut(duration: 0.15), value: c.announcement)
         .padding(.horizontal, ui(20)).padding(.vertical, ui(10))
         .shadow(color: .black.opacity(0.6), radius: ui(2))
 
@@ -89,7 +96,7 @@ struct MatchView: View {
     }
 
     private var lowHealthGlow: Double {
-        guard let me = room.localState, me.isAlive, me.health <= 30 else { return 0 }
+        guard let me = room.localState, me.isAlive, me.health * 10 <= (room.snapshot?.config.maxHealth ?? 100) * 3 else { return 0 }
         return 0.35
     }
 
@@ -104,6 +111,9 @@ struct MatchView: View {
                         Text("\(s.alphaScore)").foregroundStyle(Team.alpha.color)
                         Text(":").foregroundStyle(Palette.muted)
                         Text("\(s.bravoScore)").foregroundStyle(Team.bravo.color)
+                    } else if room.snapshot?.config.mode == .gunGame {
+                        Text("WEAPON \(min(GameMode.ladder.count, (room.localState?.stats.eliminations ?? 0) + 1)) OF \(GameMode.ladder.count)")
+                            .foregroundStyle(Palette.amber)
                     } else {
                         Text("\(room.snapshot?.aliveCount ?? 0) IN PLAY").foregroundStyle(Palette.muted)
                     }
@@ -142,6 +152,7 @@ struct MatchView: View {
             case .countdown:
                 VStack(spacing: ui(6)) {
                     Text(snapshot.config.mode.displayName).font(.display(22)).foregroundStyle(Palette.amber)
+                    Text(snapshot.config.mode.summary).font(.label(15, weight: .bold))
                     Text("\(c.countdown ?? 0)").font(.numeric(96)).contentTransition(.numericText())
                 }
                 .shadow(color: .black, radius: ui(6)).allowsHitTesting(false)
@@ -159,20 +170,43 @@ struct MatchView: View {
                     TacticalButton("LEAVE MATCH", role: .quiet) { isConfirmingLeave = true }
                 }
             case .active where room.localState?.isAlive == false:
-                VStack(spacing: ui(10)) {
-                    Text("ELIMINATED").font(.display(40, weight: .black)).foregroundStyle(Palette.damage)
-                    if let wait = c.respawnIn {
-                        Text("BACK IN \(wait)").font(.numeric(24))
-                    } else {
-                        Text("SPECTATING").font(.display(20)).foregroundStyle(Palette.muted)
-                        Scoreboard(room: room, limit: 6).padding(ui(14)).frame(width: ui(340)).panel()
-                    }
-                }
-                .shadow(color: .black, radius: ui(5))
+                EliminatedPanel(room: room, controller: c)
             default:
                 EmptyView()
             }
         }
+    }
+}
+
+/// Who did it, when the player is back, and with which weapons.
+private struct EliminatedPanel: View {
+    let room: RoomSession
+    let controller: MatchController
+
+    var body: some View {
+        VStack(spacing: ui(8)) {
+            HStack(spacing: ui(14)) {
+                Text("ELIMINATED").font(.display(30, weight: .black)).foregroundStyle(Palette.damage)
+                if let wait = controller.respawnIn { Text("BACK IN \(wait)").font(.numeric(22)) }
+            }
+            if let by = controller.eliminatedBy {
+                HStack(spacing: ui(10)) {
+                    Text("BY \(by.shooter)").font(.display(18)).lineLimit(1)
+                    WeaponThumbnail(id: by.weapon.id).frame(width: ui(84), height: ui(34))
+                    Text(by.weapon.name).font(.label(15, weight: .bold)).foregroundStyle(Palette.amber)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if controller.respawnIn == nil {
+                Text("SPECTATING").font(.display(18)).foregroundStyle(Palette.muted)
+                Scoreboard(room: room, limit: 6)
+            } else if room.snapshot?.config.mode.usesLoadouts == true, let entry = room.localEntry {
+                Rectangle().fill(Palette.line).frame(height: 1)
+                WeaponStrip(loadout: Binding(get: { entry.loadout }, set: { controller.chooseNextLoadout($0) }))
+            }
+        }
+        .padding(ui(14)).frame(width: ui(560)).panel(opacity: 0.88)
+        .shadow(color: .black, radius: ui(5))
     }
 }
 

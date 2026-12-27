@@ -45,6 +45,8 @@ final class MatchRecord {
     var damageDealt: Int
     var damageReceived: Int
     var duration: Double
+    /// The default lets stores written by earlier versions open.
+    var bestStreak: Int = 0
 
     init(result: MatchResult, stats: PlayerStats, isVictory: Bool, playedAt: Date = .now) {
         self.playedAt = playedAt
@@ -58,7 +60,12 @@ final class MatchRecord {
         damageDealt = stats.damageDealt
         damageReceived = stats.damageReceived
         duration = result.playedDuration
+        bestStreak = stats.bestStreak
     }
+
+    var mode: GameMode? { GameMode(rawValue: modeRaw) }
+    var accuracy: Double { shotsFired > 0 ? Double(hits) / Double(shotsFired) : 0 }
+    var experience: Int { CareerLevel.experience(eliminations: eliminations, assists: assists, hits: hits, isVictory: isVictory) }
 }
 
 struct CareerSummary {
@@ -67,6 +74,10 @@ struct CareerSummary {
     var eliminations = 0
     var deaths = 0
     var accuracy = 0.0
+    var bestStreak = 0
+    var experience = 0
+
+    var level: CareerLevel { CareerLevel(experience: experience) }
 }
 
 @MainActor
@@ -102,6 +113,13 @@ final class PlayerStore {
         save()
     }
 
+    /// Newest first.
+    func recentMatches(limit: Int = 30) -> [MatchRecord] {
+        var request = FetchDescriptor<MatchRecord>(sortBy: [SortDescriptor(\.playedAt, order: .reverse)])
+        request.fetchLimit = limit
+        return (try? context.fetch(request)) ?? []
+    }
+
     func career() -> CareerSummary {
         let records = (try? context.fetch(FetchDescriptor<MatchRecord>())) ?? []
         var summary = CareerSummary()
@@ -113,6 +131,8 @@ final class PlayerStore {
             summary.deaths += r.deaths
             shots += r.shotsFired
             hits += r.hits
+            summary.bestStreak = max(summary.bestStreak, r.bestStreak)
+            summary.experience += r.experience
         }
         summary.accuracy = shots > 0 ? Double(hits) / Double(shots) : 0
         return summary

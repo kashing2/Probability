@@ -32,6 +32,8 @@ final class GameScene {
     private var simulatedCameraEntity: PerspectiveCamera?
     private var weapon: WeaponModel?
     private var models: [WeaponID: WeaponModel] = [:]
+    /// The weapon that should be in hand, even if its model is still loading.
+    private var shownWeapon: WeaponID?
     private var targets: [Int: TargetEntity] = [:]
     private let targetsRoot = AnchorEntity(world: SIMD3<Float>.zero)
     private var subscription: (any Cancellable)?
@@ -197,19 +199,32 @@ final class GameScene {
 
     // MARK: Weapon
 
-    /// Loads every model the player may use, so switching never stalls.
+    /// Loads every model the player may use next, so switching never stalls, and drops the others:
+    /// textures of all weapons together would take hundreds of megabytes.
     func preload(_ weapons: [WeaponID]) async {
         for id in weapons where models[id] == nil { models[id] = await WeaponModel.load(id) }
+        models = models.filter { weapons.contains($0.key) || $0.key == shownWeapon }
+        if let shownWeapon { showWeapon(shownWeapon) }
     }
 
     func showWeapon(_ id: WeaponID) {
-        guard let model = models[id], model !== weapon else { return }
+        shownWeapon = id
+        guard let model = models[id] else {
+            Task {
+                let model = await WeaponModel.load(id)
+                models[id] = models[id] ?? model
+                if shownWeapon == id { showWeapon(id) }
+            }
+            return
+        }
+        guard model !== weapon else { return }
         weapon?.root.removeFromParent()
         weapon = model
         weaponAnchor.addChild(model.root)
     }
 
     func hideWeapon() {
+        shownWeapon = nil
         weapon?.root.removeFromParent()
         weapon = nil
     }

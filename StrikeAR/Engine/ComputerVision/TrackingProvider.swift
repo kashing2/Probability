@@ -11,6 +11,8 @@ protocol TrackingProvider: AnyObject {
     func configure(players: Set<PlayerID>, spaces: [PlayerID: UUID], localPlayer: PlayerID?)
     /// Players whose phones can be located right now.
     var linkedPlayers: Set<PlayerID> { get }
+    /// Capture time of the camera picture on screen, a little before now.
+    var pictureTime: TimeInterval { get }
     /// Metres to the surface under a tracking-space point, when a depth sensor is available.
     func depth(at point: CGPoint) -> Double?
 }
@@ -40,5 +42,6 @@ final class SimulatedTracking: TrackingProvider {
         gate.finish()
     }
 
+    var pictureTime: TimeInterval { GameClock.now }
     func depth(at point: CGPoint) -> Double? { nil }
 }

@@ -6,6 +6,8 @@ struct ResultsView: View {
     let result: MatchResult
     @Environment(AppModel.self) private var app
     @State private var isRevealed = false
+    /// Level before and after this match; nil when it does not count.
+    @State private var levels: (before: CareerLevel, after: CareerLevel)?
 
     private var isVictory: Bool { room.playerID.map(result.isVictory) ?? false }
 
@@ -13,9 +15,13 @@ struct ResultsView: View {
         ScreenScaffold(title: headline) {
             Text(result.playedDuration.clockText).font(.numeric(20)).foregroundStyle(Palette.muted)
         } content: {
-            VStack(spacing: ui(12)) {
+            VStack(spacing: ui(10)) {
                 summary
-                table.padding(ui(14)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).panel()
+                HStack(alignment: .top, spacing: ui(12)) {
+                    table.padding(ui(14)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).panel()
+                    ScrollView { personal }.scrollIndicators(.hidden)
+                        .padding(ui(14)).frame(width: ui(250)).frame(maxHeight: .infinity).panel()
+                }
                 actions
             }
         }
@@ -57,10 +63,10 @@ struct ResultsView: View {
 
     private var table: some View {
         ScrollView {
-            Grid(alignment: .trailing, horizontalSpacing: ui(20), verticalSpacing: ui(9)) {
+            Grid(alignment: .trailing, horizontalSpacing: ui(14), verticalSpacing: ui(9)) {
                 GridRow {
                     Text("PLAYER").gridColumnAlignment(.leading)
-                    ForEach(["ELIM", "DEATHS", "ASSISTS", "ACC", "DEALT", "TAKEN"], id: \.self) { Text($0) }
+                    ForEach(["ELIM", "OUT", "ASSIST", "HIT", "DEALT", "STREAK"], id: \.self) { Text($0) }
                 }
                 .font(.label(12)).foregroundStyle(Palette.muted)
                 ForEach(Array(result.ranking.enumerated()), id: \.element.id) { index, player in
@@ -76,7 +82,7 @@ struct ResultsView: View {
                         Text("\(player.stats.assists)")
                         Text(player.stats.accuracy.formatted(.percent.precision(.fractionLength(0))))
                         Text("\(player.stats.damageDealt)")
-                        Text("\(player.stats.damageReceived)")
+                        Text("\(player.stats.bestStreak)")
                     }
                     .font(.numeric(17))
                     .foregroundStyle(player.id == room.playerID ? Palette.amber : Palette.warmWhite)
@@ -88,11 +94,44 @@ struct ResultsView: View {
         }
     }
 
+    /// Awards, experience and what became of the player's shots.
+    private var personal: some View {
+        VStack(alignment: .leading, spacing: ui(9)) {
+            if let levels {
+                LevelBadge(level: levels.after)
+                HStack {
+                    Text("+\(levels.after.experience - levels.before.experience) XP").font(.numeric(18)).foregroundStyle(Palette.amber)
+                    Spacer()
+                    if levels.after.level > levels.before.level { Text("LEVEL UP").font(.display(16)).foregroundStyle(Palette.success) }
+                }
+                Rectangle().fill(Palette.line).frame(height: 1)
+            }
+            ForEach(result.awards, id: \.award) { item in
+                HStack(spacing: ui(9)) {
+                    GameIconView(icon: .star).frame(width: ui(15), height: ui(15)).foregroundStyle(Palette.amber)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(item.award.displayName).font(.label(12)).foregroundStyle(Palette.muted)
+                        Text(name(item.player)).font(.display(16)).lineLimit(1)
+                    }
+                    Spacer(minLength: ui(6))
+                    Text(item.detail).font(.label(12, weight: .bold))
+                }
+                .foregroundStyle(item.player == room.playerID ? Palette.amber : Palette.warmWhite)
+                .accessibilityElement(children: .combine)
+            }
+            if app.shotLog.fired > 0 {
+                Rectangle().fill(Palette.line).frame(height: 1)
+                StatRow(label: "YOUR SHOTS", value: "\(app.shotLog.fired)")
+                StatRow(label: "ON TARGET", value: "\(app.shotLog.onTarget)", tint: Palette.success)
+                ForEach(app.shotLog.reasons, id: \.title) { StatRow(label: $0.title, value: "\($0.count)", tint: Palette.muted) }
+            }
+        }
+    }
+
     private var actions: some View {
         HStack(spacing: ui(12)) {
             TacticalButton("MAIN MENU", role: .quiet) { app.leaveRoom() }
             if room.isHost {
-                // Loadouts are changed in the lobby.
                 TacticalButton("LOBBY & LOADOUT", icon: .loadout) { room.returnToLobby() }
                 TacticalButton("PLAY AGAIN", icon: .reload, role: .primary) { room.startMatch() }.disabled(room.hostProblem != nil)
             } else {
@@ -107,7 +146,11 @@ struct ResultsView: View {
         guard !isRevealed else { return }
         app.audio.play(isVictory ? .victory : .defeat)
         if isVictory { app.haptics.play(.victory) }
-        if let id = room.playerID, !room.isSimulation { app.store.record(result, for: id) }
+        if let id = room.playerID, !room.isSimulation {
+            let before = app.store.career().level
+            app.store.record(result, for: id)
+            levels = (before, app.store.career().level)
+        }
         withAnimation(.easeOut(duration: 0.4)) { isRevealed = true }
     }
 }

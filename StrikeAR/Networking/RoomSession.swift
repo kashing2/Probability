@@ -221,6 +221,7 @@ final class RoomSession {
     // MARK: Host actions
 
     func setConfig(_ config: MatchConfig) { runHost { $0.setConfig(config) } }
+    func shuffleTeams() { runHost { $0.shuffleTeams() } }
     func rescan() { runHost { $0.rescan(now: GameClock.now) } }
     func skipLinking() { runHost { $0.skipLinking(now: GameClock.now) } }
     func kick(_ player: PlayerID) { runHost { $0.kick(player, now: GameClock.now) } }

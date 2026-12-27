@@ -53,6 +53,12 @@ final class CameraTracking: TrackingProvider {
         feed.receive(data, for: session)
     }
 
+    var pictureTime: TimeInterval {
+        let now = GameClock.now
+        guard let time = session?.currentFrame?.timestamp else { return now }
+        return min(now, max(now - 0.2, time))
+    }
+
     func depth(at point: CGPoint) -> Double? {
         guard let map = session?.currentFrame?.sceneDepth?.depthMap else { return nil }
         let mapper = CoordinateMapper(imageSize: imageSize, viewSize: imageSize, orientation: orientation)
