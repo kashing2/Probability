@@ -1,9 +1,9 @@
-"""Builds the four fictional game weapons and exports textured USDZ files.
+"""Builds the ten fictional game weapons and exports textured USDZ files.
 
 Purely cosmetic view models: outer shells only, with no internal mechanism.
 
     pip install bpy==5.1.2 numpy pillow
-    python Scripts/assets/generate_weapons.py --out StrikeAR/Resources/Models [--only vx4] [--preview DIR]
+    python Scripts/assets/generate_weapons.py --out StrikeAR/Resources/Models [--only vx4] [--preview DIR] [--thumbnails DIR]
 
 Blender axes: +Y is forward (muzzle), +Z is up. The origin is the eye point on the sight
 line, so the app can place every model the same way. Named nodes used by the app:
@@ -489,7 +489,247 @@ def build_p12(b):
     return (0, 0.137, top - 0.019)
 
 
-DESIGNS = {"vx4": build_vx4, "k9": build_k9, "raptor": build_raptor, "p12": build_p12}
+def optic(b, y0, y1, z, rail_top, radius=0.0135, front=0.0190):
+    """Tube sight on two rings. Its axis is just below the sight line."""
+    b.tube("Body", y0 + 0.030, y1 - 0.040, z, radius, "polymer")
+    b.tube("Body", y1 - 0.050, y1 - 0.024, z, radius, "polymer", radius_end=front)
+    b.tube("Body", y1 - 0.024, y1, z, front, "polymer", bore=front - 0.0024)
+    b.tube("Body", y1 - 0.016, y1 - 0.013, z, front - 0.0022, "glass")
+    b.tube("Body", y0, y0 + 0.032, z, radius + 0.0038, "polymer")
+    b.tube("Body", y0 - 0.002, y0 + 0.001, z, radius + 0.0012, "glass")
+    middle = (y0 + y1) / 2
+    b.box("Body", middle - 0.010, middle + 0.010, z + radius - 0.002, z + radius + 0.009, 0.014, "brushed", bevel=0.003)
+    for y in (y0 + 0.036, y1 - 0.066):
+        b.box("Body", y, y + 0.015, rail_top + 0.002, z - radius + 0.004, 0.022, "steel")
+        b.tube("Body", y, y + 0.015, z, radius + 0.0022, "steel")
+
+
+def build_triad(b):
+    # Compact burst rifle: the magazine sits behind the grip.
+    top = -0.036
+    b.prism("Body", [(-0.235, top - 0.092), (-0.150, top - 0.080), (-0.050, top - 0.066), (0.120, top - 0.058), (0.170, top - 0.040),
+                     (0.170, top - 0.008), (0.150, top), (-0.215, top), (-0.235, top - 0.014)], 0.044, "olive", taper=0.66, bevel=0.004)
+    b.box("Body", -0.247, -0.233, top - 0.096, top - 0.004, 0.040, "rubber", bevel=0.004)
+    for side in (-1, 1):
+        b.prism("Body", [(-0.200, top - 0.060), (-0.120, top - 0.052), (-0.106, top - 0.030), (-0.200, top - 0.030)], 0.003, "polymer",
+                x=side * 0.0205)
+        for i in range(4):
+            y = 0.052 + i * 0.024
+            b.prism("Body", [(y, top - 0.044), (y + 0.013, top - 0.044), (y + 0.021, top - 0.022), (y + 0.008, top - 0.022)], 0.0025,
+                    "rubber", x=side * 0.0195, bevel=0.0006)
+    b.rail("Body", -0.120, 0.160, top + 0.001)
+    ejection_port(b, -0.108, -0.066, top - 0.026, top - 0.013, 0.0182)
+    lever(b, -0.030, top - 0.050, 0.044)
+    # Angled fore-end with a hand stop.
+    b.prism("Body", [(0.060, top - 0.058), (0.160, top - 0.050), (0.166, top - 0.064), (0.150, top - 0.080), (0.070, top - 0.076)], 0.034,
+            "polymer", bevel=0.004)
+    b.ribs("Body", 0.078, 0.140, top - 0.074, top - 0.062, 0.0355, 5, "rubber", lean=0.004, thickness=0.007)
+    b.tube("Body", 0.165, 0.250, top - 0.024, 0.0095, "steel")
+    b.tube("Body", 0.236, 0.300, top - 0.024, 0.0145, "steel", bore=0.0085)
+    for y in (0.250, 0.264, 0.278):
+        b.prism("Body", [(y, top - 0.036), (y + 0.006, top - 0.036), (y + 0.010, top - 0.012), (y + 0.004, top - 0.012)], 0.0300, "rubber",
+                bevel=0.0005)
+    grip(b, 0.004, top - 0.060, 0.086, 0.022)
+    trigger_guard(b, 0.004, 0.058, top - 0.060)
+    reflex_sight(b, 0.010, 0.0, top + 0.004)
+    b.prism("Magazine", [(-0.150, top - 0.074), (-0.098, top - 0.068), (-0.092, top - 0.140), (-0.082, top - 0.186), (-0.134, top - 0.194),
+                         (-0.145, top - 0.140)], 0.025, "steel", bevel=0.0025)
+    b.ribs("Magazine", -0.132, -0.104, top - 0.170, top - 0.100, 0.0268, 3, "rubber", lean=-0.010)
+    b.prism("Magazine", [(-0.138, top - 0.186), (-0.080, top - 0.178), (-0.078, top - 0.190), (-0.137, top - 0.200)], 0.030, "rubber")
+    b.box("Bolt", 0.020, 0.040, top - 0.018, top - 0.009, 0.056, "brushed", bevel=0.002)
+    return (0, 0.300, top - 0.024)
+
+
+def build_breach(b):
+    # Heavy short-range shotgun with a box magazine and a ribbed sliding fore-end.
+    top = -0.038
+    b.prism("Body", [(-0.120, top - 0.054), (0.120, top - 0.054), (0.140, top - 0.038), (0.140, top - 0.006), (0.126, top), (-0.100, top),
+                     (-0.120, top - 0.016)], 0.046, "steel", taper=0.8, bevel=0.003)
+    for side in (-1, 1):
+        b.prism("Body", [(-0.095, top - 0.046), (0.010, top - 0.046), (0.022, top - 0.030), (-0.095, top - 0.030)], 0.003, "panel",
+                x=side * 0.0220)
+        for i in range(4):
+            b.tube("Body", -0.070 + i * 0.026, -0.052 + i * 0.026, top - 0.014, 0.0050, "brass", x=side * 0.0240, sides=18)
+            b.tube("Body", -0.052 + i * 0.026, -0.048 + i * 0.026, top - 0.014, 0.0051, "rubber", x=side * 0.0240, sides=18)
+    ejection_port(b, 0.040, 0.100, top - 0.034, top - 0.016, 0.0216)
+    lever(b, -0.030, top - 0.050, 0.047)
+    b.rail("Body", -0.080, 0.130, top + 0.001)
+    b.tube("Body", 0.130, 0.400, top - 0.018, 0.0135, "steel", bore=0.0105)
+    b.tube("Body", 0.130, 0.360, top - 0.047, 0.0120, "steel")
+    b.tube("Body", 0.352, 0.372, top - 0.047, 0.0135, "brushed")
+    b.box("Body", 0.340, 0.356, top - 0.052, top - 0.010, 0.018, "steel", bevel=0.002)
+    for i in range(9):
+        b.box("Body", 0.150 + i * 0.021, 0.163 + i * 0.021, top - 0.005, top - 0.001, 0.012, "steel", bevel=0.0006)
+    b.prism("Body", [(0.170, top - 0.070), (0.300, top - 0.066), (0.312, top - 0.052), (0.306, top - 0.030), (0.170, top - 0.030)], 0.040,
+            "sand", bevel=0.005)
+    b.ribs("Body", 0.184, 0.290, top - 0.064, top - 0.034, 0.0425, 9, "rubber", lean=0.003, thickness=0.006)
+    b.prism("Body", [(-0.270, top - 0.110), (-0.250, top - 0.112), (-0.120, top - 0.056), (-0.110, top - 0.008), (-0.270, top - 0.018)], 0.034,
+            "sand", bevel=0.005)
+    b.box("Body", -0.284, -0.268, top - 0.114, top - 0.014, 0.036, "rubber", bevel=0.004)
+    grip(b, -0.056, top - 0.050, 0.094, 0.030, width=0.033, surface="sand")
+    trigger_guard(b, -0.056, 0.006, top - 0.054)
+    reflex_sight(b, 0.010, 0.0, top + 0.004)
+    b.prism("Magazine", [(0.034, top - 0.050), (0.112, top - 0.050), (0.116, top - 0.150), (0.038, top - 0.156)], 0.032, "polymer", bevel=0.003)
+    b.ribs("Magazine", 0.046, 0.094, top - 0.140, top - 0.070, 0.0338, 4, "rubber", thickness=0.006)
+    b.prism("Magazine", [(0.030, top - 0.148), (0.121, top - 0.142), (0.121, top - 0.156), (0.030, top - 0.163)], 0.037, "rubber")
+    b.box("Bolt", 0.060, 0.080, top - 0.030, top - 0.020, 0.064, "brushed", bevel=0.002)
+    b.box("Bolt", 0.064, 0.077, top - 0.032, top - 0.018, 0.070, "rubber", bevel=0.002)
+    return (0, 0.400, top - 0.018)
+
+
+def build_atlas(b):
+    # Support weapon: deep receiver, shrouded barrel and a large ammunition box.
+    top = -0.040
+    b.prism("Body", [(-0.140, top - 0.070), (0.150, top - 0.070), (0.170, top - 0.050), (0.170, top - 0.006), (0.156, top), (-0.120, top),
+                     (-0.140, top - 0.020)], 0.050, "steel", taper=0.78, bevel=0.003)
+    b.prism("Body", [(-0.100, top + 0.001), (0.060, top + 0.001), (0.078, top - 0.010), (-0.112, top - 0.010)], 0.044, "panel", bevel=0.002)
+    for side in (-1, 1):
+        b.prism("Body", [(-0.110, top - 0.060), (0.030, top - 0.060), (0.046, top - 0.036), (-0.110, top - 0.036)], 0.003, "panel",
+                x=side * 0.0245)
+        for y in (-0.096, 0.020):
+            b.pin("Body", y, top - 0.048, 0.054, 0.0036, "brushed")
+    ejection_port(b, 0.060, 0.116, top - 0.036, top - 0.020, 0.0226)
+    lever(b, -0.050, top - 0.064, 0.051)
+    b.rail("Body", -0.080, 0.300, top + 0.003)
+    b.prism("Body", [(0.170, top - 0.058), (0.330, top - 0.052), (0.345, top - 0.040), (0.345, top - 0.004), (0.170, top - 0.001)], 0.046, "olive",
+            taper=0.7, bevel=0.003)
+    b.ribs("Body", 0.188, 0.312, top - 0.044, top - 0.014, 0.0480, 6, "rubber", lean=0.012, thickness=0.011)
+    b.tube("Body", 0.340, 0.520, top - 0.026, 0.0130, "steel", radius_end=0.0115)
+    for i in range(7):
+        b.tube("Body", 0.356 + i * 0.017, 0.364 + i * 0.017, top - 0.026, 0.0150, "brushed")
+    b.tube("Body", 0.505, 0.566, top - 0.026, 0.0165, "steel", radius_end=0.0195, bore=0.0120)
+    # Folded legs and a side handle.
+    for side in (-1, 1):
+        b.tube("Body", 0.190, 0.350, top - 0.066, 0.0055, "steel", x=side * 0.0165, sides=16)
+        b.tube("Body", 0.178, 0.204, top - 0.066, 0.0072, "rubber", x=side * 0.0165, sides=16)
+    b.box("Body", 0.330, 0.352, top - 0.072, top - 0.046, 0.044, "steel", bevel=0.002)
+    b.prism("Body", [(-0.300, top - 0.112), (-0.280, top - 0.114), (-0.140, top - 0.068), (-0.130, top - 0.010), (-0.300, top - 0.012)], 0.036,
+            "olive", bevel=0.005)
+    b.box("Body", -0.315, -0.298, top - 0.118, top - 0.008, 0.038, "rubber", bevel=0.004)
+    grip(b, -0.066, top - 0.066, 0.092, 0.026, width=0.032, surface="olive")
+    trigger_guard(b, -0.066, -0.006, top - 0.070)
+    reflex_sight(b, 0.020, 0.0, top + 0.006)
+    b.prism("Magazine", [(0.012, top - 0.068), (0.120, top - 0.068), (0.128, top - 0.084), (0.128, top - 0.172), (0.118, top - 0.182),
+                         (0.012, top - 0.182), (0.004, top - 0.172), (0.004, top - 0.084)], 0.066, "olive", bevel=0.005)
+    b.box("Magazine", 0.018, 0.114, top - 0.160, top - 0.100, 0.069, "polymer", bevel=0.003)
+    b.ribs("Magazine", 0.028, 0.096, top - 0.154, top - 0.106, 0.0705, 5, "rubber", thickness=0.007)
+    # The start of a belt, showing that the box is loaded.
+    for i in range(5):
+        b.tube("Magazine", 0.040, 0.082, top - 0.066 + i * 0.0095, 0.0042, "brass", x=-0.0275 + i * 0.0006, sides=14)
+    b.box("Bolt", 0.034, 0.054, top - 0.028, top - 0.018, 0.070, "brushed", bevel=0.002)
+    return (0, 0.566, top - 0.026)
+
+
+def build_lynx(b):
+    # Slim marksman rifle with a mid-power sight.
+    top = -0.046
+    b.prism("Body", [(-0.120, top - 0.044), (0.130, top - 0.044), (0.148, top - 0.030), (0.148, top - 0.005), (0.136, top), (-0.106, top),
+                     (-0.120, top - 0.012)], 0.038, "brushed", taper=0.76, bevel=0.0022)
+    b.prism("Body", [(-0.080, top - 0.078), (0.050, top - 0.078), (0.088, top - 0.062), (0.104, top - 0.044), (-0.096, top - 0.044)], 0.034,
+            "polymer", bevel=0.0025)
+    for y in (-0.082, 0.044, 0.088):
+        b.pin("Body", y, top - 0.054, 0.0365, 0.0040, "steel")
+    ejection_port(b, 0.046, 0.098, top - 0.030, top - 0.016, 0.0172)
+    lever(b, -0.042, top - 0.052, 0.039)
+    b.rail("Body", -0.095, 0.330, top + 0.001)
+    b.prism("Body", [(0.148, top - 0.044), (0.350, top - 0.038), (0.366, top - 0.030), (0.366, top - 0.004), (0.148, top)], 0.036, "sand",
+            taper=0.66, bevel=0.003)
+    for side in (-1, 1):
+        for i in range(5):
+            y = 0.168 + i * 0.036
+            b.prism("Body", [(y, top - 0.030), (y + 0.022, top - 0.030), (y + 0.028, top - 0.014), (y + 0.006, top - 0.014)], 0.003, "rubber",
+                    x=side * 0.0160, bevel=0.0007)
+    b.tube("Body", 0.360, 0.500, top - 0.022, 0.0088, "steel")
+    b.prism("Body", [(0.492, top - 0.033), (0.544, top - 0.031), (0.544, top - 0.013), (0.492, top - 0.011)], 0.028, "steel", bevel=0.004)
+    for y in (0.502, 0.516, 0.530):
+        b.prism("Body", [(y, top - 0.030), (y + 0.005, top - 0.030), (y + 0.008, top - 0.014), (y + 0.003, top - 0.014)], 0.0288, "rubber",
+                bevel=0.0005)
+    b.tube("Body", 0.538, 0.546, top - 0.022, 0.0092, "rubber", bore=0.0078)
+    b.tube("Body", -0.180, -0.110, top - 0.022, 0.0125, "steel")
+    b.prism("Body", [(-0.275, top - 0.100), (-0.255, top - 0.102), (-0.170, top - 0.052), (-0.140, top - 0.044), (-0.140, top - 0.010),
+                     (-0.275, top - 0.006)], 0.030, "sand", bevel=0.004)
+    b.prism("Body", [(-0.236, top - 0.008), (-0.160, top - 0.010), (-0.166, top + 0.008), (-0.230, top + 0.008)], 0.028, "rubber", bevel=0.004)
+    b.box("Body", -0.288, -0.273, top - 0.106, top - 0.002, 0.033, "rubber", bevel=0.003)
+    grip(b, -0.054, top - 0.074, 0.090, 0.026)
+    trigger_guard(b, -0.054, 0.006, top - 0.076)
+    optic(b, -0.075, 0.130, -0.003, top + 0.004)
+    b.prism("Magazine", [(0.014, top - 0.070), (0.074, top - 0.070), (0.082, top - 0.148), (0.022, top - 0.154)], 0.025, "steel", bevel=0.0025)
+    b.ribs("Magazine", 0.030, 0.060, top - 0.138, top - 0.090, 0.0266, 3, "rubber", lean=-0.005, thickness=0.006)
+    b.prism("Magazine", [(0.016, top - 0.146), (0.086, top - 0.140), (0.087, top - 0.152), (0.017, top - 0.160)], 0.029, "rubber")
+    b.box("Bolt", 0.034, 0.050, top - 0.026, top - 0.016, 0.058, "steel", bevel=0.002)
+    return (0, 0.546, top - 0.022)
+
+
+def build_magnus(b):
+    # Oversized sidearm with a slab-sided slide.
+    top = -0.016
+    b.prism("Body", [(-0.090, top - 0.062), (0.146, top - 0.062), (0.158, top - 0.050), (0.158, top - 0.036), (-0.090, top - 0.036)], 0.034,
+            "polymer", bevel=0.0025)
+    b.box("Body", 0.066, 0.150, top - 0.068, top - 0.060, 0.024, "polymer")
+    b.ribs("Body", 0.074, 0.140, top - 0.073, top - 0.067, 0.022, 6, "polymer", thickness=0.006)
+    b.tube("Body", 0.140, 0.176, top - 0.022, 0.0120, "brushed", bore=0.0088)
+    grip(b, -0.030, top - 0.058, 0.102, 0.028, width=0.034, depth=0.054)
+    trigger_guard(b, -0.030, 0.046, top - 0.060, drop=0.034)
+    for y in (0.034, -0.058):
+        b.pin("Body", y, top - 0.050, 0.036, 0.0040, "brushed")
+    b.box("Body", -0.014, 0.012, top - 0.042, top - 0.037, 0.0360, "steel", bevel=0.0006)
+    b.prism("Bolt", [(-0.096, top - 0.037), (0.152, top - 0.037), (0.164, top - 0.026), (0.160, top - 0.003), (0.150, top), (-0.088, top),
+                     (-0.096, top - 0.010)], 0.033, "brushed", taper=0.62, bevel=0.0022)
+    b.ribs("Bolt", -0.082, -0.044, top - 0.033, top - 0.005, 0.0326, 6, "rubber", lean=0.006, thickness=0.0036)
+    for side in (-1, 1):
+        for i in range(3):
+            y = 0.066 + i * 0.026
+            b.prism("Bolt", [(y, top - 0.026), (y + 0.014, top - 0.026), (y + 0.020, top - 0.012), (y + 0.006, top - 0.012)], 0.003, "rubber",
+                    x=side * 0.0128, bevel=0.0006)
+    ejection_port(b, 0.006, 0.048, top - 0.022, top - 0.008, 0.0128, part="Bolt")
+    b.box("Bolt", -0.101, -0.095, top - 0.026, top - 0.008, 0.011, "steel", bevel=0.001)
+    for x in (-0.0072, 0.0072):
+        b.box("Bolt", -0.084, -0.074, top - 0.001, 0.000, 0.0064, "steel", x=x, bevel=0.0006)
+        b.box("Bolt", -0.0848, -0.0838, -0.0066, -0.0038, 0.0026, "dot", x=x, bevel=0.0)
+    b.box("Bolt", 0.140, 0.148, top - 0.001, -0.001, 0.0044, "steel", bevel=0.0005)
+    b.box("Bolt", 0.1393, 0.1402, -0.0058, -0.0030, 0.0026, "dot", bevel=0.0)
+    b.prism("Magazine", [(-0.044, top - 0.148), (-0.090, top - 0.148), (-0.094, top - 0.166), (-0.042, top - 0.164)], 0.037, "rubber", bevel=0.003)
+    b.prism("Magazine", [(-0.040, top - 0.080), (-0.074, top - 0.080), (-0.088, top - 0.156), (-0.054, top - 0.156)], 0.024, "steel")
+    return (0, 0.176, top - 0.022)
+
+
+def build_wasp(b):
+    # Tiny automatic sidearm with a long magazine and a front grip.
+    top = -0.028
+    b.prism("Body", [(-0.090, top - 0.048), (0.100, top - 0.050), (0.124, top - 0.036), (0.124, top - 0.006), (0.112, top), (-0.080, top),
+                     (-0.090, top - 0.012)], 0.036, "steel", taper=0.74, bevel=0.003)
+    for side in (-1, 1):
+        b.prism("Body", [(-0.072, top - 0.040), (0.020, top - 0.041), (0.032, top - 0.024), (-0.072, top - 0.022)], 0.0025, "sand",
+                x=side * 0.0160)
+        for i in range(3):
+            y = 0.050 + i * 0.020
+            b.prism("Body", [(y, top - 0.036), (y + 0.010, top - 0.036), (y + 0.016, top - 0.018), (y + 0.006, top - 0.018)], 0.0025, "rubber",
+                    x=side * 0.0156, bevel=0.0005)
+    ejection_port(b, 0.000, 0.034, top - 0.020, top - 0.009, 0.0150)
+    lever(b, -0.040, top - 0.040, 0.037)
+    b.rail("Body", -0.060, 0.100, top + 0.001)
+    b.tube("Body", 0.118, 0.150, top - 0.022, 0.0080, "steel")
+    b.tube("Body", 0.140, 0.184, top - 0.022, 0.0128, "steel", bore=0.0072)
+    for y in (0.150, 0.160, 0.170):
+        b.tube("Body", y, y + 0.004, top - 0.022, 0.0137, "brushed")
+    b.prism("Body", [(0.058, top - 0.048), (0.090, top - 0.048), (0.082, top - 0.104), (0.056, top - 0.104)], 0.025, "sand", bevel=0.005)
+    b.box("Body", 0.060, 0.082, top - 0.098, top - 0.060, 0.028, "rubber", bevel=0.003)
+    grip(b, -0.022, top - 0.044, 0.084, 0.018, width=0.030, depth=0.046, surface="sand")
+    trigger_guard(b, -0.022, 0.036, top - 0.048)
+    # Folded brace.
+    b.box("Body", -0.104, -0.088, top - 0.044, top - 0.004, 0.030, "rubber", bevel=0.003)
+    for side in (-1, 1):
+        b.tube("Body", -0.096, 0.040, top - 0.046, 0.0032, "steel", x=side * 0.0195, sides=14)
+    reflex_sight(b, 0.000, 0.0, top + 0.004)
+    b.prism("Magazine", [(-0.030, top - 0.110), (-0.062, top - 0.110), (-0.084, top - 0.214), (-0.052, top - 0.214)], 0.021, "steel", bevel=0.002)
+    b.ribs("Magazine", -0.074, -0.056, top - 0.196, top - 0.140, 0.0225, 3, "rubber", lean=0.006, thickness=0.004)
+    b.prism("Magazine", [(-0.047, top - 0.208), (-0.088, top - 0.208), (-0.091, top - 0.220), (-0.049, top - 0.220)], 0.028, "rubber")
+    b.box("Bolt", 0.020, 0.034, top - 0.012, top - 0.004, 0.048, "brushed", bevel=0.002)
+    return (0, 0.184, top - 0.022)
+
+
+DESIGNS = {"vx4": build_vx4, "k9": build_k9, "raptor": build_raptor, "p12": build_p12, "triad": build_triad, "breach": build_breach,
+           "atlas": build_atlas, "lynx": build_lynx, "magnus": build_magnus, "wasp": build_wasp}
 
 
 # ---------------------------------------------------------------- baking and export
@@ -584,7 +824,40 @@ def render_preview(path, camera_location, look_at, lens):
     bpy.ops.render.render(write_still=True)
 
 
-def generate(name, out, preview):
+def render_thumbnail(path, objects):
+    """Side view on a transparent background, for the weapon lists. Muzzle to the right."""
+    scene = bpy.context.scene
+    world = bpy.data.worlds.new("w")
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs[0].default_value = (0.32, 0.35, 0.40, 1)
+    scene.world = world
+    for location, energy, size in (((1.0, 0.0, 1.0), 26, 0.6), ((0.8, 0.9, -0.2), 10, 0.5), ((0.6, -0.9, 0.3), 10, 0.5)):
+        light = bpy.data.objects.new("l", bpy.data.lights.new("l", "AREA"))
+        light.data.energy, light.data.size = energy, size
+        light.location = location
+        light.rotation_euler = (Vector((0, 0.1, -0.06)) - Vector(location)).to_track_quat("-Z", "Y").to_euler()
+        scene.collection.objects.link(light)
+    corners = [obj.matrix_world @ Vector(c) for obj in objects for c in obj.bound_box]
+    ys, zs = [c.y for c in corners], [c.z for c in corners]
+    camera = bpy.data.objects.new("c", bpy.data.cameras.new("c"))
+    camera.data.type = "ORTHO"
+    # A shared minimum scale keeps a pistol smaller than a rifle.
+    camera.data.ortho_scale = max(0.62, (max(ys) - min(ys)) * 1.03, (max(zs) - min(zs)) * 2.5 * 1.05)
+    camera.location = (2, (min(ys) + max(ys)) / 2, (min(zs) + max(zs)) / 2)
+    camera.rotation_euler = (math.pi / 2, 0, math.pi / 2)
+    scene.collection.objects.link(camera)
+    scene.camera = camera
+    scene.render.resolution_x, scene.render.resolution_y = 600, 240
+    scene.render.film_transparent = True
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGBA"
+    scene.cycles.samples = 64
+    scene.cycles.use_denoising = False
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+
+
+def generate(name, out, preview, thumbnails):
     reset()
     builder = Builder()
     muzzle = DESIGNS[name](builder)
@@ -611,6 +884,9 @@ def generate(name, out, preview):
                               export_animation=False, export_lights=False, export_cameras=False,
                               triangulate_meshes=True, root_prim_path="/" + name.upper())
         print(f"{name}: {triangles} triangles, {os.path.getsize(path) / 1e6:.1f} MB")
+        if thumbnails:
+            os.makedirs(thumbnails, exist_ok=True)
+            render_thumbnail(os.path.abspath(os.path.join(thumbnails, f"thumb_{name}.png")), objects)
         if preview:
             os.makedirs(preview, exist_ok=True)
             render_preview(os.path.join(preview, f"{name}_side.png"), (0.95, 0.35, 0.12), (0, 0.09, -0.075), 38)
@@ -621,8 +897,9 @@ if __name__ == "__main__":
     parser.add_argument("--out", default="StrikeAR/Resources/Models")
     parser.add_argument("--only", choices=DESIGNS)
     parser.add_argument("--preview")
+    parser.add_argument("--thumbnails", help="folder for the side views in the weapon lists")
     parser.add_argument("--texture-size", type=int, default=TEXTURE_SIZE)
     options = parser.parse_args()
     TEXTURE_SIZE = options.texture_size
     for design in [options.only] if options.only else DESIGNS:
-        generate(design, options.out, options.preview)
+        generate(design, options.out, options.preview, options.thumbnails)
