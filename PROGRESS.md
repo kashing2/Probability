@@ -21,6 +21,10 @@ Last updated 2026-12-27.
 | Skeleton overlay | Yes | Yes, Xcode 26.6 | Smoothing passed on Linux, drawing seen in the Simulator | Required |
 | Damage direction | Yes | Yes, Xcode 26.6 | Angles passed on Linux, arrow seen in the Simulator | Required |
 | Recorded gunfire | Yes | Yes, Xcode 26.6 | Files bundled and readable | Required |
+| Trigger on touch-down, weapon character | Yes | Yes, Xcode 26.6 | Short tap and held fire passed in the Simulator | Required |
+| Coins, attachments, paint | Yes | Yes, Xcode 26.6 | Rules passed on Linux, buying and storage in the Simulator | Required |
+| Skills | Yes | Yes, Xcode 26.6 | Rules passed on Linux. Not used in a UI test | Required |
+| Solo raids, nine enemies, two bosses | Yes | Yes, Xcode 26.6 | Full raids with a simulated player on Linux, screens and models in the Simulator | Required |
 | Camera, Vision and depth pipeline | Yes | Yes, Xcode 26.6 | No | Required |
 | 3D weapons, effects, training scene | Yes | Yes, Xcode 26.6 | Passed in the Simulator | Required |
 | Linking phones once for several matches | Yes | Yes, Xcode 26.6 | Room and matching logic passed on Linux | Required |
@@ -32,13 +36,13 @@ Last updated 2026-12-27.
 
 ## What actually ran
 
-[CI run 52141433366](https://github.com/kashing2/Probability/actions/runs/52141433366), commit 14f4b5f,
-version 0.2.0: new hit timing, ten weapons, Gun Game, new lobby, armory, results and career.
+[CI run 52168043937](https://github.com/kashing2/Probability/actions/runs/52168043937), commit b8b381a,
+version 0.3.0: trigger on touch-down, coins, attachments, skills and solo raids.
 
-- Game logic on Linux: 123 tests, 0 failures.
+- Game logic on Linux: 161 tests, 0 failures.
 - Release build for iPhone and iPad, unsigned: succeeded. An unsigned IPA was produced.
-- iPhone 17 Pro Max, iPad Pro 13-inch, iPad mini and iPhone SE Simulators, each: 8 app tests and 4 UI tests passed,
-  including a bot match, a rematch and the start of a gun game.
+- iPhone 17 Pro Max, iPad mini and iPhone SE Simulators, each: 12 app tests and 7 UI tests passed.
+- iPad Pro 13-inch: not tested in this version yet. GitHub had no free Mac for it. Version 0.2.0 passed there.
 - Open: on commit 6a7ed06 the iPhone SE Simulator stood still for 60 seconds after leaving CAREER, and the
   next test could not close the app. It did not happen again on 14f4b5f, in one run. The cause is not proven.
 - On commit e1088ea the app was aborted once at launch in the iPad mini Simulator, while the main thread
@@ -50,7 +54,7 @@ Nothing in this version has been tried on a real device yet.
 
 ## Next
 
-- Reported from a phone: the weapon fires on release instead of on touch. Not reproduced in the Simulator, not
-  fixed yet.
+- Reported from a phone: the weapon fires on release instead of on touch. The trigger was replaced with a direct
+  touch view. Only a phone can confirm the fix.
 
 Sign and install the IPA, then work through [DEVICE_TEST_CHECKLIST.md](DEVICE_TEST_CHECKLIST.md).
