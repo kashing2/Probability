@@ -40,8 +40,10 @@ final class AppModel {
     init() {
         let isUITest = RuntimeEnvironment.isUITest
         store = PlayerStore(inMemory: isUITest)
-        progress = PlayerProgress.decode(store.profile.progressData)
+        var progress = PlayerProgress.decode(store.profile.progressData)
+        // Something to spend in the armory tests.
         if isUITest { progress.earn(2000) }
+        self.progress = progress
         settings = isUITest ? GameSettings() : GameSettings.decode(UserDefaults.standard.data(forKey: Self.settingsKey))
         if isUITest {
             let isFirstRun = ProcessInfo.processInfo.arguments.contains("-firstRun")
