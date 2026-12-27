@@ -36,6 +36,7 @@ struct WeaponShowcase: UIViewRepresentable {
             #else
             let view = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
             #endif
+            view.environment.lighting.intensityExponent = 1.5
             view.environment.background = .color(UIColor(red: 0.035, green: 0.043, blue: 0.055, alpha: 1))
             let world = AnchorEntity(world: SIMD3<Float>.zero)
             let center: SIMD3<Float> = [0, 1.3, 0]
@@ -77,7 +78,7 @@ struct WeaponShowcase: UIViewRepresentable {
                 let bounds = model.root.visualBounds(relativeTo: model.root)
                 model.root.position = -bounds.center
                 pivot.addChild(model.root)
-                pivot.scale = SIMD3(repeating: min(1.6, 0.62 / max(0.1, bounds.extents.z)))
+                pivot.scale = SIMD3(repeating: min(1.6, 0.5 / max(0.1, bounds.extents.z)))
             }
         }
 

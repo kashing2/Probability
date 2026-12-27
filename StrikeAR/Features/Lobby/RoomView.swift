@@ -252,7 +252,7 @@ private struct MatchConfigEditor: View {
                 ForEach([[GameMode.freeForAll, .teamDeathmatch], [.gunGame, .lastPlayerStanding]], id: \.self) { pair in
                     GridRow {
                         ForEach(pair, id: \.self) { mode in
-                            TacticalButton(mode.displayName, role: mode == config.mode ? .primary : .quiet, height: 40) { update { $0.mode = mode } }
+                            TacticalButton(mode == .lastPlayerStanding ? "LAST STANDING" : mode.displayName, role: mode == config.mode ? .primary : .quiet, height: 40) { update { $0.mode = mode } }
                                 .accessibilityAddTraits(mode == config.mode ? .isSelected : [])
                         }
                     }

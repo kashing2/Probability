@@ -28,7 +28,7 @@ final class AssetTests: XCTestCase {
 
     func testEveryWeaponHasAPicture() throws {
         for id in WeaponID.allCases {
-            let image = try XCTUnwrap(UIImage(named: "thumb_\(id.rawValue)"), "\(id) has no picture")
+            let image = try XCTUnwrap(WeaponThumbnail.picture(id), "\(id) has no picture")
             XCTAssertGreaterThan(image.size.width, image.size.height)
         }
     }

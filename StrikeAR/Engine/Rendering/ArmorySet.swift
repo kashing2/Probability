@@ -40,9 +40,9 @@ enum ArmorySet {
             light.look(at: target, from: target + offset, relativeTo: nil)
             return light
         }
-        return [spot([1.1, 1.5, 1.2], UIColor(red: 1, green: 0.88, blue: 0.72, alpha: 1), 9000),
-                spot([-1.5, 0.9, -0.9], UIColor(red: 0.62, green: 0.78, blue: 1, alpha: 1), 8000),
-                spot([-0.6, -0.4, 1.4], .white, 2500)]
+        return [spot([1.1, 1.5, 1.2], UIColor(red: 1, green: 0.88, blue: 0.72, alpha: 1), 26000),
+                spot([-1.5, 0.9, -0.9], UIColor(red: 0.62, green: 0.78, blue: 1, alpha: 1), 20000),
+                spot([-0.6, -0.4, 1.4], .white, 9000)]
     }
 
     /// Soft-box style reflections for metal, drawn as an equirectangular image.

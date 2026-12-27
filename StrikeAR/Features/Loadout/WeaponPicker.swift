@@ -1,12 +1,18 @@
 import StrikeCore
 import SwiftUI
+import UIKit
 
 /// Side view rendered from the 3D model, muzzle to the right.
 struct WeaponThumbnail: View {
     let id: WeaponID
 
+    /// The pictures are plain files. `Image(_:)` only finds asset catalogs and would show nothing.
+    static func picture(_ id: WeaponID) -> UIImage? { UIImage(named: "thumb_\(id.rawValue)") }
+
     var body: some View {
-        Image("thumb_\(id.rawValue)").resizable().scaledToFit().accessibilityHidden(true)
+        if let picture = Self.picture(id) {
+            Image(uiImage: picture).resizable().scaledToFit().accessibilityHidden(true)
+        }
     }
 }
 
@@ -135,9 +141,9 @@ struct ArmoryView: View {
                         loadout = loadout.equipping(id, in: slot)
                     }
                 }
-                .frame(width: ui(270))
+                .frame(width: ui(250))
                 Spacer()
-                WeaponDetails(weapon: WeaponCatalog.standard[loadout[slot]]).frame(width: ui(250))
+                WeaponDetails(weapon: WeaponCatalog.standard[loadout[slot]]).frame(width: ui(236))
             }
             .padding(.vertical, ui(14)).padding(.horizontal, ui(20))
         }
