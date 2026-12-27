@@ -50,10 +50,20 @@ jobs:
         run: Scripts/generate-project.sh
       - name: Resolve packages
         run: xcodebuild -resolvePackageDependencies -project StrikeAR.xcodeproj -scheme StrikeAR
-      - name: Build for simulator
-        run: Scripts/build-simulator.sh --build-only
       - name: Build unsigned for device
         run: Scripts/build-device.sh
+      - name: Package unsigned IPA
+        run: Scripts/package-unsigned-ipa.sh
+      # Before the tests, so a failing test does not withhold a build that compiled.
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: StrikeAR-unsigned-ipa
+          path: build/unsigned/StrikeAR-unsigned.ipa
+          retention-days: 7
+          if-no-files-found: error
+      - name: Build for simulator
+        run: Scripts/build-simulator.sh --build-only
       - name: Unit and UI tests
         run: Scripts/build-simulator.sh
       - name: Report errors

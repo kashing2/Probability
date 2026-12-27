@@ -18,6 +18,7 @@ open StrikeAR.xcodeproj
 | `Scripts/test-core.sh` | Tests the game logic. Also runs on Linux. |
 | `Scripts/build-simulator.sh` | Builds for the Simulator and runs all app tests. Set `SIMULATOR` for another model. |
 | `Scripts/build-device.sh` | Compiles Release for iPhone without signing. Cannot be installed. |
+| `Scripts/package-unsigned-ipa.sh` | Packs that build as an unsigned IPA for signing yourself. |
 | `Scripts/export-ipa.sh` | Makes a signed IPA. See [SIGNING.md](SIGNING.md). |
 
 None of these except the last needs an Apple account.
@@ -28,6 +29,8 @@ None of these except the last needs an Apple account.
 Linux, then builds and tests the app on macOS. Compile errors appear as annotations on the run.
 Screenshots from the UI tests are inside `TestResults.xcresult` in the `ci-results` artifact.
 
+On a public repository standard runners are free
+([GitHub](https://docs.github.com/en/billing/concepts/product-billing/github-actions)).
 macOS minutes cost about ten times as much as Linux minutes on a private repository. When this was
 written, GitHub Free included $12 of usage a month, or roughly 190 macOS minutes
 ([allowance](https://docs.github.com/en/billing/reference/product-usage-included),
