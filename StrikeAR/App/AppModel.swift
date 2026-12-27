@@ -46,7 +46,7 @@ final class AppModel {
         }
         applySettings()
         haptics.prepare()
-        Task { [audio] in await audio.prepare() }
+        audio.prepare()
     }
 
     var profile: PlayerProfile { store.profile }
