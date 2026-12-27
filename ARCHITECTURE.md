@@ -81,6 +81,13 @@ The iOS Simulator has no camera, so `GameScene` builds a synthetic room there. B
 `SimulatedWorld` for people and their phones, on a phone too. Both show the SIMULATION badge. Bot matches do
 not count towards the career record.
 
+## Screen sizes
+
+Screens are drawn for a large iPhone. `ui(_:)` multiplies every length and font by the scale that
+`ScreenLayout` derives from the screen: 0.85 to 1 on iPhones, about 1.2 to 1.6 on iPads. iPads also
+get their own button positions, unless the player has edited them. CI runs the UI tests on two iPhones
+and two iPads and prints their screenshots in the log.
+
 ## Performance
 
 `PerformanceProfile` sets render scale, vision rate, particle count and depth from the chosen quality

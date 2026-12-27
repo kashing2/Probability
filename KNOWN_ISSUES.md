@@ -6,6 +6,7 @@
   position accuracy, latency, frame rate and heat have not been measured.
 - Apple does not document how often ARKit updates the position of another phone. If it is slow, fast
   players will be hard to identify.
+- The iPad layout has only been seen in the Simulator.
 - The weapon hangs on a camera anchor. Its orientation in both landscape directions needs a check.
 
 ## Limits by design
@@ -21,7 +22,7 @@
 - Two people who overlap in the picture cannot be hit until they separate.
 - Someone without a phone who stands right in front of a player, less than about a metre away, may be
   mistaken for that player on phones without LiDAR.
-- The Simulator cannot test camera recognition or iPhone-to-iPhone networking.
+- The Simulator cannot test camera recognition or device-to-device networking.
 
 ## Quality
 

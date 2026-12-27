@@ -29,9 +29,9 @@ struct TrainingView: View {
         SightView(scene: c.scene, weapon: c.weapon, settings: app.settings, isActive: c.isFiring) { EmptyView() }
         HitMarkerView(feedback: c.feedback).ignoresSafeArea()
 
-        VStack(spacing: 6) {
+        VStack(spacing: ui(6)) {
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: ui(1)) {
                     Text("SCORE").font(.label(12)).foregroundStyle(Palette.muted)
                     Text("\(c.stats.score)").font(.numeric(26)).accessibilityIdentifier("SCORE")
                 }
@@ -47,12 +47,12 @@ struct TrainingView: View {
             Spacer()
             HStack { AmmoView(display: c.weapon.display); Spacer() }
         }
-        .padding(.horizontal, 20).padding(.vertical, 10)
-        .shadow(color: .black.opacity(0.6), radius: 2)
+        .padding(.horizontal, ui(20)).padding(.vertical, ui(10))
+        .shadow(color: .black.opacity(0.6), radius: ui(2))
 
         CombatControls(weapon: c.weapon, settings: app.settings)
         if app.showsDebugOverlay {
-            DiagnosticsPanel(status: c.scene.status, thermal: app.performance.thermal).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(.leading, 20)
+            DiagnosticsPanel(status: c.scene.status, thermal: app.performance.thermal).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(.leading, ui(20))
         }
 
         switch c.phase {
@@ -62,14 +62,14 @@ struct TrainingView: View {
             ModalPanel(title: "TARGET DRILL") {
                 Text("Paint targets float around you for 60 seconds. Turn your body to find them, aim with the centre of the screen and reload when you have to.")
                     .font(.label(15, weight: .medium)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                HStack(spacing: 12) {
+                HStack(spacing: ui(12)) {
                     TacticalButton("LEAVE", role: .quiet) { app.route = .menu }
                     TacticalButton("START", icon: .play, role: .primary) { c.begin() }
                 }
             }
         case .paused:
             ModalPanel(title: "PAUSED") {
-                HStack(spacing: 12) {
+                HStack(spacing: ui(12)) {
                     TacticalButton("LEAVE", role: .danger) { app.route = .menu }
                     TacticalButton("SETTINGS", icon: .settings) { showsSettings = true }
                     TacticalButton("RESUME", icon: .play, role: .primary) { c.resume() }
@@ -78,7 +78,7 @@ struct TrainingView: View {
         case .finished:
             ModalPanel(title: "DRILL COMPLETE") {
                 TrainingSummary(stats: c.stats)
-                HStack(spacing: 12) {
+                HStack(spacing: ui(12)) {
                     TacticalButton("MAIN MENU", role: .quiet) { app.route = .menu }
                     TacticalButton("AGAIN", icon: .reload, role: .primary) { c.begin() }
                 }
@@ -91,13 +91,13 @@ struct TrainingSummary: View {
     let stats: TrainingStats
 
     var body: some View {
-        HStack(alignment: .top, spacing: 26) {
-            VStack(spacing: 6) {
+        HStack(alignment: .top, spacing: ui(26)) {
+            VStack(spacing: ui(6)) {
                 StatRow(label: "SCORE", value: "\(stats.score)", tint: Palette.amber)
                 StatRow(label: "TARGETS", value: "\(stats.destroyed)")
                 StatRow(label: "ACCURACY", value: stats.accuracy.formatted(.percent.precision(.fractionLength(0))))
             }
-            VStack(spacing: 6) {
+            VStack(spacing: ui(6)) {
                 StatRow(label: "AVG REACTION", value: Self.seconds(stats.averageReaction))
                 StatRow(label: "BEST REACTION", value: Self.seconds(stats.bestReaction))
                 StatRow(label: "AVG RELOAD", value: Self.seconds(stats.averageReload))
@@ -116,11 +116,11 @@ struct ModalPanel<Content: View>: View {
     var body: some View {
         ZStack {
             Palette.obsidian.opacity(0.62).ignoresSafeArea()
-            VStack(spacing: 16) {
+            VStack(spacing: ui(16)) {
                 Text(title).font(.display(30)).accessibilityAddTraits(.isHeader)
                 content
             }
-            .padding(24).frame(maxWidth: 480).panel(opacity: 0.94, cut: 16)
+            .padding(ui(24)).frame(maxWidth: ui(480)).panel(opacity: 0.94, cut: 16)
         }
     }
 }

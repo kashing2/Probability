@@ -17,7 +17,7 @@ struct RoomView: View {
                 LobbyView(room: room)
             } else {
                 ScreenScaffold(title: "JOINING", onBack: { app.leaveRoom() }) {
-                    VStack(spacing: 14) {
+                    VStack(spacing: ui(14)) {
                         ProgressView().tint(Palette.amber)
                         Text(room.serviceName).font(.display(22))
                     }
@@ -38,21 +38,21 @@ struct LobbyView: View {
     var body: some View {
         ScreenScaffold(title: "LOBBY", onBack: { app.leaveRoom() }) {
             if room.isSimulation { SimulationBadge() }
-            Text(room.roomCode).font(.numeric(28)).tracking(3).foregroundStyle(Palette.amber)
+            Text(room.roomCode).font(.numeric(28)).tracking(ui(3)).foregroundStyle(Palette.amber)
                 .accessibilityLabel("Room code \(room.roomCode)")
         } content: {
             if let lobby = room.lobby {
-                HStack(alignment: .top, spacing: 14) {
-                    roster(lobby).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(14).panel()
-                    VStack(spacing: 10) {
+                HStack(alignment: .top, spacing: ui(14)) {
+                    roster(lobby).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(ui(14)).panel()
+                    VStack(spacing: ui(10)) {
                         ScrollView {
                             if room.isHost { MatchConfigEditor(config: lobby.config) { room.setConfig($0) } } else { ConfigSummary(config: lobby.config) }
                         }
-                        .frame(maxHeight: .infinity).padding(14).panel()
+                        .frame(maxHeight: .infinity).padding(ui(14)).panel()
                         if !room.isSimulation { TacticalButton("INVITE", icon: .card) { showsInvite = true } }
                         mainAction
                     }
-                    .frame(width: 330)
+                    .frame(width: ui(330))
                 }
                 .sheet(isPresented: $showsInvite) { InviteView(room: room).presentationBackground(Palette.obsidian) }
             }
@@ -60,10 +60,10 @@ struct LobbyView: View {
     }
 
     private func roster(_ lobby: LobbyState) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: ui(8)) {
             Text("PLAYERS \(lobby.roster.count)/\(StrikeProtocol.maximumPlayers)").font(.label(13)).foregroundStyle(Palette.muted)
             ScrollView {
-                VStack(spacing: 7) { ForEach(lobby.roster) { row($0, lobby.config.mode) } }
+                VStack(spacing: ui(7)) { ForEach(lobby.roster) { row($0, lobby.config.mode) } }
             }
             if let me = room.localEntry {
                 if lobby.config.mode.isTeamBased {
@@ -86,8 +86,8 @@ struct LobbyView: View {
     }
 
     private func row(_ entry: RosterEntry, _ mode: GameMode) -> some View {
-        HStack(spacing: 10) {
-            Text("\(entry.id.rawValue)").font(.numeric(18)).foregroundStyle(Palette.obsidian).frame(width: 30, height: 30)
+        HStack(spacing: ui(10)) {
+            Text("\(entry.id.rawValue)").font(.numeric(18)).foregroundStyle(Palette.obsidian).frame(width: ui(30), height: ui(30))
                 .background(mode.isTeamBased ? entry.team.color : entry.accent.color)
                 .accessibilityLabel("Player number \(entry.id.rawValue)")
             VStack(alignment: .leading, spacing: 0) {
@@ -99,11 +99,11 @@ struct LobbyView: View {
             Text(entry.isHost ? "HOST" : entry.isReady ? "READY" : "WAITING").font(.label(13, weight: .bold))
                 .foregroundStyle(entry.isHost ? Palette.amber : entry.isReady ? Palette.success : Palette.muted)
             if room.isHost, !entry.isHost {
-                Button { room.kick(entry.id) } label: { GameIconView(icon: .close).frame(width: 12, height: 12).frame(width: 44, height: 36) }
+                Button { room.kick(entry.id) } label: { GameIconView(icon: .close).frame(width: ui(12), height: ui(12)).frame(width: ui(44), height: ui(36)) }
                     .foregroundStyle(Palette.muted).accessibilityLabel("Remove \(entry.nickname)")
             }
         }
-        .padding(.horizontal, 10).frame(minHeight: 46).background(Palette.obsidian.opacity(0.5))
+        .padding(.horizontal, ui(10)).frame(minHeight: ui(46)).background(Palette.obsidian.opacity(0.5))
     }
 
     @ViewBuilder
@@ -125,7 +125,7 @@ private struct MatchConfigEditor: View {
     let onChange: (MatchConfig) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: ui(10)) {
             label("MODE")
             ForEach(GameMode.allCases, id: \.self) { mode in
                 TacticalButton(mode.displayName, role: mode == config.mode ? .primary : .quiet, height: 38) { update { $0.mode = mode } }
@@ -161,7 +161,7 @@ private struct ConfigSummary: View {
     let config: MatchConfig
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: ui(8)) {
             Text(config.mode.displayName).font(.display(22)).foregroundStyle(Palette.amber)
             StatRow(label: "DURATION", value: config.duration.clockText)
             if config.mode != .lastPlayerStanding {
@@ -179,17 +179,17 @@ private struct InviteView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: ui(12)) {
             HStack {
                 Text("INVITE").font(.display(26))
                 Spacer()
-                TacticalButton("DONE", role: .quiet) { dismiss() }.frame(width: 110)
+                TacticalButton("DONE", role: .quiet) { dismiss() }.frame(width: ui(110))
             }
-            QRCodeView(payload: RoomInvitation(serviceName: room.serviceName, code: room.roomCode).payload).frame(width: 190, height: 190)
+            QRCodeView(payload: RoomInvitation(serviceName: room.serviceName, code: room.roomCode).payload).frame(width: ui(190), height: ui(190))
             Text("Friends on the same Wi-Fi scan this in JOIN ROOM, or type \(room.roomCode).")
                 .font(.label(15, weight: .medium)).foregroundStyle(Palette.muted)
         }
-        .padding(22)
+        .padding(ui(22))
         .foregroundStyle(Palette.warmWhite)
     }
 }

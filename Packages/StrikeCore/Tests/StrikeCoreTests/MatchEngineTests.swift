@@ -132,6 +132,14 @@ final class MatchEngineTests: XCTestCase {
         XCTAssertEqual(e.tick(now: 117), [.respawn(b)])
     }
 
+    func testPauseDuringCountdownRestartsIt() {
+        var e = MatchEngine(config: MatchConfig(duration: 60), roster: [entry(a), entry(b)], now: 0)
+        XCTAssertEqual(e.pause(now: 2), [.phaseChanged(.paused(remaining: 60))])
+        XCTAssertEqual(e.tick(now: 50), [])
+        XCTAssertEqual(e.resume(now: 50), [.phaseChanged(.countdown(startsAt: 55))])
+        XCTAssertEqual(e.tick(now: 55), [.phaseChanged(.active(endsAt: 115))])
+    }
+
     func testTeamRules() {
         let players = [entry(a, .alpha), entry(b, .bravo), entry(c, .alpha)]
         var e = engine(MatchConfig(mode: .teamDeathmatch, scoreLimit: 1), players: players)

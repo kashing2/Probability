@@ -69,6 +69,9 @@ jobs:
       - name: Report errors
         if: failure()
         run: Scripts/report-errors.sh
+      - name: Print screenshots
+        if: always()
+        run: Scripts/print-screenshots.sh
       - name: Upload logs and test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -79,3 +82,30 @@ jobs:
             build/TestResults.xcresult
           retention-days: 7
           if-no-files-found: ignore
+
+  screens:
+    name: Screens (${{ matrix.device }})
+    needs: core
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        device: ["iPad Pro 13-inch (M5)", "iPad mini (A17 Pro)", "iPhone SE (3rd generation)"]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      SIMULATOR: ${{ matrix.device }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned tools
+        run: Scripts/bootstrap.sh
+      - name: Generate project
+        run: Scripts/generate-project.sh
+      - name: Unit and UI tests
+        run: Scripts/build-simulator.sh
+      - name: Report errors
+        if: failure()
+        run: Scripts/report-errors.sh
+      - name: Print screenshots
+        if: always()
+        run: Scripts/print-screenshots.sh

@@ -5,7 +5,9 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            Palette.obsidian.ignoresSafeArea()
+            Palette.obsidian
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { app.screenDidChange(to: $0) }
+                .ignoresSafeArea()
             screen.transition(.opacity)
         }
         .animation(app.settings.reducedMotion ? nil : .easeInOut(duration: 0.25), value: app.route)
@@ -44,21 +46,21 @@ struct PlayAreaGate<Content: View>: View {
             content()
         } else {
             ScreenScaffold(title: "BEFORE YOU PLAY") {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: ui(12)) {
                     Text("Your eyes will be on the screen. Confirm that:").font(.label(16)).foregroundStyle(Palette.muted)
                     ForEach(Self.terms, id: \.self) { term in
-                        HStack(alignment: .top, spacing: 10) {
-                            GameIconView(icon: .check).frame(width: 16, height: 16).foregroundStyle(Palette.amber).padding(.top, 2)
+                        HStack(alignment: .top, spacing: ui(10)) {
+                            GameIconView(icon: .check).frame(width: ui(16), height: ui(16)).foregroundStyle(Palette.amber).padding(.top, ui(2))
                             Text(term).font(.label(16, weight: .medium))
                         }
                     }
                     Spacer(minLength: 0)
-                    HStack(spacing: 12) {
+                    HStack(spacing: ui(12)) {
                         TacticalButton("NOT NOW", role: .quiet) { app.leaveRoom() }
                         TacticalButton("I CONFIRM", icon: .check, role: .primary) { app.hasConfirmedPlayArea = true }
                     }
                 }
-                .padding(18)
+                .padding(ui(18))
                 .panel()
             }
         }

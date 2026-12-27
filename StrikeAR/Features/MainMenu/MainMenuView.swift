@@ -15,11 +15,11 @@ struct MainMenuView: View {
                            startPoint: .leading, endPoint: .trailing)
                 .ignoresSafeArea().allowsHitTesting(false)
             HStack(alignment: .top, spacing: 0) {
-                actions.frame(width: 268)
+                actions.frame(width: ui(268))
                 Spacer()
-                sidebar.frame(width: 190)
+                sidebar.frame(width: ui(190))
             }
-            .padding(.vertical, 16).padding(.horizontal, 20)
+            .padding(.vertical, ui(16)).padding(.horizontal, ui(20))
         }
         .onAppear { career = app.store.career() }
         .alert("Room closed", isPresented: Binding(get: { app.notice != nil }, set: { if !$0 { app.notice = nil } })) {
@@ -28,19 +28,19 @@ struct MainMenuView: View {
     }
 
     private var actions: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 10) {
-                LogoMark().fill(Palette.warmWhite).frame(width: 34, height: 34)
-                Text("STRIKE \(Text("AR").foregroundStyle(Palette.amber))").font(.display(30, weight: .black)).tracking(2)
+        VStack(alignment: .leading, spacing: ui(9)) {
+            HStack(spacing: ui(10)) {
+                LogoMark().fill(Palette.warmWhite).frame(width: ui(34), height: ui(34))
+                Text("STRIKE \(Text("AR").foregroundStyle(Palette.amber))").font(.display(30, weight: .black)).tracking(ui(2))
             }
-            .padding(.bottom, 4)
+            .padding(.bottom, ui(4))
             TacticalButton("CREATE ROOM", icon: .host, role: .primary, height: 60) {
                 app.enter(.hosting(profile: app.profile))
             }
             TacticalButton("JOIN ROOM", icon: .join, height: 50) { app.route = .join }
             TacticalButton("TRAINING", icon: .target, height: 50) { app.route = .training }
             Spacer(minLength: 0)
-            HStack(spacing: 9) {
+            HStack(spacing: ui(9)) {
                 TacticalButton("LOADOUT", icon: .loadout, role: .quiet) { app.route = .loadout }
                 TacticalButton("SETTINGS", icon: .settings, role: .quiet) { app.route = .settings }
             }
@@ -48,10 +48,10 @@ struct MainMenuView: View {
     }
 
     private var sidebar: some View {
-        VStack(alignment: .trailing, spacing: 12) {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 8) {
-                    Rectangle().fill(app.profile.accent.color).frame(width: 4, height: 20)
+        VStack(alignment: .trailing, spacing: ui(12)) {
+            VStack(alignment: .leading, spacing: ui(7)) {
+                HStack(spacing: ui(8)) {
+                    Rectangle().fill(app.profile.accent.color).frame(width: ui(4), height: ui(20))
                     Text(app.profile.nickname).font(.display(20)).lineLimit(1).minimumScaleFactor(0.6)
                 }
                 StatRow(label: "WI-FI", value: app.network.isOnWiFi ? "READY" : "OFF",
@@ -61,12 +61,12 @@ struct MainMenuView: View {
                 StatRow(label: "ELIMINATIONS", value: "\(career.eliminations)")
                 StatRow(label: "ACCURACY", value: career.matches > 0 ? career.accuracy.formatted(.percent.precision(.fractionLength(0))) : "–")
             }
-            .padding(14).panel(opacity: 0.7)
+            .padding(ui(14)).panel(opacity: 0.7)
             Spacer(minLength: 0)
-            VStack(alignment: .trailing, spacing: 2) {
+            VStack(alignment: .trailing, spacing: ui(2)) {
                 Text(weapon.name).font(.display(34, weight: .black))
                 Text(weapon.weaponClass.displayName).font(.label(13)).foregroundStyle(Palette.amber)
-                Text(Self.version).font(.label(11)).foregroundStyle(Palette.muted).padding(.top, 6)
+                Text(Self.version).font(.label(11)).foregroundStyle(Palette.muted).padding(.top, ui(6))
                     .contentShape(Rectangle()).onTapGesture(perform: revealDeveloperMenu)
                     .accessibilityIdentifier("VERSION")
             }

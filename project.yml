@@ -40,7 +40,7 @@ targets:
         PRODUCT_NAME: StrikeAR
         # Only the app takes a profile; package targets reject one.
         PROVISIONING_PROFILE_SPECIFIER: $(STRIKE_PROFILE)
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
         SUPPORTS_MACCATALYST: NO
@@ -63,7 +63,7 @@ targets:
           - UIInterfaceOrientationLandscapeRight
           - UIInterfaceOrientationLandscapeLeft
         UIRequiredDeviceCapabilities: [arm64, arkit]
-        NSCameraUsageDescription: STRIKE AR shows your surroundings behind the game and finds the other players. Pictures are processed on this iPhone and never saved or sent.
+        NSCameraUsageDescription: STRIKE AR shows your surroundings behind the game and finds the other players. Pictures are processed on this device and never saved or sent.
         NSLocalNetworkUsageDescription: STRIKE AR finds and connects to friends playing in the same room over your local network.
         NSBonjourServices: ["_strikear._tcp"]
 

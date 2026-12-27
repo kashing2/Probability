@@ -26,8 +26,9 @@ struct MatchView: View {
         .onChange(of: scenePhase) { _, phase in if phase == .inactive { room.requestPause() } }
         .onChange(of: app.performance.thermal) { controller?.applySettings() }
         .onChange(of: app.settings) { controller?.applySettings() }
-        .confirmationDialog("Leave the match?", isPresented: $isConfirmingLeave) {
+        .alert("Leave the match?", isPresented: $isConfirmingLeave) {
             Button("Leave match", role: .destructive) { app.leaveRoom() }
+            Button("Cancel", role: .cancel) {}
         } message: { Text(room.isHost ? "You are the host, so the room closes for everyone." : "You cannot rejoin this match.") }
     }
 
@@ -41,10 +42,10 @@ struct MatchView: View {
         HitMarkerView(feedback: c.feedback).ignoresSafeArea()
         if let target = c.targetLabel, c.feedback == nil {
             Text(target.name).font(.label(13, weight: .bold)).foregroundStyle(target.isFriendly ? Palette.friendly : Palette.warmWhite)
-                .shadow(color: .black, radius: 2).offset(y: 34).ignoresSafeArea().allowsHitTesting(false)
+                .shadow(color: .black, radius: ui(2)).offset(y: ui(34)).ignoresSafeArea().allowsHitTesting(false)
         }
 
-        VStack(spacing: 6) {
+        VStack(spacing: ui(6)) {
             topBar(c)
             if c.scene.tracking.isSimulated { SimulationBadge() }
             if let warning = c.scene.status.warning {
@@ -56,21 +57,21 @@ struct MatchView: View {
                 WarningBanner(message: "CANNOT LOCATE \(c.unlinked.joined(separator: ", ")). BOTH LOOK AT THE SAME AREA.", showsSettings: false)
             }
             Spacer()
-            HStack(alignment: .bottom, spacing: 26) {
-                VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .bottom, spacing: ui(26)) {
+                VStack(alignment: .leading, spacing: ui(4)) {
                     if let me = room.localState { HealthBar(health: me.health, maximum: room.snapshot?.config.maxHealth ?? 100) }
                     AmmoView(display: c.weapon.display)
                 }
                 Spacer()
             }
         }
-        .padding(.horizontal, 20).padding(.vertical, 10)
-        .shadow(color: .black.opacity(0.6), radius: 2)
+        .padding(.horizontal, ui(20)).padding(.vertical, ui(10))
+        .shadow(color: .black.opacity(0.6), radius: ui(2))
 
         if room.localState?.isAlive == true { CombatControls(weapon: c.weapon, settings: app.settings) }
         if app.showsDebugOverlay {
             DiagnosticsPanel(status: c.scene.status, thermal: app.performance.thermal, room: room)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(.leading, 20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(.leading, ui(20))
         }
         stateOverlay(c)
     }
@@ -80,6 +81,12 @@ struct MatchView: View {
         showsSettings = true
     }
 
+    /// Nothing to pause yet; the linking panel has its own way out.
+    private var isLinking: Bool {
+        if case .linking = room.snapshot?.phase { return true }
+        return false
+    }
+
     private var lowHealthGlow: Double {
         guard let me = room.localState, me.isAlive, me.health <= 30 else { return 0 }
         return 0.35
@@ -87,11 +94,11 @@ struct MatchView: View {
 
     private func topBar(_ c: MatchController) -> some View {
         HStack(alignment: .top) {
-            Scoreboard(room: room, limit: 3).frame(width: 190, alignment: .leading)
+            Scoreboard(room: room, limit: 3).frame(width: ui(190), alignment: .leading)
             Spacer()
             VStack(spacing: 0) {
                 Text(Double(c.secondsLeft).clockText).font(.numeric(28))
-                HStack(spacing: 8) {
+                HStack(spacing: ui(8)) {
                     if let s = room.snapshot, s.config.mode.isTeamBased {
                         Text("\(s.alphaScore)").foregroundStyle(Team.alpha.color)
                         Text(":").foregroundStyle(Palette.muted)
@@ -103,18 +110,18 @@ struct MatchView: View {
                 .font(.numeric(15))
             }
             Spacer()
-            VStack(alignment: .trailing, spacing: 5) {
-                HStack(spacing: 8) {
+            VStack(alignment: .trailing, spacing: ui(5)) {
+                HStack(spacing: ui(8)) {
                     NetworkBadge(quality: room.quality)
                     HUDButton(icon: .settings, label: "Settings") { openSettings(c) }.scaleEffect(0.8)
-                    HUDButton(icon: .pause, label: "Pause") { room.requestPause() }.scaleEffect(0.8)
+                    if !isLinking { HUDButton(icon: .pause, label: "Pause") { room.requestPause() }.scaleEffect(0.8) }
                 }
                 ForEach(c.feed) { entry in
                     Text("\(entry.shooter)  \(Text(entry.weapon).foregroundStyle(Palette.amber))  \(entry.target)")
                         .font(.label(13, weight: .bold)).lineLimit(1)
                 }
             }
-            .frame(width: 230, alignment: .trailing)
+            .frame(width: ui(230), alignment: .trailing)
         }
     }
 
@@ -131,16 +138,16 @@ struct MatchView: View {
             case .linking(let linked):
                 LinkingPanel(room: room, linked: linked) { isConfirmingLeave = true }
             case .countdown:
-                VStack(spacing: 6) {
+                VStack(spacing: ui(6)) {
                     Text(snapshot.config.mode.displayName).font(.display(22)).foregroundStyle(Palette.amber)
                     Text("\(c.countdown ?? 0)").font(.numeric(96)).contentTransition(.numericText())
                 }
-                .shadow(color: .black, radius: 6).allowsHitTesting(false)
+                .shadow(color: .black, radius: ui(6)).allowsHitTesting(false)
             case .paused:
                 ModalPanel(title: "MATCH PAUSED") {
                     Scoreboard(room: room, limit: 6)
                     if room.isHost {
-                        HStack(spacing: 12) {
+                        HStack(spacing: ui(12)) {
                             TacticalButton("END MATCH", role: .danger) { room.endMatch() }
                             TacticalButton("RESUME", icon: .play, role: .primary) { room.resumeMatch() }
                         }
@@ -150,16 +157,16 @@ struct MatchView: View {
                     TacticalButton("LEAVE MATCH", role: .quiet) { isConfirmingLeave = true }
                 }
             case .active where room.localState?.isAlive == false:
-                VStack(spacing: 10) {
+                VStack(spacing: ui(10)) {
                     Text("ELIMINATED").font(.display(40, weight: .black)).foregroundStyle(Palette.damage)
                     if let wait = c.respawnIn {
                         Text("BACK IN \(wait)").font(.numeric(24))
                     } else {
                         Text("SPECTATING").font(.display(20)).foregroundStyle(Palette.muted)
-                        Scoreboard(room: room, limit: 6).padding(14).frame(width: 340).panel()
+                        Scoreboard(room: room, limit: 6).padding(ui(14)).frame(width: ui(340)).panel()
                     }
                 }
-                .shadow(color: .black, radius: 5)
+                .shadow(color: .black, radius: ui(5))
             default:
                 EmptyView()
             }
@@ -174,15 +181,15 @@ private struct LinkingPanel: View {
     let onLeave: () -> Void
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: ui(6)) {
             Text("LINK PHONES").font(.display(20)).foregroundStyle(Palette.amber)
             Text("1. STAND SIDE BY SIDE, NOT FACE TO FACE\n2. AIM AT THE SAME OBJECTS, LIKE A DESK OR BAG\n3. MOVE SLOWLY LEFT AND RIGHT")
                 .font(.label(14, weight: .bold))
-            HStack(spacing: 14) {
+            HStack(spacing: ui(14)) {
                 ForEach((room.snapshot?.players ?? []).filter { !$0.hasForfeited }) { player in
                     let isLinked = linked.contains(player.id)
-                    HStack(spacing: 5) {
-                        GameIconView(icon: isLinked ? .check : .target).frame(width: 13, height: 13)
+                    HStack(spacing: ui(5)) {
+                        GameIconView(icon: isLinked ? .check : .target).frame(width: ui(13), height: ui(13))
                         Text(player.nickname).font(.label(14, weight: .bold)).lineLimit(1)
                     }
                     .foregroundStyle(isLinked ? Palette.success : Palette.muted)
@@ -190,13 +197,13 @@ private struct LinkingPanel: View {
                     .accessibilityLabel("\(player.nickname), \(isLinked ? "linked" : "searching")")
                 }
             }
-            HStack(spacing: 10) {
+            HStack(spacing: ui(10)) {
                 TacticalButton("LEAVE", role: .quiet, height: 38) { onLeave() }
                 if room.isHost { TacticalButton("START ANYWAY", role: .standard, height: 38) { room.skipLinking() } }
             }
         }
-        .padding(10).frame(width: 360).panel()
-        .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 4)
+        .padding(ui(10)).frame(width: ui(360)).panel()
+        .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, ui(4))
     }
 }
 
@@ -205,9 +212,9 @@ struct NetworkBadge: View {
 
     var body: some View {
         let bars = switch quality { case .excellent: 3; case .good: 2; case .poor: 1; case .lost: 0 }
-        HStack(alignment: .bottom, spacing: 2) {
+        HStack(alignment: .bottom, spacing: ui(2)) {
             ForEach(0..<3, id: \.self) { i in
-                Rectangle().fill(i < bars ? (bars == 1 ? Palette.amber : Palette.success) : Palette.line).frame(width: 4, height: 6 + CGFloat(i) * 4)
+                Rectangle().fill(i < bars ? (bars == 1 ? Palette.amber : Palette.success) : Palette.line).frame(width: ui(4), height: ui(6 + CGFloat(i) * 4))
             }
         }
         .accessibilityElement()
@@ -221,15 +228,15 @@ struct Scoreboard: View {
     let limit: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: ui(4)) {
             ForEach(ranked.prefix(limit)) { player in
-                HStack(spacing: 7) {
-                    Rectangle().fill(isTeamMode ? player.team.color : player.accent.color).frame(width: 3, height: 16)
+                HStack(spacing: ui(7)) {
+                    Rectangle().fill(isTeamMode ? player.team.color : player.accent.color).frame(width: ui(3), height: ui(16))
                     Text(player.nickname).font(.label(14, weight: player.id == room.playerID ? .heavy : .semibold)).lineLimit(1)
                     if !player.isConnected { Text("OFFLINE").font(.label(10)).foregroundStyle(Palette.amber) }
                     Spacer(minLength: 4)
                     Text("\(player.health)").font(.numeric(12)).foregroundStyle(Palette.muted)
-                    Text("\(player.stats.eliminations)").font(.numeric(16)).frame(width: 24, alignment: .trailing)
+                    Text("\(player.stats.eliminations)").font(.numeric(16)).frame(width: ui(24), alignment: .trailing)
                 }
                 .opacity(player.isAlive ? 1 : 0.45)
                 .accessibilityElement(children: .combine)

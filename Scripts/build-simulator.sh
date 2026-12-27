@@ -5,6 +5,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
 SIMULATOR="${SIMULATOR:-iPhone 17 Pro Max}"
+# Older devices are supported but not preinstalled with Xcode.
+if ! xcrun simctl list devices available | grep -qF "    $SIMULATOR ("; then
+  xcrun simctl create "$SIMULATOR" "$SIMULATOR"
+fi
 COMMON=(-project StrikeAR.xcodeproj -scheme StrikeAR -configuration Debug
   -destination "platform=iOS Simulator,name=$SIMULATOR"
   -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO)

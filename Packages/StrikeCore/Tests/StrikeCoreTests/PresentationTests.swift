@@ -68,9 +68,51 @@ final class PresentationTests: XCTestCase {
         layout.move(.fire, toX: 0.5, y: 0.5, leftHanded: false)
         XCTAssertEqual(layout.placement(for: .fire, leftHanded: false).x, 0.66)
         XCTAssertEqual(layout.placement(for: .fire, leftHanded: true).x, 0.34, accuracy: 1e-9)
-        for (element, placement) in HUDLayout.standard.placements {
+        for (element, placement) in [HUDLayout.standard, .tablet].flatMap(\.placements) {
             XCTAssertEqual(placement, placement.constrained(), "\(element)")
         }
+    }
+
+    func testLayoutScaleFitsEveryScreen() {
+        // Landscape width and height in points: every size sold since iOS 18's oldest devices.
+        let phones: [(Double, Double)] = [(667, 375), (736, 414), (812, 375), (844, 390), (852, 393), (874, 402), (896, 414), (912, 420), (932, 430), (956, 440)]
+        let tablets: [(Double, Double)] = [(1024, 768), (1080, 810), (1112, 834), (1133, 744), (1180, 820), (1194, 834), (1210, 834), (1366, 1024), (1376, 1032)]
+        for (w, h) in phones {
+            let layout = ScreenLayout(width: w, height: h)
+            XCTAssertFalse(layout.isTall)
+            XCTAssertLessThanOrEqual(layout.scale, 1)
+            XCTAssertGreaterThanOrEqual(w / layout.scale, 780, "\(w)")
+            XCTAssertGreaterThanOrEqual(h / layout.scale, 375, "\(w)")
+        }
+        for (w, h) in tablets {
+            let layout = ScreenLayout(width: h, height: w)
+            XCTAssertTrue(layout.isTall)
+            XCTAssertGreaterThan(layout.scale, 1.15)
+            XCTAssertGreaterThanOrEqual(w / layout.scale, 844, "\(w)")
+            assertControlsDoNotOverlap(.tablet, width: w, height: h - 25, scale: layout.scale)
+        }
+        assertControlsDoNotOverlap(.standard, width: 844 - 94, height: 390 - 21, scale: 1)
+        assertControlsDoNotOverlap(.standard, width: 667, height: 375, scale: 0.85)
+    }
+
+    private func assertControlsDoNotOverlap(_ hud: HUDLayout, width: Double, height: Double, scale: Double) {
+        let all = HUDElement.allCases.map { (id: $0, p: hud.placement(for: $0, leftHanded: false), r: ($0 == .fire ? 42 : 29) * scale) }
+        for (i, a) in all.enumerated() {
+            for b in all[(i + 1)...] {
+                let dx = (a.p.x - b.p.x) * width, dy = (a.p.y - b.p.y) * height
+                XCTAssertGreaterThan((dx * dx + dy * dy).squareRoot(), a.r + b.r, "\(a.id) \(b.id) at \(width)")
+            }
+        }
+    }
+
+    func testHUDAdoptsScreenShapeUnlessEdited() {
+        var hud = HUDLayout.standard
+        hud.adopt(isTall: true)
+        XCTAssertEqual(hud, .tablet)
+        hud.move(.fire, toX: 0.8, y: 0.5, leftHanded: false)
+        let edited = hud
+        hud.adopt(isTall: false)
+        XCTAssertEqual(hud, edited)
     }
 
     func testFrameGateLimitsRateAndDropsWhileBusy() {

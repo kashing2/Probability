@@ -9,8 +9,8 @@ between an iPhone and an iPad worked, but accuracy and performance have not been
 
 ## What you need
 
-- iPhone with iOS 18 or later. LiDAR is optional and only adds obstacle checks.
-- For multiplayer: 2 to 6 iPhones on one Wi-Fi network, all on the same iOS version. Up to 4 works best.
+- iPhone or iPad with iOS 18 or later that supports ARKit. LiDAR is optional and only adds obstacle checks.
+- For multiplayer: 2 to 6 devices on one Wi-Fi network, all on the same iOS version. Up to 4 works best.
 - To build: a Mac with Xcode 26, or GitHub Actions. An Apple ID is needed to install on a phone.
 
 ## Start here

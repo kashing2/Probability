@@ -53,15 +53,15 @@ extension ReticleColor {
 extension Font {
     /// Condensed heavy system face for titles and numbers.
     static func display(_ size: CGFloat, weight: Font.Weight = .heavy) -> Font {
-        .system(size: size, weight: weight).width(.condensed)
+        .system(size: ui(size), weight: weight).width(.condensed)
     }
 
     static func label(_ size: CGFloat = 12, weight: Font.Weight = .semibold) -> Font {
-        .system(size: size, weight: weight).width(.condensed)
+        .system(size: ui(size), weight: weight).width(.condensed)
     }
 
     static func numeric(_ size: CGFloat) -> Font {
-        .system(size: size, weight: .bold).width(.condensed).monospacedDigit()
+        .system(size: ui(size), weight: .bold).width(.condensed).monospacedDigit()
     }
 }
 
@@ -98,8 +98,8 @@ struct Panel: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(ChamferedRectangle(cut: cut).fill(tint.opacity(opacity)))
-            .overlay(ChamferedRectangle(cut: cut).strokeBorder(Palette.line.opacity(0.7), lineWidth: 1))
+            .background(ChamferedRectangle(cut: ui(cut)).fill(tint.opacity(opacity)))
+            .overlay(ChamferedRectangle(cut: ui(cut)).strokeBorder(Palette.line.opacity(0.7), lineWidth: 1))
     }
 }
 

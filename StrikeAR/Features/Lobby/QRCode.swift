@@ -21,7 +21,7 @@ struct QRCodeView: View {
     var body: some View {
         if let image = QRCode.modules(payload, correction: "M") {
             Image(decorative: image, scale: 1).interpolation(.none).resizable().aspectRatio(1, contentMode: .fit)
-                .padding(10).background(Color.white)
+                .padding(ui(10)).background(Color.white)
         }
     }
 }

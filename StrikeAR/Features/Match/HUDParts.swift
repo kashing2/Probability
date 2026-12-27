@@ -14,27 +14,27 @@ struct ReticleView: View {
             switch style {
             case .cross:
                 ForEach(0..<4, id: \.self) { i in
-                    Rectangle().frame(width: 2, height: 9).offset(y: -(isActive ? 15 : 10) + aim * 4).rotationEffect(.degrees(Double(i) * 90))
+                    Rectangle().frame(width: ui(2), height: ui(9)).offset(y: ui(-(isActive ? 15 : 10) + aim * 4)).rotationEffect(.degrees(Double(i) * 90))
                 }
-                Circle().frame(width: 2.5, height: 2.5)
+                Circle().frame(width: ui(2.5), height: ui(2.5))
             case .circleDot:
-                Circle().stroke(lineWidth: 1.6).frame(width: isActive ? 34 : 26, height: isActive ? 34 : 26)
-                Circle().frame(width: 3.5, height: 3.5)
+                Circle().stroke(lineWidth: ui(1.6)).frame(width: ui(isActive ? 34 : 26), height: ui(isActive ? 34 : 26))
+                Circle().frame(width: ui(3.5), height: ui(3.5))
             case .chevron:
                 Path { p in
-                    p.move(to: CGPoint(x: 0, y: 10)); p.addLine(to: CGPoint(x: 9, y: 0)); p.addLine(to: CGPoint(x: 18, y: 10))
+                    p.move(to: CGPoint(x: 0, y: ui(10))); p.addLine(to: CGPoint(x: ui(9), y: 0)); p.addLine(to: CGPoint(x: ui(18), y: ui(10)))
                 }
-                .stroke(lineWidth: 2).frame(width: 18, height: 10).offset(y: 5)
+                .stroke(lineWidth: ui(2)).frame(width: ui(18), height: ui(10)).offset(y: ui(5))
                 ForEach([-1.0, 1.0], id: \.self) { side in
-                    Rectangle().frame(width: 16, height: 1.5).offset(x: side * (isActive ? 28 : 24))
+                    Rectangle().frame(width: ui(16), height: ui(1.5)).offset(x: ui(side * (isActive ? 28 : 24)))
                 }
             case .dot:
-                Circle().frame(width: 5, height: 5)
-                Circle().stroke(lineWidth: 1).frame(width: 13, height: 13).opacity(0.5)
+                Circle().frame(width: ui(5), height: ui(5))
+                Circle().stroke(lineWidth: ui(1)).frame(width: ui(13), height: ui(13)).opacity(0.5)
             }
         }
         .foregroundStyle(color)
-        .shadow(color: .black.opacity(0.8), radius: 1)
+        .shadow(color: .black.opacity(0.8), radius: ui(1))
         .animation(.easeOut(duration: 0.08), value: isActive)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -68,22 +68,22 @@ struct HitMarkerView: View {
             case .pending: cross(Palette.muted.opacity(0.7), 12, 1.5)
             case .confirmed(let damage):
                 cross(Palette.warmWhite, 16, 2.5)
-                Text("\(damage)").font(.numeric(17)).foregroundStyle(Palette.warmWhite).offset(x: 38, y: -22)
+                Text("\(damage)").font(.numeric(17)).foregroundStyle(Palette.warmWhite).offset(x: ui(38), y: ui(-22))
             case .eliminated:
                 cross(Palette.damage, 21, 3.5)
-                Text("ELIMINATED").font(.display(20)).foregroundStyle(Palette.damage).offset(y: 52)
-            case .blocked(let reason): Text(reason).font(.label(13, weight: .bold)).foregroundStyle(Palette.muted).offset(y: 46)
-            case .trackingUnavailable: Text("NO TRACKING").font(.label(13, weight: .bold)).foregroundStyle(Palette.amber).offset(y: 46)
+                Text("ELIMINATED").font(.display(20)).foregroundStyle(Palette.damage).offset(y: ui(52))
+            case .blocked(let reason): Text(reason).font(.label(13, weight: .bold)).foregroundStyle(Palette.muted).offset(y: ui(46))
+            case .trackingUnavailable: Text("NO TRACKING").font(.label(13, weight: .bold)).foregroundStyle(Palette.amber).offset(y: ui(46))
             case nil: EmptyView()
             }
         }
-        .shadow(color: .black.opacity(0.7), radius: 2)
+        .shadow(color: .black.opacity(0.7), radius: ui(2))
         .allowsHitTesting(false)
     }
 
     private func cross(_ color: Color, _ radius: CGFloat, _ width: CGFloat) -> some View {
         ForEach(0..<4, id: \.self) { i in
-            Capsule().fill(color).frame(width: width, height: 9).offset(y: -radius).rotationEffect(.degrees(45 + Double(i) * 90))
+            Capsule().fill(color).frame(width: ui(width), height: ui(9)).offset(y: ui(-radius)).rotationEffect(.degrees(45 + Double(i) * 90))
         }
     }
 }
@@ -96,8 +96,8 @@ struct HealthBar: View {
     private var isLow: Bool { fraction <= 0.3 }
 
     var body: some View {
-        HStack(spacing: 10) {
-            Text("\(health)").font(.numeric(26)).foregroundStyle(isLow ? Palette.damage : Palette.warmWhite).frame(width: 46, alignment: .trailing)
+        HStack(spacing: ui(10)) {
+            Text("\(health)").font(.numeric(26)).foregroundStyle(isLow ? Palette.damage : Palette.warmWhite).frame(width: ui(46), alignment: .trailing)
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Rectangle().fill(Palette.obsidian.opacity(0.6))
@@ -105,13 +105,13 @@ struct HealthBar: View {
                     HStack(spacing: 0) {
                         ForEach(1..<4, id: \.self) { _ in
                             Spacer()
-                            Rectangle().fill(Palette.obsidian.opacity(0.7)).frame(width: 2)
+                            Rectangle().fill(Palette.obsidian.opacity(0.7)).frame(width: ui(2))
                         }
                         Spacer()
                     }
                 }
             }
-            .frame(width: 170, height: 9)
+            .frame(width: ui(170), height: ui(9))
             .animation(.easeOut(duration: 0.2), value: health)
         }
         .accessibilityElement()
@@ -129,18 +129,18 @@ struct AmmoView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
+            HStack(spacing: ui(6)) {
                 Text(display.weapon.name).font(.label(13, weight: .bold)).foregroundStyle(Palette.muted)
                 if display.isReloading { Text("RELOADING").font(.label(12, weight: .bold)).foregroundStyle(Palette.amber) }
                 else if display.isLow { Text("LOW").font(.label(12, weight: .bold)).foregroundStyle(Palette.amber) }
             }
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: ui(5)) {
                 Text("\(display.ammo.magazine)").font(.numeric(38)).foregroundStyle(tint).contentTransition(.numericText())
                     .accessibilityIdentifier("AMMO")
                 Text("/ \(display.weapon.infiniteReserve ? "∞" : String(display.ammo.reserve))").font(.numeric(18)).foregroundStyle(Palette.muted)
             }
         }
-        .shadow(color: .black.opacity(0.7), radius: 2)
+        .shadow(color: .black.opacity(0.7), radius: ui(2))
         .accessibilityElement(children: .contain)
     }
 }
@@ -154,10 +154,10 @@ struct TriggerButton: View {
     var body: some View {
         ZStack {
             Circle().fill(Palette.damage.opacity(isPressed ? 0.75 : 0.42))
-            Circle().strokeBorder(Palette.warmWhite.opacity(0.85), lineWidth: 2)
-            GameIconView(icon: .fire).padding(20)
+            Circle().strokeBorder(Palette.warmWhite.opacity(0.85), lineWidth: ui(2))
+            GameIconView(icon: .fire).padding(ui(20))
         }
-        .frame(width: 84, height: 84)
+        .frame(width: ui(84), height: ui(84))
         .scaleEffect(isPressed ? 0.94 : 1)
         .contentShape(Circle())
         .gesture(DragGesture(minimumDistance: 0)
@@ -198,13 +198,13 @@ struct HUDButton: View {
         Button(action: action) {
             ZStack {
                 Circle().fill(isActive ? Palette.amber.opacity(0.85) : Palette.gunmetal.opacity(0.6))
-                Circle().strokeBorder(Palette.warmWhite.opacity(0.6), lineWidth: 1.5)
+                Circle().strokeBorder(Palette.warmWhite.opacity(0.6), lineWidth: ui(1.5))
                 if let progress {
-                    Circle().trim(from: 0, to: progress).stroke(Palette.amber, lineWidth: 4).rotationEffect(.degrees(-90)).padding(2)
+                    Circle().trim(from: 0, to: progress).stroke(Palette.amber, lineWidth: ui(4)).rotationEffect(.degrees(-90)).padding(ui(2))
                 }
-                GameIconView(icon: icon).padding(15).foregroundStyle(isActive ? Palette.obsidian : Palette.warmWhite)
+                GameIconView(icon: icon).padding(ui(15)).foregroundStyle(isActive ? Palette.obsidian : Palette.warmWhite)
             }
-            .frame(width: 58, height: 58)
+            .frame(width: ui(58), height: ui(58))
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -266,7 +266,7 @@ struct DamageVignette: View {
 
     var body: some View {
         Rectangle()
-            .fill(RadialGradient(colors: [.clear, Palette.damage.opacity(0.55)], center: .center, startRadius: 190, endRadius: 520))
+            .fill(RadialGradient(colors: [.clear, Palette.damage.opacity(0.55)], center: .center, startRadius: ui(190), endRadius: ui(520)))
             .opacity(intensity).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }
 }
@@ -279,8 +279,8 @@ struct DamageDirectionView: View {
 
     var body: some View {
         // The arc is centred on the left; a quarter turn puts it at the top.
-        Circle().trim(from: 0.44, to: 0.56).stroke(Palette.damage, style: StrokeStyle(lineWidth: 7, lineCap: .butt))
-            .frame(width: 190, height: 190).rotationEffect(.radians(angle + .pi / 2))
+        Circle().trim(from: 0.44, to: 0.56).stroke(Palette.damage, style: StrokeStyle(lineWidth: ui(7), lineCap: .butt))
+            .frame(width: ui(190), height: ui(190)).rotationEffect(.radians(angle + .pi / 2))
             .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
@@ -290,13 +290,13 @@ struct WarningBanner: View {
     var showsSettings = false
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: ui(12)) {
             Text(message).font(.label(13, weight: .bold)).foregroundStyle(Palette.obsidian)
             if showsSettings, let url = URL(string: UIApplication.openSettingsURLString) {
                 Link("OPEN SETTINGS", destination: url).font(.label(13, weight: .bold)).foregroundStyle(Palette.obsidian).underline()
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 6).background(Palette.amber)
+        .padding(.horizontal, ui(14)).padding(.vertical, ui(6)).background(Palette.amber)
     }
 }
 

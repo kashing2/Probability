@@ -62,6 +62,34 @@ final class SmokeTests: XCTestCase {
         }
     }
 
+    func testFirstRunReachesTheMenu() {
+        app.terminate()
+        app.launchArguments.append("-firstRun")
+        app.launch()
+        let nickname = app.textFields["NICKNAME"]
+        XCTAssertTrue(nickname.waitForExistence(timeout: 20))
+        capture("First run 1")
+        nickname.tap()
+        nickname.typeText("TEST\n")
+        for page in 2...4 {
+            tap("CONTINUE")
+            capture("First run \(page)")
+        }
+        for action in ["FIRE", "RELOAD", "AIM"] {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", action)).firstMatch.tap()
+        }
+        tap("ENTER STRIKE AR")
+        tap("TRAINING")
+        XCTAssertTrue(app.buttons["I CONFIRM"].waitForExistence(timeout: 10))
+        capture("Safety")
+        tap("I CONFIRM")
+        tap("LEAVE", timeout: 40)
+        tap("SETTINGS")
+        tap("EDIT BUTTON LAYOUT")
+        capture("Button layout")
+        tap("DONE")
+    }
+
     private func tap(_ identifier: String, timeout: TimeInterval = 20, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[identifier].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: timeout), "No button \(identifier)", file: file, line: line)

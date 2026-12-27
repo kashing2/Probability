@@ -141,14 +141,22 @@ public struct MatchEngine: Sendable {
     // MARK: Host controls
 
     public mutating func pause(now: TimeInterval) -> [MatchEvent] {
-        guard case .active(let endsAt) = phase else { return [] }
-        phase = .paused(remaining: max(0, endsAt - now))
+        switch phase {
+        case .active(let endsAt): phase = .paused(remaining: max(0, endsAt - now))
+        case .countdown: phase = .paused(remaining: config.duration)
+        default: return []
+        }
         pausedAt = now
         return [.phaseChanged(phase)]
     }
 
     public mutating func resume(now: TimeInterval) -> [MatchEvent] {
         guard case .paused(let remaining) = phase else { return [] }
+        // Paused before the start: count down again.
+        guard activeTime > 0 || remaining < config.duration else {
+            phase = .countdown(startsAt: now + config.countdown)
+            return [.phaseChanged(phase)]
+        }
         let gap = max(0, now - pausedAt)
         for id in states.keys {
             if let due = states[id]?.respawnAt { states[id]?.respawnAt = due + gap }

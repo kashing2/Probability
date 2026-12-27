@@ -12,11 +12,11 @@ struct JoinRoomView: View {
 
     var body: some View {
         ScreenScaffold(title: "JOIN ROOM", onBack: { app.route = .menu }) {
-            TacticalButton("SCAN INVITE", icon: .aim, role: .quiet) { startScanning() }.frame(width: 190)
+            TacticalButton("SCAN INVITE", icon: .aim, role: .quiet) { startScanning() }.frame(width: ui(190))
         } content: {
-            HStack(alignment: .top, spacing: 16) {
-                roomList.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(16).panel()
-                codeEntry.frame(width: 300).frame(maxHeight: .infinity, alignment: .topLeading).padding(16).panel()
+            HStack(alignment: .top, spacing: ui(16)) {
+                roomList.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(ui(16)).panel()
+                codeEntry.frame(width: ui(300)).frame(maxHeight: .infinity, alignment: .topLeading).padding(ui(16)).panel()
             }
         }
         .onAppear { browser.start() }
@@ -33,18 +33,18 @@ struct JoinRoomView: View {
     }
 
     private var roomList: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: ui(10)) {
             Text("NEARBY ROOMS").font(.label(13)).foregroundStyle(Palette.muted)
             if let problem = browser.problem {
                 Text(problem).font(.label(15, weight: .medium)).foregroundStyle(Palette.amber)
             } else if browser.rooms.isEmpty {
-                HStack(spacing: 10) {
+                HStack(spacing: ui(10)) {
                     ProgressView().tint(Palette.amber)
                     Text("Looking for rooms on this Wi-Fi").font(.label(15, weight: .medium)).foregroundStyle(Palette.muted)
                 }
             }
             ScrollView {
-                VStack(spacing: 8) {
+                VStack(spacing: ui(8)) {
                     ForEach(browser.rooms) { room in
                         TacticalButton(room.name, icon: .host, role: room == selected ? .primary : .standard) { selected = room }
                     }
@@ -54,13 +54,13 @@ struct JoinRoomView: View {
     }
 
     private var codeEntry: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: ui(10)) {
             Text("ROOM CODE").font(.label(13)).foregroundStyle(Palette.muted)
             TextField("", text: $code, prompt: Text("ABC234").foregroundStyle(Palette.line))
                 .font(.numeric(34)).textInputAutocapitalization(.characters).autocorrectionDisabled().keyboardType(.asciiCapable)
-                .padding(.horizontal, 14).frame(height: 56)
-                .background(ChamferedRectangle(cut: 9).fill(Palette.obsidian))
-                .overlay(ChamferedRectangle(cut: 9).strokeBorder(Palette.line))
+                .padding(.horizontal, ui(14)).frame(height: ui(56))
+                .background(ChamferedRectangle(cut: ui(9)).fill(Palette.obsidian))
+                .overlay(ChamferedRectangle(cut: ui(9)).strokeBorder(Palette.line))
                 .accessibilityIdentifier("ROOM CODE")
                 .onChange(of: code) { _, new in
                     let clean = RoomCode.normalize(new)
@@ -100,7 +100,7 @@ struct InviteScanner: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Scanner(onInvitation: onInvitation).ignoresSafeArea()
-            TacticalButton("CANCEL", icon: .close, role: .quiet, action: onCancel).frame(width: 150).padding(20)
+            TacticalButton("CANCEL", icon: .close, role: .quiet, action: onCancel).frame(width: ui(150)).padding(ui(20))
         }
     }
 

@@ -24,15 +24,15 @@ struct OnboardingView: View {
 
     var body: some View {
         ScreenScaffold(title: title, onBack: step == .identity ? nil : { step = Step(rawValue: step.rawValue - 1) ?? .identity }) {
-            HStack(spacing: 5) {
+            HStack(spacing: ui(5)) {
                 ForEach(Step.allCases, id: \.self) { s in
-                    Rectangle().fill(s.rawValue <= step.rawValue ? Palette.amber : Palette.graphite).frame(width: 26, height: 4)
+                    Rectangle().fill(s.rawValue <= step.rawValue ? Palette.amber : Palette.graphite).frame(width: ui(26), height: ui(4))
                 }
             }
             .accessibilityLabel("Step \(step.rawValue + 1) of \(Step.allCases.count)")
         } content: {
-            VStack(spacing: 14) {
-                content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(18).panel()
+            VStack(spacing: ui(14)) {
+                content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(ui(18)).panel()
                 TacticalButton(step == .practice ? "ENTER STRIKE AR" : "CONTINUE", role: .primary, action: advance)
                     .disabled(!canContinue)
             }
@@ -65,19 +65,19 @@ struct OnboardingView: View {
         switch step {
         case .identity: ProfileEditor(nickname: $nickname, accent: $accent)
         case .permissions:
-            VStack(alignment: .leading, spacing: 16) {
-                explanation("CAMERA", "Shows the room behind the game and finds the players. Pictures are analysed on this iPhone, never saved and never sent.")
+            VStack(alignment: .leading, spacing: ui(16)) {
+                explanation("CAMERA", "Shows the room behind the game and finds the players. Pictures are analysed on this device, never saved and never sent.")
                 explanation("LOCAL NETWORK", "Connects directly to friends on the same Wi-Fi. During a match, phones share their position and a map of the room's visual features, encrypted. No internet, account or server is involved.")
                 Text("iOS will ask for each one the first time it is needed.").font(.label(14)).foregroundStyle(Palette.muted)
             }
         case .rules:
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: ui(16)) {
                 explanation("PRIVATE SPACE ONLY", "Play somewhere enclosed, well lit and free of hazards, with everyone's consent.")
                 explanation("LINK UP FIRST", "Every match starts with all phones pointed at the same spot, so each one knows where the others are. People without a linked phone can never be hit.")
                 explanation("NO HEADSHOTS", "Heads and faces are excluded from scoring and never analysed.")
             }
         case .practice:
-            VStack(spacing: 14) {
+            VStack(spacing: ui(14)) {
                 practiceButtons
                 comfortSettings
             }
@@ -85,17 +85,17 @@ struct OnboardingView: View {
     }
 
     private var practiceButtons: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: ui(14)) {
             ForEach(PracticeAction.allCases, id: \.self) { action in
                 let isDone = completed.contains(action)
                 Button { practice(action) } label: {
-                    VStack(spacing: 12) {
-                        GameIconView(icon: isDone ? .check : action.icon).frame(width: 34, height: 34)
+                    VStack(spacing: ui(12)) {
+                        GameIconView(icon: isDone ? .check : action.icon).frame(width: ui(34), height: ui(34))
                             .foregroundStyle(isDone ? Palette.success : Palette.amber)
                         Text(action.rawValue).font(.display(20))
                         Text(action.hint).font(.label(13, weight: .medium)).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                     }
-                    .padding(12).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(ui(12)).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .buttonStyle(TacticalButtonStyle(role: .quiet))
             }
@@ -104,16 +104,16 @@ struct OnboardingView: View {
 
     private var comfortSettings: some View {
         @Bindable var app = app
-        return HStack(spacing: 22) {
+        return HStack(spacing: ui(22)) {
             Text("Weapon sway")
             Slider(value: $app.settings.swaySensitivity, in: 0...2).accessibilityLabel("Weapon sway")
-            Toggle("Left-handed", isOn: $app.settings.leftHanded).frame(width: 190)
+            Toggle("Left-handed", isOn: $app.settings.leftHanded).frame(width: ui(190))
         }
         .font(.label(15, weight: .medium)).tint(Palette.amber)
     }
 
     private func explanation(_ title: String, _ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: ui(3)) {
             Text(title).font(.display(17)).foregroundStyle(Palette.amber)
             Text(text).font(.label(15, weight: .medium)).foregroundStyle(Palette.warmWhite).fixedSize(horizontal: false, vertical: true)
         }
@@ -152,23 +152,23 @@ struct ProfileEditor: View {
     @Binding var accent: AccentColor
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: ui(14)) {
             Text("NICKNAME").font(.label()).foregroundStyle(Palette.muted)
             TextField("", text: $nickname, prompt: Text("Shown to your friends").foregroundStyle(Palette.muted))
                 .font(.display(24)).textInputAutocapitalization(.characters).autocorrectionDisabled().submitLabel(.done)
-                .padding(.horizontal, 14).frame(height: 50)
-                .background(ChamferedRectangle(cut: 9).fill(Palette.obsidian))
-                .overlay(ChamferedRectangle(cut: 9).strokeBorder(Palette.line))
+                .padding(.horizontal, ui(14)).frame(height: ui(50))
+                .background(ChamferedRectangle(cut: ui(9)).fill(Palette.obsidian))
+                .overlay(ChamferedRectangle(cut: ui(9)).strokeBorder(Palette.line))
                 .accessibilityIdentifier("NICKNAME")
                 .onChange(of: nickname) { _, new in
                     if new.count > Nickname.maxLength { nickname = String(new.prefix(Nickname.maxLength)) }
                 }
             Text("ACCENT").font(.label()).foregroundStyle(Palette.muted)
-            HStack(spacing: 10) {
+            HStack(spacing: ui(10)) {
                 ForEach(AccentColor.allCases, id: \.self) { option in
                     Button { accent = option } label: {
-                        ChamferedRectangle(cut: 8).fill(option.color).frame(width: 46, height: 40)
-                            .overlay(ChamferedRectangle(cut: 8).strokeBorder(Palette.warmWhite, lineWidth: option == accent ? 3 : 0))
+                        ChamferedRectangle(cut: ui(8)).fill(option.color).frame(width: ui(46), height: ui(40))
+                            .overlay(ChamferedRectangle(cut: ui(8)).strokeBorder(Palette.warmWhite, lineWidth: option == accent ? 3 : 0))
                     }
                     .accessibilityLabel(option.rawValue)
                     .accessibilityAddTraits(option == accent ? .isSelected : [])

@@ -10,21 +10,21 @@ struct SplashView: View {
     var body: some View {
         ZStack {
             BackdropView().ignoresSafeArea()
-            VStack(spacing: 18) {
+            VStack(spacing: ui(18)) {
                 LogoMark(progress: progress)
                     .fill(LinearGradient(colors: [Palette.warmWhite, Palette.muted, Palette.warmWhite], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .overlay {
                         LogoMark(progress: progress).fill(Palette.amber)
-                            .mask(Rectangle().frame(width: 46).rotationEffect(.degrees(24)).offset(x: sweep * 130))
+                            .mask(Rectangle().frame(width: ui(46)).rotationEffect(.degrees(24)).offset(x: ui(sweep * 130)))
                     }
-                    .frame(width: 128, height: 128)
-                HStack(spacing: 10) {
+                    .frame(width: ui(128), height: ui(128))
+                HStack(spacing: ui(10)) {
                     Text("STRIKE").foregroundStyle(Palette.warmWhite)
                     Text("AR").foregroundStyle(Palette.amber)
                 }
-                .font(.display(46, weight: .black)).tracking(6)
+                .font(.display(46, weight: .black)).tracking(ui(6))
                 .opacity(showsTitle ? 1 : 0)
-                .offset(y: showsTitle ? 0 : 10)
+                .offset(y: showsTitle ? 0 : ui(10))
             }
         }
         .contentShape(Rectangle())

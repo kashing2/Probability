@@ -38,6 +38,20 @@ public struct HUDLayout: Codable, Equatable, Sendable {
         .reload: HUDPlacement(x: 0.94, y: 0.36), .switchWeapon: HUDPlacement(x: 0.68, y: 0.9)
     ], opacity: 0.85)
 
+    /// Hands hold an iPad lower down, so the controls sit closer together near the bottom.
+    public static let tablet = HUDLayout(placements: [
+        .fire: HUDPlacement(x: 0.9, y: 0.74), .aim: HUDPlacement(x: 0.8, y: 0.86),
+        .reload: HUDPlacement(x: 0.94, y: 0.56), .switchWeapon: HUDPlacement(x: 0.7, y: 0.92)
+    ], opacity: 0.85)
+
+    public static func standard(isTall: Bool) -> HUDLayout { isTall ? .tablet : .standard }
+
+    /// Switches untouched placements to the ones for this screen shape; edited layouts stay.
+    public mutating func adopt(isTall: Bool) {
+        guard placements == Self.standard(isTall: !isTall).placements else { return }
+        placements = Self.standard(isTall: isTall).placements
+    }
+
     public func placement(for element: HUDElement, leftHanded: Bool) -> HUDPlacement {
         var p = placements[element] ?? Self.standard.placements[element] ?? HUDPlacement(x: 0.9, y: 0.7)
         if leftHanded { p.x = 1 - p.x }

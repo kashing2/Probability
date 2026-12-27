@@ -37,9 +37,10 @@ final class AppModel {
         store = PlayerStore(inMemory: isUITest)
         settings = isUITest ? GameSettings() : GameSettings.decode(UserDefaults.standard.data(forKey: Self.settingsKey))
         if isUITest {
-            store.profile.hasCompletedOnboarding = true
-            hasConfirmedPlayArea = true
-            route = .menu
+            let isFirstRun = ProcessInfo.processInfo.arguments.contains("-firstRun")
+            store.profile.hasCompletedOnboarding = !isFirstRun
+            hasConfirmedPlayArea = !isFirstRun
+            route = isFirstRun ? .onboarding : .menu
         }
         applySettings()
         haptics.prepare()
@@ -63,6 +64,11 @@ final class AppModel {
         room = nil
         self.notice = notice
         route = .menu
+    }
+
+    func screenDidChange(to size: CGSize) {
+        ScreenMetrics.shared.update(size)
+        settings.hud.adopt(isTall: ScreenMetrics.shared.layout.isTall)
     }
 
     func didBecomeActive() { audio.startEngine() }

@@ -14,23 +14,23 @@ struct LoadoutView: View {
             LinearGradient(colors: [Palette.obsidian.opacity(0.9), .clear, Palette.obsidian.opacity(0.85)], startPoint: .leading, endPoint: .trailing)
                 .ignoresSafeArea().allowsHitTesting(false)
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 9) {
-                    HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: ui(9)) {
+                    HStack(spacing: ui(12)) {
                         Button {
                             app.audio.play(.menuBack)
                             app.route = .menu
-                        } label: { GameIconView(icon: .back).frame(width: 18, height: 18).frame(width: 44, height: 44) }
+                        } label: { GameIconView(icon: .back).frame(width: ui(18), height: ui(18)).frame(width: ui(44), height: ui(44)) }
                             .buttonStyle(TacticalButtonStyle(role: .quiet)).accessibilityLabel("Back").accessibilityIdentifier("BACK")
                         Text("LOADOUT").font(.display(28))
                     }
                     SegmentPicker(options: [(false, "PRIMARY"), (true, "SECONDARY")], selection: $isEditingSecondary)
                     ForEach(WeaponCatalog.standard.all) { weapon in row(weapon) }
                 }
-                .frame(width: 270)
+                .frame(width: ui(270))
                 Spacer()
-                WeaponDetails(weapon: WeaponCatalog.standard[selected]).frame(width: 250)
+                WeaponDetails(weapon: WeaponCatalog.standard[selected]).frame(width: ui(250))
             }
-            .padding(.vertical, 14).padding(.horizontal, 20)
+            .padding(.vertical, ui(14)).padding(.horizontal, ui(20))
         }
         .onAppear { loadout = app.profile.loadout }
         .onChange(of: loadout) { _, new in
@@ -50,7 +50,7 @@ struct LoadoutView: View {
                 Spacer()
                 Text(weapon.weaponClass.displayName).font(.label(12)).opacity(0.7)
             }
-            .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 46)
+            .padding(.horizontal, ui(14)).frame(maxWidth: .infinity, minHeight: ui(46))
         }
         .buttonStyle(TacticalButtonStyle(role: isSelected ? .primary : .quiet))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -72,10 +72,10 @@ struct WeaponDetails: View {
     let weapon: WeaponDefinition
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: ui(10)) {
             Text(weapon.name).font(.display(34, weight: .black))
             Text(weapon.summary).font(.label(14, weight: .medium)).foregroundStyle(Palette.muted)
-            Rectangle().fill(Palette.line).frame(height: 1)
+            Rectangle().fill(Palette.line).frame(height: ui(1))
             MeterBar(label: "DAMAGE", value: Double(weapon.damage) / 90)
             MeterBar(label: "FIRE RATE", value: 0.075 / weapon.fireInterval)
             MeterBar(label: "HANDLING", value: 0.28 / weapon.equipDuration)
@@ -86,6 +86,6 @@ struct WeaponDetails: View {
                 StatRow(label: "RESERVE", value: weapon.infiniteReserve ? "∞" : "\(weapon.reserveAmmo)")
             }
         }
-        .padding(16).panel()
+        .padding(ui(16)).panel()
     }
 }

@@ -13,9 +13,9 @@ struct ResultsView: View {
         ScreenScaffold(title: headline) {
             Text(result.playedDuration.clockText).font(.numeric(20)).foregroundStyle(Palette.muted)
         } content: {
-            VStack(spacing: 12) {
+            VStack(spacing: ui(12)) {
                 summary
-                table.padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).panel()
+                table.padding(ui(14)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).panel()
                 actions
             }
         }
@@ -36,7 +36,7 @@ struct ResultsView: View {
     }
 
     private var summary: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: ui(18)) {
             Text(winnerText).font(.display(30, weight: .black)).foregroundStyle(isVictory ? Palette.amber : Palette.warmWhite)
             if result.mode.isTeamBased {
                 Text("\(Text("\(result.alphaScore)").foregroundStyle(Team.alpha.color)) : \(Text("\(result.bravoScore)").foregroundStyle(Team.bravo.color))")
@@ -45,8 +45,8 @@ struct ResultsView: View {
             Spacer()
             if room.isSimulation { SimulationBadge() }
             if let mvp = result.mvp {
-                HStack(spacing: 6) {
-                    GameIconView(icon: .star).frame(width: 18, height: 18)
+                HStack(spacing: ui(6)) {
+                    GameIconView(icon: .star).frame(width: ui(18), height: ui(18))
                     Text("MVP \(name(mvp))").font(.display(18))
                 }
                 .foregroundStyle(Palette.amber)
@@ -57,7 +57,7 @@ struct ResultsView: View {
 
     private var table: some View {
         ScrollView {
-            Grid(alignment: .trailing, horizontalSpacing: 20, verticalSpacing: 9) {
+            Grid(alignment: .trailing, horizontalSpacing: ui(20), verticalSpacing: ui(9)) {
                 GridRow {
                     Text("PLAYER").gridColumnAlignment(.leading)
                     ForEach(["ELIM", "DEATHS", "ASSISTS", "ACC", "DEALT", "TAKEN"], id: \.self) { Text($0) }
@@ -65,9 +65,9 @@ struct ResultsView: View {
                 .font(.label(12)).foregroundStyle(Palette.muted)
                 ForEach(Array(result.ranking.enumerated()), id: \.element.id) { index, player in
                     GridRow {
-                        HStack(spacing: 9) {
-                            Text("\(index + 1)").font(.numeric(18)).foregroundStyle(Palette.muted).frame(width: 18)
-                            Rectangle().fill(result.mode.isTeamBased ? player.team.color : player.accent.color).frame(width: 4, height: 20)
+                        HStack(spacing: ui(9)) {
+                            Text("\(index + 1)").font(.numeric(18)).foregroundStyle(Palette.muted).frame(width: ui(18))
+                            Rectangle().fill(result.mode.isTeamBased ? player.team.color : player.accent.color).frame(width: ui(4), height: ui(20))
                             Text(player.nickname).font(.display(18)).lineLimit(1)
                             Spacer(minLength: 0)
                         }
@@ -89,7 +89,7 @@ struct ResultsView: View {
     }
 
     private var actions: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: ui(12)) {
             TacticalButton("MAIN MENU", role: .quiet) { app.leaveRoom() }
             if room.isHost {
                 // Loadouts are changed in the lobby.

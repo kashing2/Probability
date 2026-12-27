@@ -44,7 +44,9 @@ struct WeaponShowcase: UIViewRepresentable {
             pivot.position = center
             world.addChild(pivot)
             let camera = PerspectiveCamera()
-            camera.camera.fieldOfViewInDegrees = 34
+            // Horizontal, so the weapon fits between the side panels on every screen shape.
+            camera.camera.fieldOfViewOrientation = .horizontal
+            camera.camera.fieldOfViewInDegrees = 67
             camera.look(at: center + [0, -0.03, 0], from: center + [0, 0.05, 1.25], relativeTo: nil)
             world.addChild(camera)
             view.scene.addAnchor(world)

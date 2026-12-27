@@ -10,8 +10,8 @@ struct TacticalButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(foreground)
-            .background(ChamferedRectangle(cut: 9).fill(background.opacity(configuration.isPressed ? 0.7 : 1)))
-            .overlay(ChamferedRectangle(cut: 9).strokeBorder(border, lineWidth: 1))
+            .background(ChamferedRectangle(cut: ui(9)).fill(background.opacity(configuration.isPressed ? 0.7 : 1)))
+            .overlay(ChamferedRectangle(cut: ui(9)).strokeBorder(border, lineWidth: 1))
             .scaleEffect(configuration.isPressed ? 0.975 : 1)
             .opacity(isEnabled ? 1 : 0.4)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
@@ -65,12 +65,12 @@ struct TacticalButton: View {
             app.audio.play(role == .primary ? .menuConfirm : .menuTap)
             action()
         } label: {
-            HStack(spacing: 9) {
-                if let icon { GameIconView(icon: icon).frame(width: 18, height: 18) }
-                Text(title).font(.display(17, weight: .bold)).tracking(0.6).lineLimit(1).minimumScaleFactor(0.7)
+            HStack(spacing: ui(9)) {
+                if let icon { GameIconView(icon: icon).frame(width: ui(18), height: ui(18)) }
+                Text(title).font(.display(17, weight: .bold)).tracking(ui(0.6)).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: height)
+            .padding(.horizontal, ui(16))
+            .frame(maxWidth: .infinity, minHeight: ui(height))
             .contentShape(Rectangle())
         }
         .buttonStyle(TacticalButtonStyle(role: role))
@@ -87,27 +87,27 @@ struct ScreenScaffold<Content: View, Trailing: View>: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 14) {
+        VStack(spacing: ui(14)) {
+            HStack(spacing: ui(14)) {
                 if let onBack {
                     Button {
                         app.audio.play(.menuBack)
                         onBack()
                     } label: {
-                        GameIconView(icon: .back).frame(width: 18, height: 18).frame(width: 44, height: 44)
+                        GameIconView(icon: .back).frame(width: ui(18), height: ui(18)).frame(width: ui(44), height: ui(44))
                     }
                     .buttonStyle(TacticalButtonStyle(role: .quiet))
                     .accessibilityLabel("Back")
                     .accessibilityIdentifier("BACK")
                 }
                 Text(title).font(.display(28)).foregroundStyle(Palette.warmWhite).accessibilityAddTraits(.isHeader)
-                Rectangle().fill(Palette.line.opacity(0.6)).frame(height: 1)
+                Rectangle().fill(Palette.line.opacity(0.6)).frame(height: ui(1))
                 trailing
             }
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(.vertical, 14)
-        .padding(.horizontal, 20)
+        .padding(.vertical, ui(14))
+        .padding(.horizontal, ui(20))
         .background(BackdropView().ignoresSafeArea())
     }
 }
@@ -159,15 +159,15 @@ struct MeterBar: View {
     let value: Double
 
     var body: some View {
-        HStack(spacing: 10) {
-            Text(label).font(.label(12)).foregroundStyle(Palette.muted).frame(width: 86, alignment: .leading)
+        HStack(spacing: ui(10)) {
+            Text(label).font(.label(12)).foregroundStyle(Palette.muted).frame(width: ui(86), alignment: .leading)
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Rectangle().fill(Palette.graphite)
                     Rectangle().fill(Palette.amber).frame(width: proxy.size.width * min(1, max(0, value)))
                 }
             }
-            .frame(height: 5)
+            .frame(height: ui(5))
         }
         .accessibilityElement()
         .accessibilityLabel(label)
@@ -182,7 +182,7 @@ struct SegmentPicker<Value: Hashable>: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: ui(6)) {
             ForEach(options.indices, id: \.self) { index in
                 let option = options[index]
                 let isSelected = option.value == selection
@@ -191,7 +191,7 @@ struct SegmentPicker<Value: Hashable>: View {
                     selection = option.value
                 } label: {
                     Text(option.title).font(.label(14, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
-                        .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 40).contentShape(Rectangle())
+                        .padding(.horizontal, ui(10)).frame(maxWidth: .infinity, minHeight: ui(40)).contentShape(Rectangle())
                 }
                 .buttonStyle(TacticalButtonStyle(role: isSelected ? .primary : .quiet))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -205,7 +205,7 @@ struct SimulationBadge: View {
     var body: some View {
         Text("SIMULATION: NO REAL CAMERA TRACKING")
             .font(.label(11, weight: .bold)).foregroundStyle(Palette.obsidian)
-            .padding(.horizontal, 10).padding(.vertical, 4)
+            .padding(.horizontal, ui(10)).padding(.vertical, ui(4))
             .background(Palette.amber)
             .accessibilityIdentifier("SIMULATION")
     }

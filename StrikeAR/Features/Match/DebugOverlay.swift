@@ -106,7 +106,7 @@ struct DiagnosticsPanel: View {
 
     var body: some View {
         let d = status.diagnostics
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: ui(2)) {
             line("FPS", String(format: "%.0f", d.framesPerSecond))
             line("VISION", String(format: "%.0f ms @ %.1f Hz, %d skipped", d.visionMilliseconds, d.visionRate, d.skippedFrames))
             line("CAMERA", "\(Int(d.cameraResolution.width))×\(Int(d.cameraResolution.height))\(d.hasDepth ? " + DEPTH" : "")")
@@ -120,7 +120,7 @@ struct DiagnosticsPanel: View {
                 ForEach(room.log.entries) { entry in line(String(format: "%.1f", entry.time.truncatingRemainder(dividingBy: 1000)), entry.text) }
             }
         }
-        .padding(8).background(Palette.obsidian.opacity(0.7)).allowsHitTesting(false)
+        .padding(ui(8)).background(Palette.obsidian.opacity(0.7)).allowsHitTesting(false)
     }
 
     private func line(_ label: String, _ value: String) -> some View {
