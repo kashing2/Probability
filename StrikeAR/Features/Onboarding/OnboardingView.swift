@@ -124,7 +124,7 @@ struct OnboardingView: View {
         switch action {
         case .fire:
             app.audio.play(.shot(.vx4))
-            app.haptics.play(.fire(heavy: false))
+            app.haptics.play(.fire(.vx4))
         case .reload:
             app.audio.play(.reloadComplete)
             app.haptics.play(.reloadComplete)

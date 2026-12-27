@@ -42,7 +42,7 @@ struct SettingsView: View {
                         Toggle("Haptics", isOn: $app.settings.hapticsEnabled)
                         TacticalButton("TEST SOUND", icon: .play) {
                             app.audio.play(.shot(.vx4))
-                            app.haptics.play(.fire(heavy: false))
+                            app.haptics.play(.fire(.vx4))
                         }
                     case .profile:
                         ProfileEditor(nickname: $nickname, accent: $accent)
@@ -141,6 +141,7 @@ struct HUDEditorView: View {
         case .aim: .aim
         case .reload: .reload
         case .switchWeapon: .swap
+        case .skill: .shield
         }
     }
 }

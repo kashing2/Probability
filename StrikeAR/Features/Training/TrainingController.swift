@@ -24,13 +24,14 @@ final class TrainingController {
 
     init(app: AppModel) {
         self.app = app
+        scene.finish = { [weak app] in app?.progress.finish(of: $0) ?? .standard }
         weapon = WeaponController(loadout: app.profile.loadout, scene: scene, audio: app.audio, haptics: app.haptics, settings: app.settings)
         session = Self.makeSession()
         secondsLeft = Int(Self.duration)
         scene.setDetectsPeople(app.settings.showsSkeleton)
         scene.apply(app.performance.profile(for: app.settings.quality), settings: app.settings)
         scene.onFrame = { [weak self] in self?.update($0) }
-        weapon.onShot = { [weak self] in self?.resolveShot($0, $1) }
+        weapon.onShot = { [weak self] in self?.resolveShot($0) }
         weapon.onEvent = { [weak self] in self?.noteReload($0, $1) }
     }
 
@@ -99,23 +100,24 @@ final class TrainingController {
         }
     }
 
-    private func resolveShot(_ definition: WeaponDefinition, _ now: TimeInterval) {
+    private func resolveShot(_ shot: FiredShot) {
+        let definition = shot.weapon, now = shot.at
         firingUntil = now + 0.1
         if !isFiring { isFiring = true }
         guard phase == .running, let ray = scene.aimRay else {
-            scene.launchTracer(to: nil)
+            scene.launchTracer(to: nil, shot: shot)
             return
         }
         switch session.fire(ray: ray, weapon: definition, now: now) {
         case .miss:
-            scene.launchTracer(to: nil)
+            scene.launchTracer(to: nil, shot: shot)
         case .hit(_, let point, _):
-            scene.launchTracer(to: point)
+            scene.launchTracer(to: point, shot: shot)
             show(.confirmed(damage: definition.damage), now)
             app.audio.play(.hitConfirm)
             app.haptics.play(.hitConfirmed)
         case .destroyed(let id, let point):
-            scene.launchTracer(to: point)
+            scene.launchTracer(to: point, shot: shot)
             scene.removeTarget(id, burstAt: point)
             show(.confirmed(damage: definition.damage), now)
             app.audio.play(.targetPop)

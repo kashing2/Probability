@@ -9,6 +9,12 @@ final class PlayerProfile {
     var primaryRaw: String
     var secondaryRaw: String
     var hasCompletedOnboarding: Bool
+    // Defaults let stores written by earlier versions open.
+    var skillRaw: String = "shield"
+    /// Attachments by weapon name, as JSON.
+    var fittingsData: Data?
+    /// Coins, purchases and raid records, as JSON.
+    var progressData: Data?
 
     init(nickname: String = "PLAYER", accent: AccentColor = .amber, loadout: Loadout = Loadout()) {
         self.nickname = nickname
@@ -24,8 +30,17 @@ final class PlayerProfile {
     }
 
     var loadout: Loadout {
-        get { Loadout(primary: WeaponID(rawValue: primaryRaw) ?? .vx4, secondary: WeaponID(rawValue: secondaryRaw) ?? .p12) }
+        get {
+            var loadout = Loadout(primary: WeaponID(rawValue: primaryRaw) ?? .vx4, secondary: WeaponID(rawValue: secondaryRaw) ?? .p12,
+                                  skill: SkillID(rawValue: skillRaw) ?? .shield)
+            let fittings = fittingsData.flatMap { try? JSONDecoder().decode([String: Fitting].self, from: $0) } ?? [:]
+            for id in WeaponID.allCases { loadout[fitting: id] = fittings[id.rawValue] ?? Fitting() }
+            return loadout
+        }
         set {
+            skillRaw = newValue.skill.rawValue
+            let fittings = WeaponID.allCases.reduce(into: [String: Fitting]()) { $0[$1.rawValue] = newValue[fitting: $1] }
+            fittingsData = try? JSONEncoder().encode(fittings.filter { !$0.value.attachments.isEmpty })
             primaryRaw = newValue.primary.rawValue
             secondaryRaw = newValue.secondary.rawValue
         }
@@ -134,6 +149,7 @@ final class PlayerStore {
             summary.bestStreak = max(summary.bestStreak, r.bestStreak)
             summary.experience += r.experience
         }
+        summary.experience += PlayerProgress.decode(profile.progressData).raidExperience
         summary.accuracy = shots > 0 ? Double(hits) / Double(shots) : 0
         return summary
     }

@@ -16,10 +16,11 @@ struct WeaponThumbnail: View {
     }
 }
 
-enum LoadoutSlot: Hashable { case primary, secondary }
+enum LoadoutSlot: Hashable { case primary, secondary, skill }
 
 extension Loadout {
-    subscript(slot: LoadoutSlot) -> WeaponID { slot == .primary ? primary : secondary }
+    /// The skill has no weapon of its own and shows the primary one.
+    subscript(slot: LoadoutSlot) -> WeaponID { slot == .secondary ? secondary : primary }
 
     /// Choosing the other slot's weapon swaps the two.
     func equipping(_ id: WeaponID, in slot: LoadoutSlot) -> Loadout {
@@ -31,6 +32,7 @@ extension Loadout {
         case .secondary:
             if id == primary { new.primary = secondary }
             new.secondary = id
+        case .skill: break
         }
         return new
     }
@@ -113,16 +115,24 @@ struct WeaponStrip: View {
     }
 }
 
-/// The armory with turning models. Used from the menu and inside the lobby.
+/// The armory with turning models. Used from the menu, before a raid and inside the lobby.
 struct ArmoryView: View {
+    private enum Page: Hashable { case stats, parts, paint }
+
     @Binding var loadout: Loadout
     @State var slot = LoadoutSlot.primary
+    /// Skills work differently against machines.
+    var isForRaid = false
     let onClose: () -> Void
+    @State private var page = Page.stats
     @Environment(AppModel.self) private var app
+
+    private var weapon: WeaponID { loadout[slot] }
 
     var body: some View {
         ZStack {
-            WeaponShowcase(weapon: loadout[slot], reducedMotion: app.settings.reducedMotion).ignoresSafeArea()
+            WeaponShowcase(weapon: weapon, fitting: loadout[fitting: weapon], finish: app.progress.finish(of: weapon), reducedMotion: app.settings.reducedMotion)
+                .ignoresSafeArea()
             LinearGradient(colors: [Palette.obsidian.opacity(0.9), .clear, Palette.obsidian.opacity(0.85)], startPoint: .leading, endPoint: .trailing)
                 .ignoresSafeArea().allowsHitTesting(false)
             HStack(alignment: .top) {
@@ -134,18 +144,209 @@ struct ArmoryView: View {
                         } label: { GameIconView(icon: .back).frame(width: ui(18), height: ui(18)).frame(width: ui(44), height: ui(44)) }
                             .buttonStyle(TacticalButtonStyle(role: .quiet)).accessibilityLabel("Back").accessibilityIdentifier("BACK")
                         Text("LOADOUT").font(.display(28))
+                        Spacer(minLength: 0)
+                        CoinLabel(coins: app.progress.coins)
                     }
-                    SegmentPicker(options: [(LoadoutSlot.primary, "PRIMARY"), (.secondary, "SECONDARY")], selection: $slot)
-                    WeaponList(selected: loadout[slot]) { id in
-                        app.audio.play(.weaponSwitch)
-                        loadout = loadout.equipping(id, in: slot)
+                    SegmentPicker(options: [(LoadoutSlot.primary, "PRIMARY"), (.secondary, "SECOND"), (.skill, "SKILL")], selection: $slot)
+                    if slot == .skill {
+                        SkillList(selected: loadout.skill) { skill in
+                            app.audio.play(skill.cue, gain: 0.6)
+                            loadout.skill = skill
+                        }
+                    } else {
+                        WeaponList(selected: weapon) { id in
+                            app.audio.play(.weaponSwitch)
+                            loadout = loadout.equipping(id, in: slot)
+                        }
                     }
                 }
-                .frame(width: ui(250))
+                .frame(width: ui(262))
                 Spacer()
-                WeaponDetails(weapon: WeaponCatalog.standard[loadout[slot]]).frame(width: ui(236))
+                VStack(spacing: ui(9)) {
+                    if slot == .skill {
+                        SkillDetails(skill: loadout.skill, isForRaid: isForRaid)
+                    } else {
+                        SegmentPicker(options: [(Page.stats, "STATS"), (.parts, "MODS"), (.paint, "PAINT")], selection: $page)
+                        switch page {
+                        case .stats: ScrollView { WeaponDetails(weapon: loadout.definition(of: weapon)) }.scrollIndicators(.hidden)
+                        case .parts: AttachmentShop(fitting: Binding(get: { loadout[fitting: weapon] }, set: { loadout[fitting: weapon] = $0 }))
+                        case .paint: PaintShop(weapon: weapon)
+                        }
+                    }
+                }
+                .frame(width: ui(262))
             }
             .padding(.vertical, ui(14)).padding(.horizontal, ui(20))
+        }
+    }
+}
+
+private struct SkillList: View {
+    let selected: SkillID
+    let onSelect: (SkillID) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: ui(6)) {
+                ForEach(SkillID.allCases, id: \.self) { skill in
+                    Button { onSelect(skill) } label: {
+                        HStack(spacing: ui(12)) {
+                            GameIconView(icon: skill.icon).frame(width: ui(22), height: ui(22))
+                            Text(skill.name).font(.display(19))
+                            Spacer()
+                        }
+                        .padding(.horizontal, ui(14)).frame(maxWidth: .infinity, minHeight: ui(46)).contentShape(Rectangle())
+                    }
+                    .buttonStyle(TacticalButtonStyle(role: skill == selected ? .primary : .quiet))
+                    .accessibilityIdentifier(skill.name).accessibilityAddTraits(skill == selected ? .isSelected : [])
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+    }
+}
+
+private struct SkillDetails: View {
+    let skill: SkillID
+    let isForRaid: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: ui(10)) {
+            GameIconView(icon: skill.icon).frame(width: ui(42), height: ui(42)).foregroundStyle(Palette.friendly)
+            Text(skill.name).font(.display(30, weight: .black))
+            section("MATCH", skill.summary, isFirst: !isForRaid)
+            section("RAID", skill.raidSummary, isFirst: isForRaid)
+            Rectangle().fill(Palette.line).frame(height: 1)
+            Text("Charges by itself in \(Int(skill.chargeTime)) seconds, faster when you hit.").font(.label(13, weight: .medium)).foregroundStyle(Palette.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(ui(16)).panel()
+    }
+
+    private func section(_ title: String, _ text: String, isFirst: Bool) -> some View {
+        VStack(alignment: .leading, spacing: ui(2)) {
+            Text(title).font(.label(12, weight: .bold)).foregroundStyle(isFirst ? Palette.amber : Palette.muted)
+            Text(text).font(.label(14, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// Price, or what can be done with something that is already owned.
+private struct ShopRow<Detail: View>: View {
+    let title: String
+    let price: Int
+    let isOwned: Bool
+    let isInUse: Bool
+    let onBuy: () -> Bool
+    let onUse: () -> Void
+    @ViewBuilder var detail: Detail
+    /// Buying takes a second tap, because coins cannot be returned.
+    @State private var isConfirming = false
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Button(action: tap) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: ui(1)) {
+                    Text(title).font(.display(16)).lineLimit(1)
+                    detail
+                }
+                Spacer(minLength: ui(4))
+                if isInUse {
+                    GameIconView(icon: .check).frame(width: ui(15), height: ui(15)).padding(.top, ui(3))
+                } else if !isOwned {
+                    if isConfirming {
+                        Text("BUY?").font(.display(16)).foregroundStyle(Palette.success)
+                    } else {
+                        CoinLabel(coins: price, size: 14).opacity(app.progress.coins >= price ? 1 : 0.45)
+                    }
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, ui(11)).padding(.vertical, ui(6)).frame(maxWidth: .infinity, minHeight: ui(44)).contentShape(Rectangle())
+        }
+        .buttonStyle(TacticalButtonStyle(role: isInUse ? .primary : .quiet))
+        .accessibilityLabel("\(title), \(isInUse ? "in use" : isOwned ? "owned" : "\(price) coins")").accessibilityIdentifier(title)
+        .accessibilityAddTraits(isInUse ? .isSelected : [])
+    }
+
+    private func tap() {
+        if isOwned {
+            app.audio.play(.magazineIn)
+            onUse()
+        } else if app.progress.coins < price {
+            app.audio.play(.dryFire)
+        } else if !isConfirming {
+            app.audio.play(.menuTap)
+            isConfirming = true
+            Task {
+                try? await Task.sleep(for: .seconds(3))
+                isConfirming = false
+            }
+        } else if onBuy() {
+            isConfirming = false
+            app.audio.play(.coin)
+            app.haptics.play(.reloadComplete)
+            onUse()
+        }
+    }
+}
+
+private struct AttachmentShop: View {
+    @Binding var fitting: Fitting
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: ui(5)) {
+                Text("Bought once, fits every weapon. Every part has a price in handling.").font(.label(12, weight: .medium)).foregroundStyle(Palette.muted)
+                ForEach(AttachmentSlot.allCases, id: \.self) { slot in
+                    Text(slot.displayName).font(.label(12, weight: .bold)).foregroundStyle(Palette.muted).padding(.top, ui(4))
+                    ForEach(AttachmentID.allCases.filter { $0.slot == slot }, id: \.self) { row($0, isInUse: fitting[slot] == $0) }
+                }
+            }
+        }
+        .scrollIndicators(.hidden).padding(ui(12)).panel()
+    }
+
+    private func row(_ part: AttachmentID, isInUse: Bool) -> some View {
+        ShopRow(title: part.name, price: part.price, isOwned: app.progress.attachments.contains(part), isInUse: isInUse,
+                onBuy: { app.buy(part) }, onUse: { fitting[part.slot] = isInUse ? nil : part }) {
+            ForEach(part.effect.changes, id: \.text) { change in
+                Text(change.text).font(.label(11, weight: .bold))
+                    .foregroundStyle(isInUse ? Palette.obsidian.opacity(change.isGood ? 0.9 : 0.6) : change.isGood ? Palette.success : Palette.damage)
+            }
+        }
+    }
+}
+
+private struct PaintShop: View {
+    let weapon: WeaponID
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: ui(6)) {
+                Text("Looks only. Bought once, fits every weapon.").font(.label(12, weight: .medium)).foregroundStyle(Palette.muted)
+                ForEach(WeaponFinish.allCases, id: \.self) { finish in
+                    ShopRow(title: finish.name, price: finish.price, isOwned: app.progress.finishes.contains(finish),
+                            isInUse: app.progress.finish(of: weapon) == finish, onBuy: { app.buy(finish) }, onUse: { app.setFinish(finish, of: weapon) }) {
+                        Rectangle().fill(finish.color).frame(width: ui(120), height: ui(6))
+                    }
+                }
+            }
+        }
+        .scrollIndicators(.hidden).padding(ui(12)).panel()
+    }
+}
+
+private extension WeaponFinish {
+    var color: Color {
+        switch self {
+        case .standard: Color(hex: 0x3A4048)
+        case .arctic: Color(hex: 0xD5E1E8)
+        case .crimson: Color(hex: 0xA3141F)
+        case .midnight: Color(hex: 0x27418F)
+        case .gold: Color(hex: 0xE8B040)
         }
     }
 }
@@ -158,6 +359,7 @@ struct WeaponDetails: View {
             Text(weapon.name).font(.display(34, weight: .black))
             Text(fireMode).font(.label(13, weight: .bold)).foregroundStyle(Palette.amber)
             Text(weapon.summary).font(.label(14, weight: .medium)).foregroundStyle(Palette.muted)
+            if let trait { Text(trait).font(.label(13, weight: .bold)).foregroundStyle(Palette.friendly) }
             Rectangle().fill(Palette.line).frame(height: ui(1))
             MeterBar(label: "DAMAGE", value: Double(weapon.damage) / 90)
             MeterBar(label: "FIRE RATE", value: 0.06 / weapon.sustainedInterval)
@@ -175,5 +377,14 @@ struct WeaponDetails: View {
     private var fireMode: String {
         let mode = weapon.burst.map { "\($0.count)-ROUND BURST" } ?? (weapon.isAutomatic ? "AUTOMATIC" : "SINGLE SHOT")
         return "\(weapon.weaponClass.displayName) · \(mode)"
+    }
+
+    /// What makes it feel different.
+    private var trait: String? {
+        if weapon.spinUp != nil { return "Speeds up while firing. Overheats if you never let go." }
+        if weapon.loadsSingly == true { return "Loads shell by shell. Fire at any time to stop." }
+        if weapon.steady != nil { return "Hold the aim until the ring closes for extra damage. Goes through several enemies." }
+        if weapon.spread != nil { return "Long bursts open the reticle. Short ones stay precise." }
+        return nil
     }
 }

@@ -15,7 +15,7 @@ struct RootView: View {
         .foregroundStyle(Palette.warmWhite)
         // Playing means looking at the camera without touching the screen.
         .onChange(of: app.route, initial: true) { _, route in
-            UIApplication.shared.isIdleTimerDisabled = [.training, .room].contains(route)
+            UIApplication.shared.isIdleTimerDisabled = [.training, .raid, .room].contains(route)
         }
     }
 
@@ -25,6 +25,7 @@ struct RootView: View {
         case .splash: SplashView()
         case .onboarding: OnboardingView()
         case .menu: MainMenuView()
+        case .raid: PlayAreaGate { RaidView() }
         case .training: PlayAreaGate { TrainingView() }
         case .loadout: LoadoutView()
         case .career: CareerView()

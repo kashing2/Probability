@@ -167,9 +167,10 @@ struct LobbyView: View {
     @ViewBuilder
     private func equipment(_ me: RosterEntry, _ mode: GameMode) -> some View {
         if mode.usesLoadouts {
-            HStack(spacing: ui(10)) {
+            HStack(spacing: ui(8)) {
                 slotButton("PRIMARY", .primary, me.loadout)
                 slotButton("SECONDARY", .secondary, me.loadout)
+                skillButton(me.loadout)
             }
         } else {
             VStack(alignment: .leading, spacing: ui(4)) {
@@ -190,20 +191,37 @@ struct LobbyView: View {
         }
     }
 
+    private func skillButton(_ loadout: Loadout) -> some View {
+        Button {
+            app.audio.play(.menuTap)
+            armorySlot = .skill
+        } label: {
+            VStack(spacing: ui(3)) {
+                GameIconView(icon: loadout.skill.icon).frame(width: ui(22), height: ui(22))
+                Text(loadout.skill.name).font(.label(11, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+            }
+            .foregroundStyle(Palette.friendly)
+            .padding(.horizontal, ui(6)).frame(width: ui(84)).frame(minHeight: ui(62)).contentShape(Rectangle())
+        }
+        .buttonStyle(TacticalButtonStyle(role: .standard))
+        .accessibilityLabel("Skill, \(loadout.skill.name)").accessibilityIdentifier("CHOOSE SKILL")
+    }
+
     private func slotButton(_ title: String, _ slot: LoadoutSlot, _ loadout: Loadout) -> some View {
         Button {
             app.audio.play(.menuTap)
             armorySlot = slot
         } label: {
-            HStack(spacing: ui(8)) {
+            // The picture gives way first, so the name stays whole on narrow screens.
+            HStack(spacing: ui(6)) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(title).font(.label(11)).foregroundStyle(Palette.muted)
+                    Text(title).font(.label(11)).foregroundStyle(Palette.muted).lineLimit(1)
                     Text(WeaponCatalog.standard[loadout[slot]].name).font(.display(20)).lineLimit(1)
                 }
-                Spacer(minLength: 0)
-                WeaponThumbnail(id: loadout[slot]).frame(width: ui(112), height: ui(45))
+                .fixedSize().layoutPriority(1)
+                WeaponThumbnail(id: loadout[slot]).frame(maxWidth: ui(112), maxHeight: ui(45)).frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .padding(.horizontal, ui(12)).frame(maxWidth: .infinity, minHeight: ui(56)).contentShape(Rectangle())
+            .padding(.horizontal, ui(10)).frame(maxWidth: .infinity, minHeight: ui(62)).contentShape(Rectangle())
         }
         .buttonStyle(TacticalButtonStyle(role: .standard))
         .accessibilityLabel("\(title), \(WeaponCatalog.standard[loadout[slot]].name)")

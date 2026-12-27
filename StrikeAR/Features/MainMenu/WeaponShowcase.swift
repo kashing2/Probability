@@ -6,13 +6,15 @@ import SwiftUI
 /// Interactive weapon display in the armory: drag to rotate, drifts slowly when left alone.
 struct WeaponShowcase: UIViewRepresentable {
     let weapon: WeaponID
+    var fitting = Fitting()
+    var finish = WeaponFinish.standard
     var reducedMotion = false
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> ARView { context.coordinator.makeView() }
 
-    func updateUIView(_ view: ARView, context: Context) { context.coordinator.show(weapon, reducedMotion: reducedMotion) }
+    func updateUIView(_ view: ARView, context: Context) { context.coordinator.show(weapon, fitting: fitting, finish: finish, reducedMotion: reducedMotion) }
 
     static func dismantleUIView(_ view: ARView, coordinator: Coordinator) { coordinator.stop() }
 
@@ -62,8 +64,12 @@ struct WeaponShowcase: UIViewRepresentable {
             return view
         }
 
-        func show(_ weapon: WeaponID, reducedMotion: Bool) {
+        private var look = (fitting: Fitting(), finish: WeaponFinish.standard)
+
+        func show(_ weapon: WeaponID, fitting: Fitting, finish: WeaponFinish, reducedMotion: Bool) {
             self.reducedMotion = reducedMotion
+            look = (fitting, finish)
+            if weapon == current { models[weapon]?.dress(fitting, finish: finish) }
             guard weapon != current else { return }
             current = weapon
             Task {
@@ -75,6 +81,7 @@ struct WeaponShowcase: UIViewRepresentable {
                 // The selection may have changed while loading.
                 guard current == weapon else { return }
                 pivot.children.removeAll()
+                model.dress(look.fitting, finish: look.finish)
                 let bounds = model.root.visualBounds(relativeTo: model.root)
                 model.root.position = -bounds.center
                 pivot.addChild(model.root)

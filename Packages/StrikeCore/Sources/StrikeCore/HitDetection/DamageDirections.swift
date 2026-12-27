@@ -8,6 +8,12 @@ public struct DamageDirections: Sendable {
         public var angle: Double
         /// 1 when new, fading to 0.
         public var strength: Double
+
+        public init(id: PlayerID, angle: Double, strength: Double) {
+            self.id = id
+            self.angle = angle
+            self.strength = strength
+        }
     }
 
     public static let duration: TimeInterval = 2

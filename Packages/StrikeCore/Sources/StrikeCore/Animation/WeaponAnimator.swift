@@ -89,6 +89,10 @@ public struct WeaponAnimator: Sendable {
     private var swayX = DampedSpring(stiffness: 90, damping: 15)
     private var swayY = DampedSpring(stiffness: 90, damping: 15)
     private var lowered = DampedSpring(value: 1, target: 1, stiffness: 130, damping: 21)
+    /// Tilted for loading round by round, and pushed by every round.
+    private var loading = DampedSpring(stiffness: 120, damping: 20)
+    private var sinceShot = Double.infinity
+    private var lastRound: TimeInterval = 0
     private var bolt = 0.0
     private var glow = 0.0
     private var aim = 0.0
@@ -115,8 +119,10 @@ public struct WeaponAnimator: Sendable {
         pitch.velocity += r.pitch * .pi / 180 * gain
         yaw.velocity += r.yawJitter * .pi / 180 * gain * jitterSign
         jitterSign = -jitterSign
-        bolt = 1
+        // Worked by hand a moment later instead.
+        if definition.isManuallyCycled != true { bolt = 1 }
         glow = 1
+        sinceShot = 0
     }
 
     public mutating func update(_ input: Input, now: TimeInterval, dt: Double) -> ViewModelPose {
@@ -124,6 +130,7 @@ public struct WeaponAnimator: Sendable {
         clock += dt
         bolt = max(0, bolt - dt / min(0.12, definition.fireInterval))
         glow = max(0, glow - dt / 0.05)
+        sinceShot += dt
 
         switch input.state {
         case .switching, .disabled, .eliminated: lowered.target = 1
@@ -141,7 +148,7 @@ public struct WeaponAnimator: Sendable {
         let motion = input.reducedMotion ? 0.25 : input.swayScale
         swayX.target = clamp(-input.cameraYawRate * 0.012, 0.03) * motion
         swayY.target = clamp(-input.cameraPitchRate * 0.010, 0.025) * motion
-        for path in [\WeaponAnimator.kickBack, \.kickUp, \.pitch, \.yaw, \.swayX, \.swayY, \.lowered] {
+        for path in [\WeaponAnimator.kickBack, \.kickUp, \.pitch, \.yaw, \.swayX, \.swayY, \.lowered, \.loading] {
             self[keyPath: path].step(dt)
         }
 
@@ -163,8 +170,40 @@ public struct WeaponAnimator: Sendable {
         pose.boltTravel = sin(bolt * .pi)
         pose.muzzleGlow = glow
         pose.aim = aimed
-        applyReload(to: &pose, state: input.state, now: now)
+        if definition.isManuallyCycled == true {
+            let t = smooth(sinceShot / definition.fireInterval, 0.28, 0.82)
+            let motion = sin(t * .pi)
+            pose.boltTravel = max(pose.boltTravel, motion)
+            pose.roll += motion * 0.16
+            pose.position = pose.position + Vec3(-0.004, -0.006, 0.012) * motion
+        }
+        if case .overheated = input.state {
+            pose.roll += 0.12
+            pose.boltTravel = 1
+        }
+        if definition.loadsSingly == true {
+            applyLoading(to: &pose, state: input.state)
+        } else {
+            applyReload(to: &pose, state: input.state, now: now)
+        }
         return pose
+    }
+
+    /// The weapon stays tilted while rounds go in one by one.
+    private mutating func applyLoading(to pose: inout ViewModelPose, state: WeaponState) {
+        if case .reloading(let started, _) = state {
+            loading.target = 1
+            if started != lastRound {
+                lastRound = started
+                loading.velocity += 3.5
+            }
+        } else {
+            loading.target = 0
+        }
+        let tilt = loading.value
+        pose.roll += tilt * 0.5
+        pose.pitch += tilt * 0.16
+        pose.position = pose.position + Vec3(-0.02, 0.02, 0.015) * tilt
     }
 
     /// 0-25% magazine out, 25-55% hidden, 55-80% new magazine in, 80-100% bolt and settle.

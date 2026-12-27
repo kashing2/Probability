@@ -38,6 +38,61 @@ final class WeaponModel {
         return WeaponModel(content: FallbackWeapon.make(weapon), isFallback: true)
     }
 
+    // MARK: Looks
+
+    private var worn: (fitting: Fitting, finish: WeaponFinish) = (Fitting(), .standard)
+    private var pieces: [Entity] = []
+    private var factoryPaint: [(entity: Entity, materials: [any RealityKit.Material])] = []
+
+    /// Shows the attachments and the paint. Cheap when nothing changed.
+    func dress(_ fitting: Fitting, finish: WeaponFinish) {
+        if fitting != worn.fitting {
+            pieces.forEach { $0.removeFromParent() }
+            pieces = fitting.attachments.map { id in
+                let piece = AttachmentPiece.make(id, muzzle: muzzlePosition, port: ejectionPort)
+                if id.slot == .magazine, let magazine {
+                    // Moves with the magazine while reloading.
+                    let bounds = magazine.visualBounds(relativeTo: root)
+                    piece.position = [bounds.center.x, bounds.min.y, bounds.center.z]
+                    root.addChild(piece)
+                    magazine.addChild(piece, preservingWorldTransform: true)
+                } else {
+                    root.addChild(piece)
+                }
+                return piece
+            }
+        }
+        if finish != worn.finish, let body = root.findEntity(named: "Body") {
+            if factoryPaint.isEmpty { factoryPaint = Self.painted(body) }
+            for part in factoryPaint {
+                part.entity.components[ModelComponent.self]?.materials = part.materials.map { Self.paint($0, finish) }
+            }
+        }
+        worn = (fitting, finish)
+    }
+
+    private static func painted(_ entity: Entity) -> [(entity: Entity, materials: [any RealityKit.Material])] {
+        let own = entity.components[ModelComponent.self].map { [(entity: entity, materials: $0.materials)] } ?? []
+        return own + entity.children.flatMap { painted($0) }
+    }
+
+    /// Keeps the fine surface detail and replaces the colour.
+    private static func paint(_ material: any RealityKit.Material, _ finish: WeaponFinish) -> any RealityKit.Material {
+        guard var new = material as? PhysicallyBasedMaterial else { return material }
+        let (color, roughness, metallic): (UIColor, Float, Float) = switch finish {
+        case .standard: (.white, 0, 0)
+        case .arctic: (UIColor(red: 0.80, green: 0.86, blue: 0.90, alpha: 1), 0.45, 0)
+        case .crimson: (UIColor(red: 0.42, green: 0.03, blue: 0.05, alpha: 1), 0.32, 0.3)
+        case .midnight: (UIColor(red: 0.05, green: 0.09, blue: 0.26, alpha: 1), 0.25, 0.6)
+        case .gold: (UIColor(red: 0.95, green: 0.66, blue: 0.22, alpha: 1), 0.24, 1)
+        }
+        guard finish != .standard else { return material }
+        new.baseColor = .init(tint: color)
+        new.roughness = .init(floatLiteral: roughness)
+        new.metallic = .init(floatLiteral: metallic)
+        return new
+    }
+
     func apply(_ pose: ViewModelPose) {
         root.position = SIMD3(Float(pose.position.x), Float(pose.position.y), Float(pose.position.z))
         root.orientation = simd_quatf(angle: Float(pose.yaw), axis: [0, 1, 0])
@@ -51,6 +106,93 @@ final class WeaponModel {
         magazine?.setPosition(magazineRest + SIMD3(0, -0.20, 0.03) * drop, relativeTo: root)
         magazine?.isEnabled = pose.isMagazineVisible
         bolt?.setPosition(boltRest + SIMD3(0, 0, 0.028) * Float(pose.boltTravel), relativeTo: root)
+    }
+}
+
+/// Simple shapes for bought parts, placed by the weapon's own muzzle and ejection port.
+@MainActor
+enum AttachmentPiece {
+    static func make(_ id: AttachmentID, muzzle: SIMD3<Float>, port: SIMD3<Float>) -> Entity {
+        let piece = Entity()
+        piece.name = id.rawValue
+        let isShort = muzzle.z > -0.22
+        /// Lower front of the weapon.
+        let front: SIMD3<Float> = [0, muzzle.y - (isShort ? 0.026 : 0.034), muzzle.z * (isShort ? 0.62 : 0.60)]
+        switch id {
+        case .compensator:
+            piece.addChild(tube(0.017, 0.045, at: muzzle + [0, 0, -0.012]))
+            for i in 0..<3 { piece.addChild(tube(0.0185, 0.004, at: muzzle + [0, 0, -0.024 + Float(i) * 0.012], accent: true)) }
+        case .longBarrel:
+            piece.addChild(tube(0.0095, 0.13, at: muzzle + [0, 0, -0.060]))
+            piece.addChild(tube(0.0125, 0.02, at: muzzle + [0, 0, -0.122]))
+        case .suppressor:
+            piece.addChild(tube(0.019, 0.15, at: muzzle + [0, 0, -0.065]))
+            piece.addChild(tube(0.0195, 0.005, at: muzzle + [0, 0, 0.004], accent: true))
+        case .quickSight: frame(piece, half: 0.019, at: -0.06, thickness: 0.003)
+        case .scope:
+            // Hollow, so the reticle stays free while aiming.
+            for z: Float in [-0.135, -0.115, -0.03, -0.01] { hoop(piece, radius: 0.0215, at: z) }
+            for x: Float in [-0.0215, 0.0215] { piece.addChild(box([0.005, 0.010, 0.13], at: [x, 0, -0.0725])) }
+            piece.addChild(box([0.020, 0.006, 0.13], at: [0, -0.0235, -0.0725]))
+        case .extendedMagazine:
+            piece.addChild(box([0.026, 0.040, 0.050], at: [0, -0.012, 0]))
+            piece.addChild(box([0.028, 0.005, 0.052], at: [0, -0.012, 0], accent: true))
+        case .fastMagazine:
+            piece.addChild(box([0.020, 0.008, 0.036], at: [0, -0.004, 0], accent: true))
+            for z: Float in [-0.014, 0.014] { piece.addChild(box([0.006, 0.020, 0.005], at: [0, -0.014, z])) }
+            piece.addChild(box([0.006, 0.005, 0.033], at: [0, -0.024, 0]))
+        case .steadyGrip:
+            piece.addChild(box([0.024, 0.010, 0.05], at: front))
+            piece.addChild(column(0.0125, isShort ? 0.035 : 0.07, at: front + [0, isShort ? -0.022 : -0.040, 0]))
+        case .lightGrip:
+            piece.addChild(box([0.020, 0.008, 0.05], at: front))
+            let slope = box([0.018, 0.010, isShort ? 0.04 : 0.065], at: front + [0, -0.016, 0.006], accent: true)
+            slope.orientation = simd_quatf(angle: 0.55, axis: [1, 0, 0])
+            piece.addChild(slope)
+        case .rapidAction, .heavyAction:
+            let isRapid = id == .rapidAction
+            piece.addChild(box([0.006, 0.014, 0.045], at: port + [0.004, 0, 0.03], accent: isRapid))
+            for i in 0..<(isRapid ? 3 : 1) { piece.addChild(box([0.008, isRapid ? 0.003 : 0.010, isRapid ? 0.006 : 0.03], at: port + [0.006, 0, 0.018 + Float(i) * 0.012], accent: !isRapid)) }
+        }
+        return piece
+    }
+
+    private static let steel = SimpleMaterial(color: UIColor(white: 0.10, alpha: 1), roughness: 0.38, isMetallic: true)
+    private static let accent = SimpleMaterial(color: UIColor(red: 1, green: 0.62, blue: 0.18, alpha: 1), roughness: 0.4, isMetallic: false)
+
+    private static func box(_ size: SIMD3<Float>, at: SIMD3<Float>, accent isAccent: Bool = false) -> ModelEntity {
+        let entity = ModelEntity(mesh: .generateBox(size: size, cornerRadius: min(size.x, size.y, size.z) * 0.25), materials: [isAccent ? accent : steel])
+        entity.position = at
+        return entity
+    }
+
+    private static func column(_ radius: Float, _ length: Float, at: SIMD3<Float>) -> ModelEntity {
+        let entity = ModelEntity(mesh: .generateCylinder(height: length, radius: radius), materials: [steel])
+        entity.position = at
+        return entity
+    }
+
+    private static func tube(_ radius: Float, _ length: Float, at: SIMD3<Float>, accent isAccent: Bool = false) -> ModelEntity {
+        let entity = ModelEntity(mesh: .generateCylinder(height: length, radius: radius), materials: [isAccent ? accent : steel])
+        entity.orientation = simd_quatf(angle: .pi / 2, axis: [1, 0, 0])
+        entity.position = at
+        return entity
+    }
+
+    private static func frame(_ piece: Entity, half: Float, at z: Float, thickness: Float) {
+        for side: Float in [-1, 1] {
+            piece.addChild(box([thickness, half * 2, 0.012], at: [side * half, 0, z]))
+            piece.addChild(box([half * 2 + thickness, thickness, 0.012], at: [0, side * half, z], accent: side > 0))
+        }
+    }
+
+    private static func hoop(_ piece: Entity, radius: Float, at z: Float) {
+        for i in 0..<16 {
+            let angle = Float(i) / 16 * 2 * .pi
+            let part = box([0.0045, radius * 0.42, 0.010], at: [cos(angle) * radius, sin(angle) * radius, z])
+            part.orientation = simd_quatf(angle: angle, axis: [0, 0, 1])
+            piece.addChild(part)
+        }
     }
 }
 

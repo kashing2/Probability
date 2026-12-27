@@ -14,9 +14,11 @@ public struct AimedShot: Equatable, Sendable {
     public var reticle: CGPoint
     public var reticleDepth: Double?
     public var tolerance: Double
+    /// The aim was held long enough for the weapon's bonus.
+    public var isSteady: Bool
 
     public init(id: UInt32, weapon: WeaponID, firedAt: TimeInterval, pictureTime: TimeInterval, reticle: CGPoint,
-                reticleDepth: Double? = nil, tolerance: Double = HitResolver.standardTolerance) {
+                reticleDepth: Double? = nil, tolerance: Double = HitResolver.standardTolerance, isSteady: Bool = false) {
         self.id = id
         self.weapon = weapon
         self.firedAt = firedAt
@@ -24,6 +26,7 @@ public struct AimedShot: Equatable, Sendable {
         self.reticle = reticle
         self.reticleDepth = reticleDepth
         self.tolerance = tolerance
+        self.isSteady = isSteady
     }
 }
 

@@ -40,7 +40,11 @@ struct MatchView: View {
             if app.settings.showsSkeleton { SkeletonOverlay(scene: c.scene) }
         }
         DamageVignette(intensity: max(app.settings.reducedFlash ? c.damageFlash * 0.4 : c.damageFlash, lowHealthGlow))
-        ForEach(c.damageHints) { DamageDirectionView(hint: $0) }.ignoresSafeArea()
+        ForEach(c.damageHints) { DamageDirectionView(angle: $0.angle, strength: $0.strength) }.ignoresSafeArea()
+        ForEach(c.radar) { RadarMark(angle: $0.angle, name: c.names[$0.id] ?? "") }.ignoresSafeArea()
+        if let me = room.localState, me.shield > 0 {
+            Rectangle().strokeBorder(Palette.friendly.opacity(0.55), lineWidth: ui(7)).blur(radius: ui(6)).ignoresSafeArea().allowsHitTesting(false)
+        }
         HitMarkerView(feedback: c.feedback).ignoresSafeArea()
         if let target = c.targetLabel, c.feedback == nil {
             Text(target.name).font(.label(13, weight: .bold)).foregroundStyle(target.isFriendly ? Palette.friendly : Palette.warmWhite)
@@ -66,7 +70,7 @@ struct MatchView: View {
             Spacer()
             HStack(alignment: .bottom, spacing: ui(26)) {
                 VStack(alignment: .leading, spacing: ui(4)) {
-                    if let me = room.localState { HealthBar(health: me.health, maximum: room.snapshot?.config.maxHealth ?? 100) }
+                    if let me = room.localState { HealthBar(health: me.health, maximum: room.snapshot?.config.maxHealth ?? 100, shield: me.shield) }
                     AmmoView(display: c.weapon.display)
                 }
                 Spacer()
@@ -76,7 +80,11 @@ struct MatchView: View {
         .padding(.horizontal, ui(20)).padding(.vertical, ui(10))
         .shadow(color: .black.opacity(0.6), radius: ui(2))
 
-        if room.localState?.isAlive == true { CombatControls(weapon: c.weapon, settings: app.settings) }
+        if let me = room.localState, me.isAlive {
+            CombatControls(weapon: c.weapon, settings: app.settings) {
+                SkillButton(skill: me.loadout.skill, charge: me.skillCharge, active: c.skillLeft, action: c.useSkill)
+            }
+        }
         if app.showsDebugOverlay {
             DiagnosticsPanel(status: c.scene.status, thermal: app.performance.thermal, room: room)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(.leading, ui(20))
@@ -175,6 +183,23 @@ struct MatchView: View {
                 EmptyView()
             }
         }
+    }
+}
+
+/// An opponent found by the radar.
+private struct RadarMark: View {
+    let angle: Double
+    let name: String
+
+    var body: some View {
+        VStack(spacing: ui(2)) {
+            Text(name).font(.label(11, weight: .bold)).lineLimit(1).fixedSize()
+            Circle().fill(Palette.damage).frame(width: ui(9), height: ui(9))
+        }
+        .foregroundStyle(Palette.damage).shadow(color: .black, radius: ui(2))
+        .rotationEffect(.radians(-angle))
+        .offset(y: ui(-140)).rotationEffect(.radians(angle))
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 

@@ -53,7 +53,7 @@ struct TrainingView: View {
         .padding(.horizontal, ui(20)).padding(.vertical, ui(10))
         .shadow(color: .black.opacity(0.6), radius: ui(2))
 
-        CombatControls(weapon: c.weapon, settings: app.settings)
+        CombatControls(weapon: c.weapon, settings: app.settings) { EmptyView() }
         if app.showsDebugOverlay {
             DiagnosticsPanel(status: c.scene.status, thermal: app.performance.thermal).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(.leading, ui(20))
         }

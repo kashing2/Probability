@@ -7,12 +7,20 @@ public enum SoundCue: Hashable, Sendable {
     case hitConfirm, elimination, damageTaken, lowHealth
     case countdownTick, matchStart, victory, defeat
     case targetPop
+    // Handling of particular weapons
+    case boltAction, shellIn, overheat
+    // Skills
+    case skillReady, shieldUp, shieldHit, healing, overcharge, radarPing, jam, cloak
+    // Raids
+    case riftOpen, windUp, enemyShot, enemySpit, enemyHeavy, enemyDown, bossDown, explosion, whoosh, roar, weakHit, coin, boon
 
     public static var all: [SoundCue] {
         WeaponID.allCases.map { .shot($0) } + [
             .dryFire, .magazineOut, .magazineIn, .reloadComplete, .weaponSwitch, .menuTap, .menuConfirm,
             .menuBack, .logoReveal, .hitConfirm, .elimination, .damageTaken, .lowHealth, .countdownTick,
-            .matchStart, .victory, .defeat, .targetPop
+            .matchStart, .victory, .defeat, .targetPop, .boltAction, .shellIn, .overheat, .skillReady, .shieldUp, .shieldHit,
+            .healing, .overcharge, .radarPing, .jam, .cloak, .riftOpen, .windUp, .enemyShot, .enemySpit, .enemyHeavy, .enemyDown,
+            .bossDown, .explosion, .whoosh, .roar, .weakHit, .coin, .boon
         ]
     }
 }
@@ -23,6 +31,8 @@ extension SoundCue {
         switch self {
         case .shot(let id): (1...3).map { "shot_\(id.rawValue)_\($0)" }
         case .magazineOut, .magazineIn, .reloadComplete, .weaponSwitch, .dryFire: ["\(self)"]
+        case .boltAction: ["reloadComplete"]
+        case .shellIn: ["magazineIn"]
         default: []
         }
     }
@@ -39,7 +49,7 @@ public struct SoundSynth: Sendable {
     public func render(_ cue: SoundCue) -> [Float] {
         var canvas = Canvas(sampleRate: sampleRate, seed: seed(for: cue))
         switch cue {
-        case .shot, .dryFire, .magazineOut, .magazineIn, .reloadComplete, .weaponSwitch: return []
+        case .shot, .dryFire, .magazineOut, .magazineIn, .reloadComplete, .weaponSwitch, .boltAction, .shellIn: return []
         case .menuTap:
             canvas.click(at: 0, frequency: 1700, decay: 0.014, gain: 0.3)
         case .menuConfirm:
@@ -74,6 +84,70 @@ public struct SoundSynth: Sendable {
             // Struck steel.
             canvas.noise(at: 0, duration: 0.05, decay: 0.012, cutoff: 0.6, gain: 0.5)
             canvas.click(at: 0, frequency: 1240, decay: 0.12, gain: 0.55)
+        case .overheat:
+            canvas.noise(at: 0, duration: 1.1, decay: 0.4, cutoff: 0.5, gain: 0.35)
+            canvas.tone(at: 0, duration: 0.3, from: 520, to: 210, decay: 0.12, gain: 0.25)
+        case .skillReady:
+            canvas.tone(at: 0, duration: 0.12, from: 880, to: 880, decay: 0.05, gain: 0.25)
+            canvas.tone(at: 0.08, duration: 0.3, from: 1320, to: 1320, decay: 0.11, gain: 0.25)
+        case .shieldUp:
+            canvas.tone(at: 0, duration: 0.5, from: 180, to: 620, decay: 0.3, gain: 0.35)
+            canvas.tone(at: 0.02, duration: 0.5, from: 272, to: 930, decay: 0.25, gain: 0.2)
+        case .shieldHit:
+            canvas.click(at: 0, frequency: 760, decay: 0.07, gain: 0.5)
+            canvas.tone(at: 0, duration: 0.2, from: 500, to: 260, decay: 0.08, gain: 0.3)
+        case .healing: melody([523.25, 659.25, 880], step: 0.1, into: &canvas)
+        case .overcharge:
+            canvas.tone(at: 0, duration: 0.6, from: 110, to: 880, decay: 0.45, gain: 0.35)
+            canvas.noise(at: 0, duration: 0.5, decay: 0.3, cutoff: 0.35, gain: 0.2)
+        case .radarPing:
+            canvas.tone(at: 0, duration: 0.9, from: 1180, to: 1160, decay: 0.25, gain: 0.4)
+            canvas.tone(at: 0.35, duration: 0.6, from: 1180, to: 1160, decay: 0.2, gain: 0.16)
+        case .jam:
+            for i in 0..<9 { canvas.tone(at: Double(i) * 0.05, duration: 0.05, from: i % 2 == 0 ? 240 : 1500, to: i % 3 == 0 ? 90 : 420, decay: 0.05, gain: 0.3) }
+            canvas.noise(at: 0, duration: 0.45, decay: 0.3, cutoff: 0.8, gain: 0.2)
+        case .cloak:
+            canvas.noise(at: 0, duration: 0.6, decay: 0.3, cutoff: 0.12, gain: 0.3)
+            canvas.tone(at: 0, duration: 0.6, from: 900, to: 180, decay: 0.3, gain: 0.2)
+        case .riftOpen:
+            canvas.tone(at: 0, duration: 0.8, from: 60, to: 210, decay: 0.45, gain: 0.45)
+            canvas.noise(at: 0, duration: 0.7, decay: 0.35, cutoff: 0.18, gain: 0.35)
+        case .windUp:
+            canvas.tone(at: 0, duration: 0.5, from: 260, to: 1040, decay: 0.5, gain: 0.2)
+        case .enemyShot:
+            canvas.tone(at: 0, duration: 0.25, from: 1300, to: 320, decay: 0.09, gain: 0.4)
+            canvas.noise(at: 0, duration: 0.08, decay: 0.03, cutoff: 0.5, gain: 0.25)
+        case .enemySpit:
+            canvas.noise(at: 0, duration: 0.3, decay: 0.1, cutoff: 0.22, gain: 0.5)
+            canvas.tone(at: 0, duration: 0.25, from: 220, to: 420, decay: 0.09, gain: 0.35)
+        case .enemyHeavy:
+            canvas.tone(at: 0, duration: 0.6, from: 340, to: 70, decay: 0.25, gain: 0.6)
+            canvas.noise(at: 0, duration: 0.3, decay: 0.12, cutoff: 0.2, gain: 0.4)
+        case .enemyDown:
+            canvas.noise(at: 0, duration: 0.4, decay: 0.11, cutoff: 0.3, gain: 0.6)
+            canvas.click(at: 0, frequency: 420, decay: 0.09, gain: 0.5)
+            canvas.tone(at: 0, duration: 0.35, from: 460, to: 90, decay: 0.13, gain: 0.4)
+        case .bossDown:
+            canvas.noise(at: 0, duration: 1.9, decay: 0.6, cutoff: 0.12, gain: 0.8)
+            canvas.tone(at: 0, duration: 1.8, from: 160, to: 34, decay: 0.8, gain: 0.7)
+            canvas.click(at: 0.1, frequency: 210, decay: 0.3, gain: 0.5)
+        case .explosion:
+            canvas.noise(at: 0, duration: 0.9, decay: 0.24, cutoff: 0.16, gain: 0.8)
+            canvas.tone(at: 0, duration: 0.6, from: 130, to: 40, decay: 0.2, gain: 0.7)
+        case .whoosh:
+            canvas.noise(at: 0, duration: 0.35, decay: 0.16, cutoff: 0.3, gain: 0.45)
+            canvas.tone(at: 0, duration: 0.3, from: 520, to: 200, decay: 0.12, gain: 0.15)
+        case .roar:
+            canvas.tone(at: 0, duration: 1.3, from: 74, to: 52, decay: 0.7, gain: 0.6)
+            canvas.tone(at: 0, duration: 1.3, from: 111, to: 70, decay: 0.6, gain: 0.45)
+            canvas.noise(at: 0, duration: 1.3, decay: 0.6, cutoff: 0.09, gain: 0.7)
+        case .weakHit:
+            canvas.tone(at: 0, duration: 0.09, from: 1900, to: 1700, decay: 0.03, gain: 0.45)
+            canvas.click(at: 0, frequency: 2300, decay: 0.03, gain: 0.35)
+        case .coin:
+            canvas.tone(at: 0, duration: 0.08, from: 1568, to: 1568, decay: 0.03, gain: 0.25)
+            canvas.tone(at: 0.06, duration: 0.3, from: 2093, to: 2093, decay: 0.1, gain: 0.25)
+        case .boon: melody([440, 554.37, 659.25, 880], step: 0.08, into: &canvas)
         }
         return canvas.finished()
     }

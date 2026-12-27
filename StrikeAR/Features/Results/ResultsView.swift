@@ -9,6 +9,9 @@ struct ResultsView: View {
     /// Level before and after this match; nil when it does not count.
     @State private var levels: (before: CareerLevel, after: CareerLevel)?
 
+    @State private var pay: [(title: String, coins: Int)] = []
+    @State private var credited = 0
+
     private var isVictory: Bool { room.playerID.map(result.isVictory) ?? false }
 
     var body: some View {
@@ -106,6 +109,15 @@ struct ResultsView: View {
                 }
                 Rectangle().fill(Palette.line).frame(height: 1)
             }
+            if !pay.isEmpty {
+                HStack {
+                    CoinLabel(coins: credited, size: 20)
+                    Spacer()
+                    if room.isSimulation { Text("BOTS PAY A QUARTER").font(.label(11)).foregroundStyle(Palette.muted) }
+                }
+                ForEach(pay, id: \.title) { StatRow(label: $0.title, value: "+\($0.coins)", tint: Palette.amber) }
+                Rectangle().fill(Palette.line).frame(height: 1)
+            }
             ForEach(result.awards, id: \.award) { item in
                 HStack(spacing: ui(9)) {
                     GameIconView(icon: .star).frame(width: ui(15), height: ui(15)).foregroundStyle(Palette.amber)
@@ -150,6 +162,10 @@ struct ResultsView: View {
             let before = app.store.career().level
             app.store.record(result, for: id)
             levels = (before, app.store.career().level)
+        }
+        if let state = result.ranking.first(where: { $0.id == room.playerID }) {
+            pay = CoinRule.match(state.stats, isVictory: isVictory, duration: result.playedDuration, isAgainstBots: room.isSimulation)
+            credited = app.earn(pay.reduce(0) { $0 + $1.coins }, isAgainstBots: room.isSimulation)
         }
         withAnimation(.easeOut(duration: 0.4)) { isRevealed = true }
     }

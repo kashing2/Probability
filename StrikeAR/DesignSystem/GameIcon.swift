@@ -1,8 +1,10 @@
+import StrikeCore
 import SwiftUI
 
 /// Original line icons on a 24-unit grid.
 enum GameIcon {
     case play, join, target, loadout, settings, back, reload, swap, aim, fire, pause, host, card, check, close, star, skeleton
+    case raid, coin, lock, shield, heal, overcharge, radar, jammer, cloak
 }
 
 struct GameIconView: View {
@@ -70,11 +72,40 @@ private extension GameIcon {
             circle(12, 4.5, 2.2)
             line([(5, 13), (7, 9), (17, 9), (19, 13)]); line([(12, 9), (12, 14)])
             line([(8, 21.5), (9.5, 14), (14.5, 14), (16, 21.5)])
+        case .raid:
+            line([(12, 2), (20, 7), (20, 17), (12, 22), (4, 17), (4, 7)], close: true)
+            line([(8, 10), (10.5, 12.5)]); line([(16, 10), (13.5, 12.5)]); line([(9, 16.5), (12, 15), (15, 16.5)])
+        case .coin:
+            circle(12, 12, 9); line([(12, 6.5), (16, 12), (12, 17.5), (8, 12)], close: true)
+        case .lock:
+            line([(5, 11), (19, 11), (19, 21), (5, 21)], close: true); line([(8, 11), (8, 6), (10, 3.5), (14, 3.5), (16, 6), (16, 11)])
+        case .shield: line([(12, 2.5), (20, 5.5), (19, 14), (12, 21.5), (5, 14), (4, 5.5)], close: true)
+        case .heal: line([(9, 3), (15, 3), (15, 9), (21, 9), (21, 15), (15, 15), (15, 21), (9, 21), (9, 15), (3, 15), (3, 9), (9, 9)], close: true)
+        case .overcharge: line([(14, 2), (5, 13.5), (11, 13.5), (9.5, 22), (19, 9.5), (13, 9.5)], close: true)
+        case .radar:
+            circle(12, 12, 9.5); circle(12, 12, 4.5); line([(12, 12), (18.7, 5.3)])
+        case .jammer: line([(2, 12), (5, 12), (7, 5), (10, 19), (13, 3), (16, 21), (18, 12), (22, 12)])
+        case .cloak:
+            p.move(to: CGPoint(x: 2, y: 12)); p.addQuadCurve(to: CGPoint(x: 22, y: 12), control: CGPoint(x: 12, y: 2))
+            p.addQuadCurve(to: CGPoint(x: 2, y: 12), control: CGPoint(x: 12, y: 22)); circle(12, 12, 3); line([(4, 20), (20, 4)])
         case .check: line([(4, 12), (10, 18), (20, 6)])
         case .close: line([(5, 5), (19, 19)]); line([(19, 5), (5, 19)])
         case .star: line([(12, 3), (14.6, 9), (21, 9.6), (16, 13.8), (17.6, 20.4), (12, 16.8), (6.4, 20.4), (8, 13.8), (3, 9.6), (9.4, 9)], close: true)
         }
         return p
+    }
+}
+
+extension SkillID {
+    var icon: GameIcon {
+        switch self {
+        case .shield: .shield
+        case .heal: .heal
+        case .overcharge: .overcharge
+        case .radar: .radar
+        case .jammer: .jammer
+        case .cloak: .cloak
+        }
     }
 }
 

@@ -3,7 +3,7 @@ import StrikeCore
 import SwiftUI
 
 enum Route: Equatable {
-    case splash, onboarding, menu, training, loadout, career, settings, join, room, developer
+    case splash, onboarding, menu, raid, training, loadout, career, settings, join, room, developer
 }
 
 /// Application-wide services and navigation.
@@ -27,6 +27,9 @@ final class AppModel {
     /// Shown on the menu after a room closes unexpectedly.
     var notice: String?
 
+    /// Coins, purchases and raid records.
+    private(set) var progress: PlayerProgress
+
     let store: PlayerStore
     let audio = AudioPlayer()
     let haptics = HapticsPlayer()
@@ -37,6 +40,8 @@ final class AppModel {
     init() {
         let isUITest = RuntimeEnvironment.isUITest
         store = PlayerStore(inMemory: isUITest)
+        progress = PlayerProgress.decode(store.profile.progressData)
+        if isUITest { progress.earn(2000) }
         settings = isUITest ? GameSettings() : GameSettings.decode(UserDefaults.standard.data(forKey: Self.settingsKey))
         if isUITest {
             let isFirstRun = ProcessInfo.processInfo.arguments.contains("-firstRun")
@@ -54,6 +59,36 @@ final class AppModel {
     func finishSplash() {
         guard route == .splash else { return }
         route = profile.hasCompletedOnboarding ? .menu : .onboarding
+    }
+
+    // MARK: Progress
+
+    private func changeProgress<Result>(_ change: (inout PlayerProgress) -> Result) -> Result {
+        let result = change(&progress)
+        profile.progressData = try? JSONEncoder().encode(progress)
+        store.save()
+        return result
+    }
+
+    var level: CareerLevel { store.career().level }
+
+    func buy(_ attachment: AttachmentID) -> Bool { changeProgress { $0.buy(attachment) } }
+    func buy(_ finish: WeaponFinish) -> Bool { changeProgress { $0.buy(finish) } }
+    func setFinish(_ finish: WeaponFinish, of weapon: WeaponID) { changeProgress { $0.setFinish(finish, of: weapon) } }
+
+    /// Returns whether the score is a new best.
+    func recordRaid(_ result: RaidResult) -> Bool { changeProgress { $0.record(result) } }
+
+    /// Books the pay for a match and returns what was credited.
+    func earn(_ amount: Int, isAgainstBots: Bool) -> Int {
+        changeProgress {
+            guard isAgainstBots else {
+                $0.earn(amount)
+                return amount
+            }
+            let day = Calendar.current.dateComponents([.day], from: .distantPast, to: .now).day ?? 0
+            return $0.earnFromBots(amount, day: day)
+        }
     }
 
     func choose(_ loadout: Loadout) {

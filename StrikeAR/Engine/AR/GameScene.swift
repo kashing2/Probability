@@ -25,7 +25,18 @@ final class GameScene {
     var onFrame: ((Frame) -> Void)?
 
     private let weaponAnchor: AnchorEntity
-    private let effects = EffectsPool()
+    let effects = EffectsPool()
+    /// Where the player looks from, updated every frame.
+    private(set) var cameraTransform = Transform()
+    /// Height of the floor. A guess until the camera has seen it; only looked for in raids.
+    private(set) var floorHeight: Double?
+    /// Paint of the player's own weapons.
+    var finish: (WeaponID) -> WeaponFinish = { _ in .standard }
+    private var loadout = Loadout()
+    private let findsFloor: Bool
+    private var lastFloorAt: TimeInterval = 0
+    private var hasSeenFloor = false
+    private var lastSmokeAt: TimeInterval = 0
     private let simulatedTracking: SimulatedTracking?
     private let cameraTracking: CameraTracking?
     private var simulatedCamera = SimulatedCamera()
@@ -47,8 +58,10 @@ final class GameScene {
 
     /// - Parameters:
     ///   - simulatedPlayers: replaces camera detections with synthetic people. Always on in the Simulator.
+    ///   - findsFloor: looks for the ground, for enemies that walk on it.
     ///   - onSpaceData: receives map updates to send to the other phones, on the camera queue.
-    init(simulatedPlayers: Bool, onSpaceData: (@Sendable (Data, Bool) -> Void)? = nil) {
+    init(simulatedPlayers: Bool, findsFloor: Bool = false, onSpaceData: (@Sendable (Data, Bool) -> Void)? = nil) {
+        self.findsFloor = findsFloor
         #if targetEnvironment(simulator)
         view = ARView(frame: .zero)
         isSimulatedWorld = true
@@ -139,6 +152,7 @@ final class GameScene {
         let configuration = ARWorldTrackingConfiguration()
         configuration.environmentTexturing = .automatic
         configuration.isCollaborationEnabled = isShared
+        if findsFloor { configuration.planeDetection = .horizontal }
         if profile.usesDepth, ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
             configuration.frameSemantics.insert(.sceneDepth)
         }
@@ -220,7 +234,14 @@ final class GameScene {
         guard model !== weapon else { return }
         weapon?.root.removeFromParent()
         weapon = model
+        model.dress(loadout[fitting: id], finish: finish(id))
         weaponAnchor.addChild(model.root)
+    }
+
+    /// The parts drawn on the player's weapons.
+    func setFittings(_ loadout: Loadout) {
+        self.loadout = loadout
+        if let shownWeapon { weapon?.dress(loadout[fitting: shownWeapon], finish: finish(shownWeapon)) }
     }
 
     func hideWeapon() {
@@ -236,17 +257,64 @@ final class GameScene {
             effects.muzzleLight.position = muzzle
             effects.muzzleFlash.position = muzzle
         }
-        effects.update(dt: Float(dt), muzzleGlow: pose.muzzleGlow)
+        effects.update(dt: Float(dt), muzzleGlow: pose.muzzleGlow, camera: cameraTransform)
     }
 
     /// Draws a tracer from the muzzle to `end`, or `range` metres along the reticle ray.
-    func launchTracer(to end: Vec3?, range: Double = 12) {
+    func launchTracer(to end: Vec3?, shot: FiredShot, range: Double = 12) {
         guard let weapon, let ray = aimRay else { return }
         let from = weapon.root.convert(position: weapon.muzzlePosition, to: nil)
-        effects.launch(from: from, to: SIMD3(end ?? ray.origin + ray.direction * range), strikes: end != nil)
-        let port = weapon.root.convert(position: weapon.ejectionPort, to: nil)
-        effects.ejectCasing(at: port, right: weapon.root.convert(direction: [1, 0, 0], to: nil),
-                            up: weapon.root.convert(direction: [0, 1, 0], to: nil))
+        let goal = SIMD3(end ?? ray.origin + ray.direction * range)
+        let heavy = Float(min(2.6, 0.7 + Double(shot.weapon.damage) / 45))
+        effects.launch(from: from, to: goal, strikes: end != nil, width: heavy)
+        if shot.weapon.weaponClass == .shotgun {
+            // The cloud is one shot; the extra streaks only show it.
+            let away = simd_length(goal - from) * 0.11
+            for _ in 0..<6 { effects.launch(from: from, to: goal + SIMD3<Float>.random(in: -away...away), strikes: false, width: 0.7) }
+        }
+        if shot.weapon.damage >= 60 { effects.puff(at: from, size: 0.10) }
+    }
+
+    func ejectCasing() {
+        guard let weapon else { return }
+        effects.ejectCasing(at: weapon.root.convert(position: weapon.ejectionPort, to: nil),
+                            right: weapon.root.convert(direction: [1, 0, 0], to: nil), up: weapon.root.convert(direction: [0, 1, 0], to: nil))
+    }
+
+    /// Call every frame while the barrel is too hot.
+    func smokeFromMuzzle() {
+        guard let weapon, GameClock.now - lastSmokeAt > 0.12 else { return }
+        lastSmokeAt = GameClock.now
+        effects.puff(at: weapon.root.convert(position: weapon.muzzlePosition, to: nil), size: 0.09)
+    }
+
+    // MARK: Raids
+
+    func add(_ anchor: AnchorEntity) { view.scene.addAnchor(anchor) }
+
+    /// Screen position of a point in the room, nil behind the camera.
+    func screenPoint(of point: Vec3) -> CGPoint? {
+        let local = cameraTransform.rotation.inverse.act(SIMD3(point) - cameraTransform.translation)
+        guard local.z < -0.05 else { return nil }
+        return view.project(SIMD3(point))
+    }
+
+    private func findFloor(from eye: SIMD3<Float>, now: TimeInterval) {
+        if isSimulatedWorld {
+            floorHeight = 0
+            return
+        }
+        // Eye height of a phone held for aiming, until the real floor is known.
+        if floorHeight == nil { floorHeight = Double(eye.y) - 1.4 }
+        guard findsFloor, now - lastFloorAt > 0.4 else { return }
+        lastFloorAt = now
+        let down = ARRaycastQuery(origin: eye, direction: [0, -1, 0], allowing: .existingPlaneInfinite, alignment: .horizontal)
+        // Tables count as planes as well, so take the lowest one in reach.
+        let heights = view.session.raycast(down).map { $0.worldTransform.columns.3.y }.filter { (0.6...2.3).contains(eye.y - $0) }
+        guard let lowest = heights.min().map(Double.init) else { return }
+        let old = floorHeight ?? lowest
+        floorHeight = hasSeenFloor ? old + (lowest - old) * 0.3 : lowest
+        hasSeenFloor = true
     }
 
     // MARK: Targets
@@ -324,6 +392,8 @@ final class GameScene {
                 * simd_quatf(angle: Float(simulatedCamera.pitch), axis: [1, 0, 0])
         }
         let transform = isSimulatedWorld ? weaponAnchor.transform : view.cameraTransform
+        cameraTransform = transform
+        findFloor(from: transform.translation, now: now)
         let forward = transform.rotation.act([0, 0, -1])
         let yaw = Double(atan2(-forward.x, -forward.z))
         let pitch = Double(asin(min(1, max(-1, forward.y))))

@@ -10,10 +10,23 @@ struct WeaponDisplay: Equatable {
     var isReloading = false
     var isEmpty = false
     var isReady = false
+    var isOverheated = false
+    var isOvercharged = false
     /// 0...1 in steps, nil when not reloading.
     var reloadProgress: Double?
+    /// 0...1 in steps, nil for weapons that do not heat up.
+    var heat: Double?
 
     var isLow: Bool { ammo.magazine > 0 && Double(ammo.magazine) <= Double(weapon.magazineSize) * 0.25 }
+}
+
+/// A shot leaving the weapon.
+struct FiredShot {
+    var weapon: WeaponDefinition
+    var at: TimeInterval
+    /// 0...1 when it was fired.
+    var spread: Double
+    var isSteady: Bool
 }
 
 /// Runs the local weapon: input, state machine, animation, sound and haptics.
@@ -23,9 +36,11 @@ final class WeaponController {
     private(set) var display: WeaponDisplay
     /// 0 = hip, 1 = aimed. Drives the zoom.
     private(set) var aim = 0.0
+    private(set) var spread = 0.0
+    private(set) var steadiness: Double?
     var isAiming = false
 
-    @ObservationIgnored var onShot: ((WeaponDefinition, TimeInterval) -> Void)?
+    @ObservationIgnored var onShot: ((FiredShot) -> Void)?
     @ObservationIgnored var onEvent: ((WeaponEvent, TimeInterval) -> Void)?
     @ObservationIgnored private var machine: WeaponStateMachine
     @ObservationIgnored private var animator: WeaponAnimator
@@ -35,6 +50,8 @@ final class WeaponController {
     @ObservationIgnored private let haptics: HapticsPlayer
     @ObservationIgnored var settings: GameSettings
     @ObservationIgnored private var playedMagazineIn = true
+    /// When a hand-worked bolt throws out the casing.
+    @ObservationIgnored private var cyclesAt: TimeInterval?
 
     init(loadout: Loadout, scene: GameScene, audio: AudioPlayer, haptics: HapticsPlayer, settings: GameSettings) {
         let machine = WeaponStateMachine(loadout: loadout, now: GameClock.now)
@@ -45,6 +62,7 @@ final class WeaponController {
         self.settings = settings
         animator = WeaponAnimator(definition: machine.definition)
         display = Self.makeDisplay(machine, now: GameClock.now)
+        scene.setFittings(loadout)
     }
 
     // MARK: Input
@@ -81,6 +99,7 @@ final class WeaponController {
     func respawn(with loadout: Loadout? = nil) {
         isTriggerHeld = false
         machine.respawn(with: loadout, now: GameClock.now)
+        scene.setFittings(machine.loadout)
         animatorWeapon = machine.current
         animator = WeaponAnimator(definition: machine.definition)
         scene.showWeapon(machine.current)
@@ -88,18 +107,35 @@ final class WeaponController {
 
     func applySync(weapon: WeaponID, ammo: AmmoCount) { machine.applySync(weapon: weapon, ammo: ammo) }
 
+    /// Faster fire without using ammunition.
+    func overcharge(for duration: TimeInterval) { machine.overcharge(until: GameClock.now + duration) }
+
+    func refill() { machine.refill() }
+
     // MARK: Frame
 
     func update(_ frame: GameScene.Frame) {
         handle(machine.update(now: frame.now), now: frame.now)
+        machine.setAiming(isAiming && aim > 0, now: frame.now)
         if isTriggerHeld, machine.definition.isAutomatic { fire(now: frame.now) }
         playReloadSound(now: frame.now)
+        if let at = cyclesAt, frame.now >= at {
+            cyclesAt = nil
+            audio.play(.boltAction)
+            haptics.play(.bolt)
+            scene.ejectCasing()
+        }
 
         let pose = animator.update(.init(state: machine.state, isAiming: isAiming, cameraYawRate: frame.yawRate,
                                          cameraPitchRate: frame.pitchRate, reducedMotion: settings.reducedMotion,
                                          swayScale: settings.swaySensitivity), now: frame.now, dt: frame.dt)
         scene.applyWeaponPose(pose, dt: frame.dt)
+        if case .overheated = machine.state { scene.smokeFromMuzzle() }
         if abs(pose.aim - aim) > 0.001 { aim = pose.aim }
+        let newSpread = (machine.spreadLevel(now: frame.now) * 12).rounded() / 12
+        if newSpread != spread { spread = newSpread }
+        let newSteadiness = machine.steadiness(now: frame.now).map { ($0 * 20).rounded(.down) / 20 }
+        if newSteadiness != steadiness { steadiness = newSteadiness }
         let new = Self.makeDisplay(machine, now: frame.now)
         if new != display { display = new }
     }
@@ -117,21 +153,32 @@ final class WeaponController {
         for event in events {
             switch event {
             case .fired(let id, _):
+                let weapon = machine.definition
                 animator.fire(reducedMotion: settings.reducedMotion)
-                audio.play(.shot(id))
-                haptics.play(.fire(heavy: machine.definition.isHeavy))
-                onShot?(machine.definition, now)
+                audio.play(.shot(id), gain: isSilenced ? 0.45 : 1)
+                haptics.play(.fire(id))
+                if weapon.isManuallyCycled == true { cyclesAt = now + weapon.fireInterval * 0.42 } else { scene.ejectCasing() }
+                onShot?(FiredShot(weapon: weapon, at: now, spread: machine.spreadLevel(now: now), isSteady: machine.wasSteady))
             case .dryFire:
                 audio.play(.dryFire)
             case .reloadStarted:
                 playedMagazineIn = false
-                audio.play(.magazineOut)
+                if machine.definition.loadsSingly != true { audio.play(.magazineOut) }
+            case .roundLoaded:
+                audio.play(.shellIn, gain: 0.8)
+                haptics.play(.roundLoaded)
             case .reloadCompleted:
                 audio.play(.reloadComplete)
                 haptics.play(.reloadComplete)
             case .reloadCancelled:
                 playedMagazineIn = true
+            case .overheated:
+                audio.play(.overheat)
+                haptics.play(.overheated)
+            case .cooledDown:
+                audio.play(.boltAction, gain: 0.7)
             case .switchStarted:
+                cyclesAt = nil
                 audio.play(.weaponSwitch)
             case .equipped(let id):
                 scene.showWeapon(id)
@@ -149,8 +196,11 @@ final class WeaponController {
     }
     @ObservationIgnored private var animatorWeapon: WeaponID?
 
+    private var isSilenced: Bool { machine.loadout[fitting: machine.current][.muzzle] == .suppressor }
+
     private func playReloadSound(now: TimeInterval) {
-        guard !playedMagazineIn, let progress = machine.reloadProgress(now: now), progress > 0.76 else { return }
+        guard !playedMagazineIn, machine.definition.loadsSingly != true,
+              let progress = machine.reloadProgress(now: now), progress > 0.76 else { return }
         playedMagazineIn = true
         audio.play(.magazineIn)
     }
@@ -159,8 +209,11 @@ final class WeaponController {
         var display = WeaponDisplay(weapon: machine.definition, ammo: machine.currentAmmo,
                                     other: machine.loadout.weapons.first { $0 != machine.current })
         display.isEmpty = machine.state == .empty
+        display.isOvercharged = machine.isOvercharged(now: now)
+        if machine.definition.heat != nil { display.heat = (machine.heatLevel(now: now) * 24).rounded() / 24 }
         switch machine.state {
         case .idle, .firing: display.isReady = true
+        case .overheated: display.isOverheated = true
         case .reloading:
             display.isReloading = true
             display.reloadProgress = machine.reloadProgress(now: now).map { ($0 * 40).rounded() / 40 }

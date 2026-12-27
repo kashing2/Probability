@@ -21,6 +21,8 @@ import numpy as np
 from mathutils import Vector
 
 TEXTURE_SIZE = 2048
+# Width of worn edges in metres.
+WEAR_RADIUS = 0.0022
 
 # name: (base colour, roughness, metallic, noise scale, bump, wear colour, wear amount)
 SURFACES = {
@@ -95,7 +97,7 @@ def make_surface(name):
     # Edge wear: where a wide bevel normal disagrees with the surface normal.
     bevel = nodes.new("ShaderNodeBevel")
     bevel.samples = 8
-    bevel.inputs["Radius"].default_value = 0.0022
+    bevel.inputs["Radius"].default_value = WEAR_RADIUS
     dot = nodes.new("ShaderNodeVectorMath")
     dot.operation = "DOT_PRODUCT"
     links.new(bevel.outputs[0], dot.inputs[0])

@@ -19,6 +19,7 @@ struct CareerView: View {
                         StatRow(label: "ELIMINATIONS", value: "\(career.eliminations)")
                         StatRow(label: "ELIMINATIONS PER DEATH", value: ratio)
                         StatRow(label: "ACCURACY", value: career.accuracy.formatted(.percent.precision(.fractionLength(0))))
+                        StatRow(label: "RAIDS CLEARED", value: "\(app.progress.raidsCleared)")
                         StatRow(label: "BEST STREAK", value: "\(career.bestStreak)")
                     }
                 }

@@ -20,9 +20,13 @@ final class SmokeTests: XCTestCase {
         let ammo = app.staticTexts["AMMO"]
         XCTAssertTrue(ammo.waitForExistence(timeout: 5))
         let full = ammo.label
-        app.descendants(matching: .any)["FIRE"].firstMatch.press(forDuration: 0.6)
+        let trigger = app.buttons["FIRE"].firstMatch
+        trigger.tap()
+        XCTAssertNotEqual(ammo.label, full, "A short tap must fire")
+        let afterTap = Int(ammo.label) ?? 0
+        trigger.press(forDuration: 1)
+        XCTAssertLessThan(Int(ammo.label) ?? 0, afterTap - 4, "Automatic weapons must keep firing while held")
         capture("Training")
-        XCTAssertNotEqual(ammo.label, full, "Firing must use ammunition")
         tap("PAUSE")
         tap("SETTINGS")
         tap("BACK")
@@ -76,6 +80,82 @@ final class SmokeTests: XCTestCase {
         tap("END MATCH")
         tap("MAIN MENU")
         XCTAssertTrue(app.buttons["CREATE ROOM"].waitForExistence(timeout: 10))
+    }
+
+    func testRaidFromSetupToResults() {
+        tap("SOLO RAID")
+        XCTAssertTrue(app.buttons["START RAID"].waitForExistence(timeout: 10))
+        capture("Raid setup")
+        tap("THE HIVE")
+        tap("START RAID")
+        tap("BEGIN", timeout: 60)
+        XCTAssertTrue(app.staticTexts["AMMO"].waitForExistence(timeout: 10))
+        // Long enough for the first enemies to step out of their rifts.
+        Thread.sleep(forTimeInterval: 4)
+        capture("Raid first wave")
+        app.buttons["FIRE"].firstMatch.press(forDuration: 1)
+        capture("Raid shooting")
+        for wave in 1...2 {
+            tap("SKIP WAVE")
+            let boon = app.buttons["BOON"].firstMatch
+            XCTAssertTrue(boon.waitForExistence(timeout: 10), "No upgrade after wave \(wave)")
+            if wave == 1 { capture("Raid upgrade") }
+            boon.tap()
+            Thread.sleep(forTimeInterval: 5)
+            capture("Raid wave \(wave + 1)")
+        }
+        tap("PAUSE")
+        tap("END RAID")
+        XCTAssertTrue(app.buttons["RUN AGAIN"].waitForExistence(timeout: 10))
+        capture("Raid results")
+        tap("RAIDS")
+        tap("BACK")
+        XCTAssertTrue(app.buttons["CREATE ROOM"].waitForExistence(timeout: 10))
+    }
+
+    func testRaidBosses() {
+        for (raid, name) in [("SCRAPYARD", "Warden"), ("THE HIVE", "Broodmother")] {
+            app.terminate()
+            app.launchArguments = ["-uiTest", "-bossWave"]
+            app.launch()
+            tap("SOLO RAID")
+            tap(raid)
+            tap("START RAID")
+            tap("BEGIN", timeout: 60)
+            XCTAssertTrue(app.descendants(matching: .any)["BOSS"].waitForExistence(timeout: 15), "\(name) did not arrive")
+            Thread.sleep(forTimeInterval: 3)
+            capture("Boss \(name)")
+            app.buttons["FIRE"].firstMatch.press(forDuration: 1.5)
+            Thread.sleep(forTimeInterval: 2)
+            capture("Boss \(name) later")
+        }
+    }
+
+    func testArmoryModsSkillsAndPaint() {
+        tap("LOADOUT")
+        tap("MODS")
+        tap("SCOPE")
+        tap("SCOPE")
+        tap("SUPPRESSOR")
+        tap("SUPPRESSOR")
+        XCTAssertTrue(app.buttons["SCOPE"].label.contains("in use"), "A bought part must be fitted")
+        Thread.sleep(forTimeInterval: 2)
+        capture("Armory mods")
+        tap("PAINT")
+        tap("CRIMSON")
+        tap("CRIMSON")
+        capture("Armory paint")
+        tap("SKILL")
+        tap("RADAR")
+        capture("Armory skill")
+        tap("BACK")
+        tap("TRAINING")
+        tap("START", timeout: 40)
+        Thread.sleep(forTimeInterval: 1)
+        capture("Training with mods")
+        tap("AIM")
+        Thread.sleep(forTimeInterval: 1)
+        capture("Training aiming with scope")
     }
 
     func testMenuScreensOpenAndClose() {

@@ -8,6 +8,10 @@ struct ReticleView: View {
     var isActive = false
     /// 0...1
     var aim = 0.0
+    /// 0...1, how far sustained fire has opened the reticle.
+    var spread = 0.0
+    /// 0...1 towards the bonus for holding the aim.
+    var steadiness: Double?
     /// Colour of the confirmed player under the reticle. Tells that a shot would count; aiming stays manual.
     var target: Color?
 
@@ -24,11 +28,11 @@ struct ReticleView: View {
             switch style {
             case .cross:
                 ForEach(0..<4, id: \.self) { i in
-                    Rectangle().frame(width: ui(2), height: ui(9)).offset(y: ui(-(isActive ? 15 : 10) + aim * 4)).rotationEffect(.degrees(Double(i) * 90))
+                    Rectangle().frame(width: ui(2), height: ui(9)).offset(y: ui(-(isActive ? 13 : 10) - spread * 16 + aim * 4)).rotationEffect(.degrees(Double(i) * 90))
                 }
                 Circle().frame(width: ui(2.5), height: ui(2.5))
             case .circleDot:
-                Circle().stroke(lineWidth: ui(1.6)).frame(width: ui(isActive ? 34 : 26), height: ui(isActive ? 34 : 26))
+                Circle().stroke(lineWidth: ui(1.6)).frame(width: ui((isActive ? 30 : 26) + spread * 30), height: ui((isActive ? 30 : 26) + spread * 30))
                 Circle().frame(width: ui(3.5), height: ui(3.5))
             case .chevron:
                 Path { p in
@@ -42,10 +46,15 @@ struct ReticleView: View {
                 Circle().frame(width: ui(5), height: ui(5))
                 Circle().stroke(lineWidth: ui(1)).frame(width: ui(13), height: ui(13)).opacity(0.5)
             }
+            if let steadiness {
+                Circle().trim(from: 0, to: steadiness).stroke(steadiness >= 1 ? Palette.amber : color.opacity(0.7), lineWidth: ui(steadiness >= 1 ? 3 : 1.5))
+                    .rotationEffect(.degrees(-90)).frame(width: ui(54), height: ui(54))
+            }
         }
         .foregroundStyle(target ?? color)
         .shadow(color: .black.opacity(0.8), radius: ui(1))
         .animation(.easeOut(duration: 0.08), value: isActive)
+        .animation(.easeOut(duration: 0.08), value: spread)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -55,6 +64,7 @@ struct ReticleView: View {
 enum ShotFeedback: Equatable {
     case pending
     case confirmed(damage: Int)
+    case weakPoint(damage: Int)
     case eliminated
     case blocked(String)
     case trackingUnavailable
@@ -62,7 +72,7 @@ enum ShotFeedback: Equatable {
     var duration: TimeInterval {
         switch self {
         case .pending: 0.6
-        case .confirmed: 0.35
+        case .confirmed, .weakPoint: 0.35
         case .eliminated: 0.9
         case .blocked, .trackingUnavailable: 0.8
         }
@@ -79,6 +89,9 @@ struct HitMarkerView: View {
             case .confirmed(let damage):
                 cross(Palette.warmWhite, 16, 2.5)
                 Text("\(damage)").font(.numeric(17)).foregroundStyle(Palette.warmWhite).offset(x: ui(38), y: ui(-22))
+            case .weakPoint(let damage):
+                cross(Palette.amber, 17, 3.5)
+                Text("\(damage)").font(.numeric(23)).foregroundStyle(Palette.amber).offset(x: ui(42), y: ui(-24))
             case .eliminated:
                 cross(Palette.damage, 21, 3.5)
                 Text("ELIMINATED").font(.display(20)).foregroundStyle(Palette.damage).offset(y: ui(52))
@@ -101,6 +114,7 @@ struct HitMarkerView: View {
 struct HealthBar: View {
     let health: Int
     let maximum: Int
+    var shield = 0
 
     private var fraction: Double { maximum > 0 ? min(1, max(0, Double(health) / Double(maximum))) : 0 }
     private var isLow: Bool { fraction <= 0.3 }
@@ -119,14 +133,19 @@ struct HealthBar: View {
                         }
                         Spacer()
                     }
+                    if shield > 0 {
+                        Rectangle().fill(Palette.friendly).frame(width: proxy.size.width * min(1, Double(shield) / Double(SkillID.shieldStrength)), height: ui(4))
+                            .frame(maxHeight: .infinity, alignment: .top).offset(y: ui(-5))
+                    }
                 }
             }
             .frame(width: ui(170), height: ui(9))
             .animation(.easeOut(duration: 0.2), value: health)
+            if shield > 0 { Text("+\(shield)").font(.numeric(17)).foregroundStyle(Palette.friendly) }
         }
         .accessibilityElement()
         .accessibilityLabel("Health")
-        .accessibilityValue("\(health) of \(maximum)")
+        .accessibilityValue("\(health) of \(maximum)\(shield > 0 ? ", shield \(shield)" : "")")
     }
 }
 
@@ -141,13 +160,26 @@ struct AmmoView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: ui(6)) {
                 Text(display.weapon.name).font(.label(13, weight: .bold)).foregroundStyle(Palette.muted)
-                if display.isReloading { Text("RELOADING").font(.label(12, weight: .bold)).foregroundStyle(Palette.amber) }
+                if display.isOverheated { Text("OVERHEATED").font(.label(12, weight: .bold)).foregroundStyle(Palette.damage) }
+                else if display.isOvercharged { Text("OVERCHARGED").font(.label(12, weight: .bold)).foregroundStyle(Palette.friendly) }
+                else if display.isReloading { Text("RELOADING").font(.label(12, weight: .bold)).foregroundStyle(Palette.amber) }
                 else if display.isLow { Text("LOW").font(.label(12, weight: .bold)).foregroundStyle(Palette.amber) }
             }
             HStack(alignment: .firstTextBaseline, spacing: ui(5)) {
                 Text("\(display.ammo.magazine)").font(.numeric(38)).foregroundStyle(tint).contentTransition(.numericText())
                     .accessibilityIdentifier("AMMO")
-                Text("/ \(display.weapon.infiniteReserve ? "∞" : String(display.ammo.reserve))").font(.numeric(18)).foregroundStyle(Palette.muted)
+                Text(display.isOvercharged ? "FREE" : "/ \(display.weapon.infiniteReserve ? "∞" : String(display.ammo.reserve))").font(.numeric(18)).foregroundStyle(Palette.muted)
+            }
+            if let heat = display.heat {
+                HStack(spacing: ui(6)) {
+                    Text("HEAT").font(.label(10, weight: .bold)).foregroundStyle(Palette.muted)
+                    ZStack(alignment: .leading) {
+                        Rectangle().fill(Palette.obsidian.opacity(0.6))
+                        Rectangle().fill(heat > 0.75 ? Palette.damage : Palette.amber).frame(width: ui(96 * heat))
+                    }
+                    .frame(width: ui(96), height: ui(5))
+                }
+                .accessibilityElement().accessibilityLabel("Heat").accessibilityValue("\(Int(heat * 100)) percent")
             }
         }
         .shadow(color: .black.opacity(0.7), radius: ui(2))
@@ -155,7 +187,7 @@ struct AmmoView: View {
     }
 }
 
-/// Fires on touch-down and keeps reporting until release.
+/// Fires the moment it is touched and keeps reporting until the finger lifts.
 struct TriggerButton: View {
     let onPress: () -> Void
     let onRelease: () -> Void
@@ -169,30 +201,17 @@ struct TriggerButton: View {
         }
         .frame(width: ui(84), height: ui(84))
         .scaleEffect(isPressed ? 0.94 : 1)
-        .contentShape(Circle())
-        .gesture(DragGesture(minimumDistance: 0)
-            .onChanged { _ in
-                guard !isPressed else { return }
-                isPressed = true
+        // Larger than the button, so a thumb that slips a little still fires.
+        .overlay {
+            PressArea(label: "Fire") {
                 onPress()
+                isPressed = true
+            } onRelease: {
+                onRelease()
+                isPressed = false
             }
-            .onEnded { _ in release() })
-        // A cancelled gesture never ends, which would leave the trigger held.
-        .onDisappear { release() }
-        .accessibilityElement()
-        .accessibilityLabel("Fire")
-        .accessibilityIdentifier("FIRE")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction {
-            onPress()
-            onRelease()
+            .padding(ui(-16))
         }
-    }
-
-    private func release() {
-        guard isPressed else { return }
-        isPressed = false
-        onRelease()
     }
 }
 
@@ -223,10 +242,40 @@ struct HUDButton: View {
     }
 }
 
-/// The four combat controls, placed by the player's layout.
-struct CombatControls: View {
+/// Charges up, then waits to be used.
+struct SkillButton: View {
+    let skill: SkillID
+    /// 0...1
+    let charge: Double
+    /// Share of the running time that is left, while in use.
+    let active: Double?
+    let action: () -> Void
+
+    private var isReady: Bool { charge >= 1 && active == nil }
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle().fill(isReady ? Palette.friendly.opacity(0.85) : Palette.gunmetal.opacity(0.6))
+                Circle().strokeBorder(Palette.warmWhite.opacity(isReady ? 0.9 : 0.35), lineWidth: ui(1.5))
+                Circle().trim(from: 0, to: active ?? charge).stroke(active == nil ? Palette.friendly : Palette.amber, lineWidth: ui(4))
+                    .rotationEffect(.degrees(-90)).padding(ui(2))
+                GameIconView(icon: skill.icon).padding(ui(18)).foregroundStyle(isReady ? Palette.obsidian : Palette.warmWhite.opacity(active == nil ? 0.55 : 1))
+            }
+            .frame(width: ui(66), height: ui(66)).contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(skill.name)
+        .accessibilityValue(isReady ? "Ready" : active == nil ? "\(Int(charge * 100)) percent" : "In use")
+        .accessibilityIdentifier("SKILL")
+    }
+}
+
+/// The combat controls, placed by the player's layout.
+struct CombatControls<Skill: View>: View {
     let weapon: WeaponController
     let settings: GameSettings
+    @ViewBuilder var skill: Skill
 
     var body: some View {
         GeometryReader { proxy in
@@ -237,6 +286,7 @@ struct CombatControls: View {
             place(.reload, in: proxy.size) {
                 HUDButton(icon: .reload, label: "Reload", progress: weapon.display.reloadProgress, action: weapon.reload)
             }
+            place(.skill, in: proxy.size) { skill }
             if weapon.display.other != nil {
                 place(.switchWeapon, in: proxy.size) { HUDButton(icon: .swap, label: "Switch", action: weapon.switchWeapon) }
             }
@@ -267,7 +317,7 @@ struct SightView<Overlay: View>: View {
             }
             .scaleEffect(1 + (weapon.display.weapon.aimZoom - 1) * weapon.aim)
             ReticleView(style: settings.reticleStyle ?? weapon.display.weapon.reticle, color: settings.reticleColor.color,
-                        isActive: isActive, aim: weapon.aim, target: target)
+                        isActive: isActive, aim: weapon.aim, spread: weapon.spread, steadiness: weapon.steadiness, target: target)
         }
         .ignoresSafeArea()
     }
@@ -286,7 +336,9 @@ struct DamageVignette: View {
 
 /// Points at an attacker around the reticle: up is ahead, down is behind. Turns with the player.
 struct DamageDirectionView: View {
-    let hint: DamageDirections.Hint
+    /// Clockwise from straight ahead, radians.
+    let angle: Double
+    let strength: Double
 
     var body: some View {
         ZStack {
@@ -299,9 +351,9 @@ struct DamageDirectionView: View {
             }
             .fill(Palette.damage).frame(width: ui(22), height: ui(14)).offset(y: ui(-110))
         }
-        .frame(width: ui(190), height: ui(190)).rotationEffect(.radians(hint.angle))
+        .frame(width: ui(190), height: ui(190)).rotationEffect(.radians(angle))
         .shadow(color: .black.opacity(0.6), radius: ui(2))
-        .opacity(min(1, hint.strength * 2))
+        .opacity(min(1, strength * 2))
         .allowsHitTesting(false).accessibilityHidden(true)
     }
 }

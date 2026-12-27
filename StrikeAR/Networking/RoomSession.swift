@@ -202,6 +202,7 @@ final class RoomSession {
     func setTeam(_ team: Team) { send(.setTeam(team)) }
     func setLoadout(_ loadout: Loadout) { send(.setLoadout(loadout)) }
     func requestPause() { send(.requestPause) }
+    func useSkill() { send(.useSkill) }
     func announceSpace(_ space: UUID) { send(.setSpace(space)) }
     func reportLinks(_ players: Set<PlayerID>) { send(.linked(players.sorted())) }
 

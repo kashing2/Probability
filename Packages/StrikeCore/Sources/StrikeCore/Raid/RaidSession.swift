@@ -48,7 +48,9 @@ public struct RaidSession: Sendable {
     private var floor = -1.4
     private var generator: SeededGenerator
 
-    public init(map: RaidMap, difficulty: RaidDifficulty = .normal, skill: SkillID, seed: UInt64) {
+    /// - Parameter firstWave: later than 1 only in tests.
+    public init(map: RaidMap, difficulty: RaidDifficulty = .normal, skill: SkillID, seed: UInt64, firstWave: Int = 1) {
+        wave = firstWave - 1
         self.map = map
         self.difficulty = difficulty
         self.skill = skill
@@ -99,6 +101,13 @@ public struct RaidSession: Sendable {
         boons[boon, default: 0] += 1
         if boon == .vitality { health = min(maximumHealth, health + 25) }
         return beginWave()
+    }
+
+    /// Ends the wave at once. For tests of what comes after it.
+    public mutating func clearWave() {
+        guard phase == .fighting else { return }
+        queue = []
+        monsters = []
     }
 
     private mutating func beginWave() -> [RaidEvent] {

@@ -10,7 +10,8 @@ struct MainMenuView: View {
 
     var body: some View {
         ZStack {
-            WeaponShowcase(weapon: weapon.id, reducedMotion: app.settings.reducedMotion).ignoresSafeArea()
+            WeaponShowcase(weapon: weapon.id, fitting: app.profile.loadout[fitting: weapon.id], finish: app.progress.finish(of: weapon.id),
+                           reducedMotion: app.settings.reducedMotion).ignoresSafeArea()
             LinearGradient(colors: [Palette.obsidian.opacity(0.92), Palette.obsidian.opacity(0.4), .clear, Palette.obsidian.opacity(0.45)],
                            startPoint: .leading, endPoint: .trailing)
                 .ignoresSafeArea().allowsHitTesting(false)
@@ -34,11 +35,12 @@ struct MainMenuView: View {
                 Text("STRIKE \(Text("AR").foregroundStyle(Palette.amber))").font(.display(30, weight: .black)).tracking(ui(2))
             }
             .padding(.bottom, ui(4))
-            TacticalButton("CREATE ROOM", icon: .host, role: .primary, height: 60) {
+            TacticalButton("CREATE ROOM", icon: .host, role: .primary, height: 56) {
                 app.enter(.hosting(profile: app.profile))
             }
-            TacticalButton("JOIN ROOM", icon: .join, height: 50) { app.route = .join }
-            TacticalButton("TRAINING", icon: .target, height: 50) { app.route = .training }
+            TacticalButton("JOIN ROOM", icon: .join, height: 46) { app.route = .join }
+            TacticalButton("SOLO RAID", icon: .raid, height: 46) { app.route = .raid }
+            TacticalButton("TRAINING", icon: .target, height: 46) { app.route = .training }
             Spacer(minLength: 0)
             HStack(spacing: ui(9)) {
                 TacticalButton("LOADOUT", icon: .loadout, role: .quiet) { app.route = .loadout }
@@ -54,6 +56,7 @@ struct MainMenuView: View {
                     Rectangle().fill(app.profile.accent.color).frame(width: ui(4), height: ui(20))
                     Text(app.profile.nickname).font(.display(20)).lineLimit(1).minimumScaleFactor(0.6)
                 }
+                CoinLabel(coins: app.progress.coins, size: 22)
                 StatRow(label: "WI-FI", value: app.network.isOnWiFi ? "READY" : "OFF",
                         tint: app.network.isOnWiFi ? Palette.success : Palette.amber)
                 LevelBadge(level: career.level).padding(.vertical, ui(4))

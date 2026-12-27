@@ -202,3 +202,39 @@ final class SimulationTests: XCTestCase {
         XCTAssertTrue(Set(rejections).isSubset(of: [.targetProtected, .targetEliminated]), "\(rejections)")
     }
 }
+
+final class WeaponCharacterAnimationTests: XCTestCase {
+    private func poses(_ id: WeaponID, seconds: Double, prepare: (inout WeaponStateMachine) -> Void) -> [ViewModelPose] {
+        var weapon = WeaponStateMachine(loadout: Loadout(primary: id), now: 0)
+        weapon.update(now: 5)
+        prepare(&weapon)
+        var animator = WeaponAnimator(definition: weapon.definition)
+        for _ in 0..<120 { _ = animator.update(.init(state: .idle), now: 9, dt: 1.0 / 60) }
+        if case .firing = weapon.state { animator.fire(reducedMotion: false) }
+        return (0..<Int(seconds * 60)).map { i in
+            let now = 10 + Double(i) / 60
+            weapon.update(now: now)
+            return animator.update(.init(state: weapon.state), now: now, dt: 1.0 / 60)
+        }
+    }
+
+    func testBoltIsWorkedAfterTheShot() {
+        let raptor = poses(.raptor, seconds: 1.2) { _ = $0.fire(now: 10) }
+        let peak = raptor.indices.max { raptor[$0].boltTravel < raptor[$1].boltTravel } ?? 0
+        XCTAssertGreaterThan(Double(peak) / 60, 0.4)
+        XCTAssertGreaterThan(raptor[peak].boltTravel, 0.95)
+        XCTAssertLessThan(raptor[5].boltTravel, 0.1, "Not right away")
+        let vx4 = poses(.vx4, seconds: 0.3) { _ = $0.fire(now: 10) }
+        XCTAssertGreaterThan(vx4[2].boltTravel, 0.5)
+    }
+
+    func testBreachStaysTiltedWhileLoading() {
+        let breach = poses(.breach, seconds: 4) { weapon in
+            for i in 0..<6 { _ = weapon.fire(now: 5 + Double(i) * 0.81) }
+            weapon.update(now: 9.99)
+            _ = weapon.reload(now: 10)
+        }
+        XCTAssertTrue(breach[40..<150].allSatisfy { $0.roll > 0.25 && $0.isMagazineVisible })
+        XCTAssertLessThan(abs(breach.last?.roll ?? 1), 0.05)
+    }
+}

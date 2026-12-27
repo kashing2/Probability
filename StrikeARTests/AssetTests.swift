@@ -41,6 +41,38 @@ final class AssetTests: XCTestCase {
         }
     }
 
+    func testEveryMonsterLoadsWithItsPartsAndPicture() async throws {
+        let parts: [MonsterKind: [String]] = [
+            .drone: ["Ring", "FinL", "FinR", "GlowEye"], .crawler: ["Leg0", "Leg5", "JawL", "GlowSac"], .wisp: ["Shard0", "Shard4", "GlowCore"],
+            .spitter: ["Head", "Petal0", "Petal4", "GlowThroat"], .mender: ["Ring", "Arm0", "Arm2", "GlowCore"],
+            .brute: ["ArmL", "LegR", "ShutterT", "GlowCore"], .pylon: ["Ring", "GlowCore"], .warden: ["Ring", "Plate0", "Plate5", "Tail2", "GlowEye"],
+            .broodmother: ["Leg0", "Leg7", "Abdomen", "JawR", "GlowSac"]
+        ]
+        for kind in MonsterKind.allCases {
+            let url = try XCTUnwrap(Bundle.main.url(forResource: kind.rawValue, withExtension: "usdz"), "\(kind) is missing")
+            let entity = try await Entity(contentsOf: url)
+            for part in ["Body"] + (parts[kind] ?? []) where !(kind == .wisp && part == "Body") {
+                XCTAssertNotNil(entity.findEntity(named: part), "\(kind) has no \(part)")
+            }
+            let size = entity.visualBounds(relativeTo: nil).extents
+            XCTAssertTrue((0.15...1.5).contains(max(size.x, size.y, size.z)), "\(kind) measures \(size)")
+            XCTAssertNotNil(MonsterPortrait.picture(kind), "\(kind) has no picture")
+        }
+        // The glowing front must point along -Z, where enemies look.
+        let warden = try await Entity(contentsOf: try XCTUnwrap(Bundle.main.url(forResource: "warden", withExtension: "usdz")))
+        XCTAssertLessThan(try XCTUnwrap(warden.findEntity(named: "GlowEye")).position(relativeTo: nil).z, -0.2)
+    }
+
+    func testEffectPicturesCanBeDrawn() {
+        for shape in SpriteAtlas.Shape.allCases { XCTAssertNotNil(SpriteAtlas.image(shape)) }
+    }
+
+    func testEveryAttachmentHasAModel() {
+        for id in AttachmentID.allCases {
+            XCTAssertFalse(AttachmentPiece.make(id, muzzle: [0, -0.05, -0.4], port: [0.02, -0.05, -0.05]).children.isEmpty, "\(id) is invisible")
+        }
+    }
+
     func testFallbackModelsHaveTheSameParts() {
         for id in WeaponID.allCases {
             let entity = FallbackWeapon.make(id)
@@ -75,11 +107,23 @@ final class PersistenceTests: XCTestCase {
     func testProfileAndMatchesSurviveInTheStore() {
         let store = PlayerStore(inMemory: true)
         store.profile.nickname = "NOVA"
-        store.profile.loadout = Loadout(primary: .raptor, secondary: .k9)
+        var loadout = Loadout(primary: .raptor, secondary: .k9, skill: .jammer)
+        loadout[fitting: .raptor][.sight] = .scope
+        store.profile.loadout = loadout
         store.save()
+        XCTAssertEqual(store.profile.loadout, loadout)
         XCTAssertEqual(store.profile.loadout.primary, .raptor)
         XCTAssertEqual(store.career().matches, 0)
         XCTAssertEqual(store.career().level.level, 1)
+    }
+
+    func testCoinsAndPurchasesAreKept() {
+        let app = AppModel()
+        let before = app.progress.coins
+        XCTAssertEqual(app.earn(1000, isAgainstBots: false), 1000)
+        XCTAssertTrue(app.buy(.compensator) || app.progress.attachments.contains(.compensator))
+        XCTAssertLessThanOrEqual(app.progress.coins, before + 1000)
+        XCTAssertEqual(PlayerProgress.decode(app.profile.progressData), app.progress)
     }
 
     func testMatchesBuildACareer() throws {
