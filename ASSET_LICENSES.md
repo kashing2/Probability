@@ -5,8 +5,9 @@ textures, fonts or images.
 
 | Asset | Source |
 |---|---|
-| `StrikeAR/Resources/Models/*.usdz` | `Scripts/assets/generate_weapons.py`, made with Blender |
-| `StrikeAR/Resources/Thumbnails/*.png` | Rendered from the same models by the same script |
+| Weapons and enemies, `StrikeAR/Resources/Models/*.usdz` | `Scripts/assets/generate_weapons.py` and `generate_monsters.py`, made with Blender |
+| `StrikeAR/Resources/Thumbnails/*.png` | Rendered from the same models by the same scripts |
+| Attachments, light, smoke and debris | Drawn in code: `WeaponModel.swift`, `SpriteAtlas.swift`, `EffectsPool.swift` |
 | App icon | `Scripts/assets/generate_icon.py` |
 | Interface icons and logo | Drawn in `StrikeAR/DesignSystem/GameIcon.swift` |
 | Weapon sounds, `StrikeAR/Resources/Sounds/*.wav` | CC0 recordings, processed by `Scripts/assets/build_sounds.py`. See [SOURCES.md](StrikeAR/Resources/Sounds/SOURCES.md) |

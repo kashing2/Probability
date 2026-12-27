@@ -36,10 +36,23 @@ The reticle turns red when a confirmed player is under it. After being eliminate
 weapons for the next life. Finished matches give experience and awards, kept on your phone under CAREER.
 Everyone needs the same version of the app.
 
+You also choose one skill before the match. It charges by itself and by hitting, and never aims or fires for you.
+
 The skeleton button at the top right draws the bones of everyone in view, live.
 
 Only the torso, arms and legs can be hit. Heads are never a target, and people without a linked
 phone can never be hit.
+
+## Solo raids
+
+SOLO RAID needs one phone and no other players. Machines and creatures come out of rifts in your room, in
+seven waves with a boss at the end, or without end. You pick an upgrade after each wave. Turning and a single
+step to the side are enough to dodge.
+
+## Coins
+
+Every match and raid pays coins. They buy attachments, each with an advantage and a drawback, and paint, which only
+changes the look. All weapons and skills are free from the start. Coins cannot be bought.
 
 ## Playing safely
 

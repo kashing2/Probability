@@ -66,6 +66,31 @@ is dropped.
 `DamageDirections` uses the same positions to point at an attacker outside the picture. `SkeletonSmoother`
 turns the poses into fluid motion for the skeleton overlay. Neither has any influence on hits.
 
+## Weapons, attachments and skills
+
+`WeaponDefinition.fitted(with:)` applies attachments to a weapon. The phone and the host both work from the
+fitted definition, so damage, fire rate and ammunition are checked with the same numbers. A loadout carries both
+weapons, their parts and the skill. The host does not check that a part was bought: progress never leaves the phone.
+
+The host runs the skills. It charges them, applies shield and healing, and sends the result in the snapshot.
+
+The trigger is a plain UIKit view (`PressArea`), because SwiftUI gestures may report a short tap only after
+the finger lifts.
+
+`PlayerProgress` holds coins, purchases and raid records. It is stored as JSON in the player's profile.
+
+## Solo raids
+
+`RaidSession` in StrikeCore contains all rules: waves, movement, attacks, shots, upgrades and score. It runs on its
+own clock, which stands still while nobody calls `update`, so pausing needs no extra code. It reports what
+happened as `RaidEvent`s.
+
+`RaidController` turns events into sound, touch and HUD. `RaidStage` and `MonsterEntity` draw them. Enemies
+have no animation files: their named parts are moved in code. `GameScene` looks for the floor with ARKit's
+plane detection in raids only, and assumes 1.4 m below the camera until it has found it.
+
+Nobody else takes part, so nothing is sent and body detection is off.
+
 ## Networking
 
 - The host runs `HostCoordinator`, which owns the lobby and the `MatchEngine`. Its own player goes

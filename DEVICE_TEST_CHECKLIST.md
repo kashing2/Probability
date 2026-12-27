@@ -16,8 +16,23 @@ For numbers, tap the version on the main menu five times in a Debug build and sw
 - [ ] Gunshots are loud enough on the phone's own speaker and do not crackle during rapid fire.
 - [ ] Training: targets stay in place in the room while walking; score, reload and pause work.
 - [ ] All weapons: sound, haptics, reload and switching match the animation.
+- [ ] FIRE shoots the moment it is touched, also for very short taps. Automatic weapons fire until the finger lifts,
+      also while turning and while tapping other buttons with the other hand.
+- [ ] Each weapon feels different: ATLAS speeds up and overheats, BREACH loads shell by shell, RAPTOR has a bolt and a
+      ring that closes while aiming.
+- [ ] Every attachment sits on the weapon and does not cover the reticle, above all SCOPE while aiming.
 - [ ] Buttons are reachable; left-handed layout and layout editor work.
 - [ ] Ten minutes of training: note frame rate, inference time, temperature and battery use.
+
+## Solo raid
+
+- [ ] Walking enemies stand on the real floor, on carpet and on plain tiles. Note how long it takes to find it.
+- [ ] Rifts, projectiles, smoke and explosions are readable in a bright and in a dim room.
+- [ ] Dodging works with one step. Nobody is tempted to run or walk backwards.
+- [ ] Off-screen arrows and sounds point to the right side.
+- [ ] Both bosses, NORMAL: note duration, result and whether it felt fair.
+- [ ] One raid with the performance overlay on: note the lowest frame rate and the temperature.
+- [ ] Coins and best score are still there after restarting the app.
 
 ## Linking
 
@@ -50,6 +65,8 @@ For numbers, tap the version on the main menu five times in a Debug build and sw
 - [ ] Switch Wi-Fi off for 10 seconds: the player returns with the same score.
 - [ ] Lock one phone: the match pauses. Take a call during a match: the camera and the link come back afterwards.
 - [ ] Skeleton button: the bones stay on the body while it moves. Note frame rate and heat with it on.
+- [ ] Each skill does what it says on both phones: shield, heal, overcharge, radar, jammer, cloak.
+- [ ] SUPPRESSOR: the player who is hit sees no arrow.
 - [ ] Get hit from the left, the right and behind: the arrow points there and turns with the player.
 - [ ] Results agree on both phones. PLAY AGAIN and LOBBY & LOADOUT work.
 
