@@ -20,7 +20,7 @@ Last updated 2026-12-27.
 | Animation, sound synthesis, settings | Yes | Yes, Linux | Passed | Required |
 | Camera, Vision and depth pipeline | Yes | Yes, Xcode 26.6 | No | Required |
 | 3D weapons, effects, training scene | Yes | Yes, Xcode 26.6 | Passed in the Simulator | Required |
-| Linking phones (shared AR space) | Yes | Pending | Matching logic passed on Linux | Required |
+| Linking phones (shared AR space) | Yes | Yes, Xcode 26.6 | Matching logic passed on Linux | Required |
 | Wi-Fi transport and Bonjour | Yes | Yes, Xcode 26.6 | No | Required |
 | All screens and HUD | Yes | Yes, Xcode 26.6 | Main paths passed in the Simulator | Required |
 | CI workflow and unsigned IPA | Yes | n/a | Passed | Required |
@@ -28,14 +28,12 @@ Last updated 2026-12-27.
 
 ## What actually ran
 
-Player identification changed after this run from printed cards to shared phone positions. The results
-below are for the version before that change.
+[CI run 52070517310](https://github.com/kashing2/Probability/actions/runs/52070517310), commit 152e6ba,
+the first version that identifies players by their phones instead of printed cards:
 
-[CI run 52051025647](https://github.com/kashing2/Probability/actions/runs/52051025647), commit 911ca94:
-
-- Game logic on Linux: 77 tests, 0 failures.
+- Game logic on Linux: 85 tests, 0 failures.
 - Release build for iPhone, unsigned: succeeded. An unsigned IPA was produced.
-- App tests in the iOS Simulator: 6 passed.
+- App tests in the iOS Simulator: 5 passed.
 - UI tests in the iOS Simulator: 3 passed (menu screens, training, a bot match from lobby to results).
 
 The Simulator uses a synthetic room and players. It says nothing about the real camera, linking
