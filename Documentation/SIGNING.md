@@ -13,8 +13,9 @@ iPhones only run apps signed by Apple's rules. An unsigned build cannot be insta
 
 Every successful **iOS CI** run on GitHub produces an unsigned IPA.
 
-1. Open the run under Actions and download the `StrikeAR-unsigned-ipa` artifact. It is kept for 7 days.
-2. Unzip it to get `StrikeAR-unsigned.ipa`.
+1. Open the run under Actions and download the `StrikeAR-unsigned.ipa` artifact. It is kept for 7 days.
+2. The download is the IPA itself; there is nothing to unzip. On an iPhone, save it under **On My iPhone**
+   if iCloud storage is full.
 3. Sign it with your own certificate and profile, or your Apple ID, using your signing tool. The app
    needs no special entitlements, and the bundle ID may be changed.
 4. Install the signed file.

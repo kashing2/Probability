@@ -56,10 +56,11 @@ jobs:
         run: Scripts/package-unsigned-ipa.sh
       # Before the tests, so a failing test does not withhold a build that compiled.
       - name: Upload unsigned IPA
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: StrikeAR-unsigned-ipa
           path: build/unsigned/StrikeAR-unsigned.ipa
+          # A phone can then open the download in a signing app without unzipping it. Named after the file.
+          archive: false
           retention-days: 7
           if-no-files-found: error
       - name: Build for simulator
