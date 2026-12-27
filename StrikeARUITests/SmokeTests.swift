@@ -44,6 +44,9 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["AMMO"].waitForExistence(timeout: 30))
         tap("Skeleton")
         capture("Simulated match")
+        Thread.sleep(forTimeInterval: 4)
+        // For review: the bones must have moved along with the figures.
+        capture("Simulated match later")
         tap("Skeleton")
         tap("PAUSE")
         tap("END MATCH")

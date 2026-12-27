@@ -13,9 +13,11 @@ struct SkeletonOverlay: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 60)) { _ in
+            // Read outside the canvas: SwiftUI may skip a canvas whose captured values have not changed.
+            let figures = motion.smoother.update(scene.tracking.snapshot, now: GameClock.now)
             Canvas { context, _ in
                 let mapper = scene.mapper
-                for figure in motion.smoother.update(scene.tracking.snapshot, now: GameClock.now) { draw(figure, mapper, &context) }
+                for figure in figures { draw(figure, mapper, &context) }
             }
         }
         .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
