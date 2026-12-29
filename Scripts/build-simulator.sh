@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds for the iOS Simulator and runs the unit and UI tests.
 # Usage: build-simulator.sh [--build-only]
+# ONLY_TEST=StrikeARUITests/SmokeTests/testName runs one test, three times.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
@@ -15,6 +16,8 @@ COMMON=(-project StrikeAR.xcodeproj -scheme StrikeAR -configuration Debug
 
 xcodebuild build-for-testing "${COMMON[@]}" 2>&1 | tee build/simulator-build.log
 [[ "${1:-}" == "--build-only" ]] && exit 0
+ONLY=()
+[[ -n "${ONLY_TEST:-}" ]] && ONLY=("-only-testing:$ONLY_TEST" -test-iterations 3)
 rm -rf build/TestResults.xcresult
-xcodebuild test-without-building "${COMMON[@]}" \
+xcodebuild test-without-building "${COMMON[@]}" ${ONLY[@]+"${ONLY[@]}"} \
   -resultBundlePath build/TestResults.xcresult 2>&1 | tee build/simulator-test.log

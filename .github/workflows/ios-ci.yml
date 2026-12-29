@@ -4,7 +4,15 @@ on:
   push:
     branches: [main, "claude/**"]
     paths-ignore: ["**/*.md"]
+  # With a device, only that simulator runs: a quick way to look into one failing test.
   workflow_dispatch:
+    inputs:
+      device:
+        description: Run only this simulator, for example iPad mini (A17 Pro)
+        default: ""
+      test:
+        description: Run only this test, for example StrikeARUITests/SmokeTests/testRaidBosses
+        default: ""
 
 permissions:
   contents: read
@@ -36,6 +44,7 @@ jobs:
   ios:
     name: iOS app (macOS)
     needs: core
+    if: ${{ !inputs.device }}
     runs-on: macos-26
     timeout-minutes: 45
     env:
@@ -94,10 +103,11 @@ jobs:
       # GitHub drops jobs that wait too long for a free Mac, so ask for few at once.
       max-parallel: 1
       matrix:
-        device: ["iPad Pro 13-inch (M5)", "iPad mini (A17 Pro)", "iPhone SE (3rd generation)"]
+        device: ${{ fromJSON(inputs.device && format('["{0}"]', inputs.device) || '["iPad Pro 13-inch (M5)", "iPad mini (A17 Pro)", "iPhone SE (3rd generation)"]') }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       SIMULATOR: ${{ matrix.device }}
+      ONLY_TEST: ${{ inputs.test }}
     steps:
       - uses: actions/checkout@v4
       - name: Install pinned tools

@@ -276,7 +276,15 @@ final class SmokeTests: XCTestCase {
         }
         tap("ENTER STRIKE AR")
         tap("TRAINING")
-        XCTAssertTrue(app.buttons["I CONFIRM"].waitForExistence(timeout: 10))
+        if !app.buttons["I CONFIRM"].waitForExistence(timeout: 10) {
+            // Tells a lost touch from a screen that cannot open.
+            let training = app.buttons["TRAINING"].firstMatch
+            print("DIAGNOSIS state \(app.state.rawValue), TRAINING exists \(training.exists), hittable \(training.exists && training.isHittable), frame \(training.exists ? training.frame : .null)")
+            capture("Failure before second tap")
+            if training.exists { training.tap() }
+            print("DIAGNOSIS second tap opens it: \(app.buttons["I CONFIRM"].waitForExistence(timeout: 10))")
+            XCTFail("TRAINING did not open the safety screen")
+        }
         capture("Safety")
         tap("I CONFIRM")
         tap("LEAVE", timeout: 40)
