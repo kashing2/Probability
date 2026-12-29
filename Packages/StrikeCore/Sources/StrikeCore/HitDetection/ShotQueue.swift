@@ -43,12 +43,14 @@ public struct ShotQueue: Sendable {
         case shot(AimedShot)
         case reloadStarted(WeaponID, at: TimeInterval)
         case reloadCancelled(WeaponID, at: TimeInterval)
+        case reloadPerfected(WeaponID, at: TimeInterval)
     }
 
     public enum Output: Equatable, Sendable {
         case shot(AimedShot, ShotResolution)
         case reloadStarted(WeaponID, at: TimeInterval)
         case reloadCancelled(WeaponID, at: TimeInterval)
+        case reloadPerfected(WeaponID, at: TimeInterval)
     }
 
     /// Longest time a shot waits for its picture.
@@ -83,6 +85,7 @@ public struct ShotQueue: Sendable {
             switch item {
             case .reloadStarted(let weapon, let at): output.append(.reloadStarted(weapon, at: at))
             case .reloadCancelled(let weapon, let at): output.append(.reloadCancelled(weapon, at: at))
+            case .reloadPerfected(let weapon, let at): output.append(.reloadPerfected(weapon, at: at))
             case .shot(let shot):
                 guard let resolution = decide(shot, now: now) else { return output }
                 output.append(.shot(shot, resolution))

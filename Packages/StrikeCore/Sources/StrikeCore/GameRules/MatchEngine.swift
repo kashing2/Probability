@@ -39,6 +39,13 @@ public struct MatchEngine: Sendable {
     private var nextLoadouts: [PlayerID: Loadout] = [:]
     /// Health restored so far by a heal in progress, in fractions of a point.
     private var healed: [PlayerID: Double] = [:]
+    /// Frags in the air or on the floor, by owner and number.
+    private var frags: [PlayerID: [UInt32: TimeInterval]] = [:]
+    private var seenThrows: [PlayerID: Set<UInt32>] = [:]
+    public private(set) var round = 0
+    /// What each player had when the shop opened.
+    private var kits: [PlayerID: DuelKit] = [:]
+    private var lossesInARow: [PlayerID: Int] = [:]
 
     public init(config: MatchConfig, roster: [RosterEntry], catalog: WeaponCatalog = .standard,
                 limits: Limits = Limits(), requiresLink: Bool = false, now: TimeInterval) {
@@ -49,10 +56,17 @@ public struct MatchEngine: Sendable {
         lastTick = now
         for entry in roster {
             var state = PlayerState(entry: entry, health: config.maxHealth)
-            if config.mode == .gunGame { state.loadout = Self.ladderLoadout(step: 0, skill: entry.loadout.skill) }
+            if config.mode == .gunGame { state.loadout = Self.ladderLoadout(step: 0, keeping: entry.loadout) }
+            if config.allowsGadgets { state.gadgets = state.loadout.gadget.count }
+            if config.mode == .duel {
+                let kit = DuelKit(cash: DuelRule.start, gadget: entry.loadout.gadget, skill: entry.loadout.skill)
+                kits[entry.id] = kit
+                Self.equip(&state, with: kit)
+            }
             states[entry.id] = state
             ledgers[entry.id] = AmmoLedger(loadout: state.loadout, catalog: catalog)
         }
+        if config.mode == .duel, !requiresLink { openShop(now: now) }
     }
 
     // MARK: Queries
@@ -64,7 +78,7 @@ public struct MatchEngine: Sendable {
     public mutating func snapshot() -> MatchSnapshot {
         revision += 1
         return MatchSnapshot(revision: revision, config: config, phase: phase, players: players,
-                             alphaScore: alphaScore, bravoScore: bravoScore, result: result)
+                             alphaScore: alphaScore, bravoScore: bravoScore, round: round, result: result)
     }
 
     // MARK: Time
@@ -79,15 +93,26 @@ public struct MatchEngine: Sendable {
             events += forfeitExpiredDisconnects(now: now)
             events += updateLinking(now: now)
         case .countdown(let startsAt) where now >= startsAt:
-            phase = .active(endsAt: now + config.duration)
-            for id in states.keys { states[id]?.protectedUntil = now + config.spawnProtection }
+            phase = .active(endsAt: now + (config.mode == .duel ? config.roundDuration : config.duration))
+            // Everyone starts a round at the same moment, so there is nobody to protect.
+            if config.mode != .duel { for id in states.keys { states[id]?.protectedUntil = now + config.spawnProtection } }
             events.append(.phaseChanged(phase))
         case .active(let endsAt):
             activeTime += elapsed
             events += forfeitExpiredDisconnects(now: now)
             if phase.isActive { events += respawnDuePlayers(now: now) }
             advanceSkills(elapsed: elapsed, now: now)
-            if phase.isActive, now >= endsAt { events += finish() }
+            if phase.isActive, now >= endsAt { events += config.mode == .duel ? endRound(winner: healthiest) : finish() }
+        case .shopping(let until):
+            events += forfeitExpiredDisconnects(now: now)
+            guard case .shopping = phase else { break }
+            let shoppers = states.values.filter { $0.isConnected && !$0.hasForfeited }
+            if now >= until || (!shoppers.isEmpty && shoppers.allSatisfy(\.isDoneShopping)) { events += closeShop(now: now) }
+        case .roundOver(let until, _):
+            events += forfeitExpiredDisconnects(now: now)
+            guard case .roundOver = phase, now >= until else { break }
+            openShop(now: now)
+            events.append(.phaseChanged(phase))
         default:
             break
         }
@@ -103,6 +128,7 @@ public struct MatchEngine: Sendable {
             state.health = config.maxHealth
             state.protectedUntil = now + config.spawnProtection
             if let next = nextLoadouts.removeValue(forKey: id) { state.loadout = next }
+            if config.allowsGadgets { state.gadgets = state.loadout.gadget.count }
             states[id] = state
             ledgers[id] = AmmoLedger(loadout: state.loadout, catalog: catalog)
             contributions[id] = nil
@@ -128,15 +154,15 @@ public struct MatchEngine: Sendable {
         nextLoadouts[id] = loadout
     }
 
-    private static func ladderLoadout(step: Int, skill: SkillID) -> Loadout {
+    private static func ladderLoadout(step: Int, keeping own: Loadout) -> Loadout {
         let weapon = GameMode.ladder[min(step, GameMode.ladder.count - 1)]
-        return Loadout(primary: weapon, secondary: weapon, skill: skill)
+        return Loadout(primary: weapon, secondary: weapon, skill: own.skill, gadget: own.gadget)
     }
 
     /// Hands out the weapon for the number of eliminations so far.
     private mutating func advanceLadder(_ id: PlayerID) {
         guard config.mode == .gunGame, let state = states[id] else { return }
-        let loadout = Self.ladderLoadout(step: state.stats.eliminations, skill: state.loadout.skill)
+        let loadout = Self.ladderLoadout(step: state.stats.eliminations, keeping: state.loadout)
         guard loadout != state.loadout else { return }
         states[id]?.loadout = loadout
         ledgers[id] = AmmoLedger(loadout: loadout, catalog: catalog)
@@ -191,7 +217,7 @@ public struct MatchEngine: Sendable {
     /// Lets the host start although some phones cannot locate each other.
     public mutating func skipLinking(now: TimeInterval) -> [MatchEvent] {
         guard case .linking = phase else { return [] }
-        phase = .countdown(startsAt: now + config.countdown)
+        if config.mode == .duel { openShop(now: now) } else { phase = .countdown(startsAt: now + config.countdown) }
         return [.phaseChanged(phase)]
     }
 
@@ -208,35 +234,45 @@ public struct MatchEngine: Sendable {
     // MARK: Host controls
 
     public mutating func pause(now: TimeInterval) -> [MatchEvent] {
+        let interrupted = phase
         switch phase {
-        case .active(let endsAt): phase = .paused(remaining: max(0, endsAt - now))
-        case .countdown: phase = .paused(remaining: config.duration)
+        case .active(let endsAt), .shopping(let endsAt), .roundOver(let endsAt, _): phase = .paused(remaining: max(0, endsAt - now))
+        case .countdown: phase = .paused(remaining: config.mode == .duel ? config.roundDuration : config.duration)
         default: return []
         }
+        pausedPhase = interrupted
         pausedAt = now
         return [.phaseChanged(phase)]
     }
 
     public mutating func resume(now: TimeInterval) -> [MatchEvent] {
         guard case .paused(let remaining) = phase else { return [] }
-        // Paused before the start: count down again.
-        guard activeTime > 0 || remaining < config.duration else {
+        let gap = max(0, now - pausedAt)
+        switch pausedPhase {
+        case .countdown:
+            // Paused before the start: count down again.
             phase = .countdown(startsAt: now + config.countdown)
             return [.phaseChanged(phase)]
+        case .shopping, .roundOver:
+            if case .roundOver(_, let winner) = pausedPhase { phase = .roundOver(until: now + remaining, winner: winner) } else { phase = .shopping(until: now + remaining) }
+            lastTick = now
+            return [.phaseChanged(phase)]
+        default: break
         }
-        let gap = max(0, now - pausedAt)
         for id in states.keys {
             if let due = states[id]?.respawnAt { states[id]?.respawnAt = due + gap }
             states[id]?.protectedUntil += gap
             states[id]?.skillUntil += gap
             states[id]?.jammedUntil += gap
             ledgers[id]?.shift(by: gap)
+            frags[id] = frags[id]?.mapValues { $0 + gap }
         }
         phase = .active(endsAt: now + remaining)
         lastTick = now
         return [.phaseChanged(phase)]
     }
     private var pausedAt: TimeInterval = 0
+    private var pausedPhase = MatchPhase.lobby
 
     public mutating func endMatch() -> [MatchEvent] {
         if case .ended = phase { return [] }
@@ -283,6 +319,11 @@ public struct MatchEngine: Sendable {
         ledgers[id]?.cancelReload(weapon, at: time)
     }
 
+    public mutating func finishReload(_ id: PlayerID, weapon: WeaponID, at time: TimeInterval, now: TimeInterval) {
+        guard isPlausible(time, now: now), states[id]?.isAlive == true else { return }
+        ledgers[id]?.finishReload(weapon, at: time)
+    }
+
     public mutating func handleShot(_ shot: ShotReport, from shooterID: PlayerID, now: TimeInterval) -> [MatchEvent] {
         func reject(_ reason: ShotRejection) -> MatchEvent {
             .shotRejected(shooter: shooterID, shotID: shot.shotID, reason: reason)
@@ -326,37 +367,51 @@ public struct MatchEngine: Sendable {
 
     private mutating func applyDamage(_ claim: HitClaim, shot: ShotReport, shooterID: PlayerID,
                                       now: TimeInterval) -> [MatchEvent] {
-        guard var target = states[claim.target] else { return [] }
         let distance = claim.distance.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
         let weapon = ledgers[shooterID]?.definition(of: shot.weapon) ?? catalog[shot.weapon]
         let full = weapon.damage(zone: claim.zone, distance: distance, isSteady: shot.isSteady)
-        let absorbed = min(target.shield, full), amount = min(target.health, full - absorbed)
-        target.shield -= absorbed
-        target.health -= amount
-        target.stats.damageReceived += amount
-        states[target.id] = target
         states[shooterID]?.stats.hits += 1
-        states[shooterID]?.stats.damageDealt += amount
-        if let shooter = states[shooterID], now >= shooter.skillUntil {
-            states[shooterID]?.skillCharge = min(1, shooter.skillCharge + Double(amount + absorbed) / SkillID.damageForFullCharge)
+        var events = hurt(claim.target, by: shooterID, full, now: now) { amount, remaining in
+            .damage(shooter: shooterID, target: claim.target, weapon: shot.weapon, amount: amount, zone: claim.zone, remaining: remaining)
         }
-        var events: [MatchEvent] = []
-        if absorbed > 0 {
-            events.append(.shieldHit(shooter: shooterID, target: target.id, absorbed: absorbed, remaining: target.shield))
-            if amount == 0 { return events }
-        }
-
-        var history = contributions[target.id, default: [:]]
-        history[shooterID] = Contribution(amount: (history[shooterID]?.amount ?? 0) + amount, at: now)
-        contributions[target.id] = history
-
-        events.append(.damage(shooter: shooterID, target: target.id, weapon: shot.weapon, amount: amount,
-                              zone: claim.zone, remaining: target.health))
-        if target.health == 0 { events += eliminate(target.id, by: shooterID, weapon: shot.weapon, now: now) }
+        if states[claim.target]?.health == 0 { events += eliminate(claim.target, by: shooterID, weapon: shot.weapon, now: now) + checkVictory() }
         return events
     }
 
-    private mutating func eliminate(_ targetID: PlayerID, by shooterID: PlayerID, weapon: WeaponID,
+    /// Takes shield, armour and health away, in this order, and books it for whoever did it.
+    private mutating func hurt(_ targetID: PlayerID, by attackerID: PlayerID, _ full: Int, now: TimeInterval,
+                               event: (_ amount: Int, _ remaining: Int) -> MatchEvent) -> [MatchEvent] {
+        guard var target = states[targetID] else { return [] }
+        let byShield = min(target.shield, full), byArmor = min(target.armor, full - byShield)
+        let absorbed = byShield + byArmor, amount = min(target.health, full - absorbed)
+        target.shield -= byShield
+        target.armor -= byArmor
+        target.health -= amount
+        target.stats.damageReceived += amount
+        states[targetID] = target
+        if let attacker = states[attackerID], isOpponent(target, of: attacker) {
+            states[attackerID]?.stats.damageDealt += amount
+            if now >= attacker.skillUntil {
+                states[attackerID]?.skillCharge = min(1, attacker.skillCharge + Double(amount + absorbed) / SkillID.damageForFullCharge)
+            }
+            pay(attackerID, (amount + absorbed) * DuelRule.perDamage)
+        } else if attackerID != targetID {
+            // Friendly fire counts as damage, but earns nothing.
+            states[attackerID]?.stats.damageDealt += amount
+        }
+        var events: [MatchEvent] = []
+        if absorbed > 0 {
+            events.append(.shieldHit(shooter: attackerID, target: targetID, absorbed: absorbed, remaining: target.shield + target.armor))
+            if amount == 0 { return events }
+        }
+        var history = contributions[targetID, default: [:]]
+        history[attackerID] = Contribution(amount: (history[attackerID]?.amount ?? 0) + amount, at: now)
+        contributions[targetID] = history
+        return events + [event(amount, target.health)]
+    }
+
+    /// The caller checks for victory, because one frag can take out several at once.
+    private mutating func eliminate(_ targetID: PlayerID, by shooterID: PlayerID, weapon: WeaponID?,
                                     now: TimeInterval) -> [MatchEvent] {
         states[targetID]?.isAlive = false
         states[targetID]?.stats.deaths += 1
@@ -366,8 +421,10 @@ public struct MatchEngine: Sendable {
         states[targetID]?.jammedUntil = 0
         states[targetID]?.respawnAt = config.mode.allowsRespawn ? now + config.respawnDelay : nil
 
-        let isTeamKill = config.mode.isTeamBased && states[targetID]?.team == states[shooterID]?.team
+        // Neither teammates nor the player's own frag count.
+        let isTeamKill = targetID == shooterID || config.mode.isTeamBased && states[targetID]?.team == states[shooterID]?.team
         if !isTeamKill {
+            pay(shooterID, DuelRule.elimination)
             states[shooterID]?.stats.eliminations += 1
             let streak = (states[shooterID]?.stats.streak ?? 0) + 1
             states[shooterID]?.stats.streak = streak
@@ -380,13 +437,142 @@ public struct MatchEngine: Sendable {
         }
         let assists = (contributions[targetID] ?? [:])
             .filter { id, c in
-                id != shooterID && c.amount >= limits.assistMinimumDamage && now - c.at <= limits.assistWindow
+                id != shooterID && id != targetID && c.amount >= limits.assistMinimumDamage && now - c.at <= limits.assistWindow
             }
             .keys.sorted()
         for id in assists { states[id]?.stats.assists += 1 }
         contributions[targetID] = nil
 
-        return [.elimination(shooter: shooterID, target: targetID, weapon: weapon, assists: assists)] + checkVictory()
+        return [.elimination(shooter: shooterID, target: targetID, weapon: weapon, assists: assists)]
+    }
+
+    // MARK: Gadgets
+
+    public mutating func throwGadget(_ thrown: GadgetThrow, from id: PlayerID, now: TimeInterval) -> [MatchEvent] {
+        guard phase.isActive, let state = states[id], state.isAlive, state.gadgets > 0, thrown.gadget == state.loadout.gadget,
+              thrown.isPlausible, isPlausible(thrown.at, now: now), seenThrows[id, default: []].insert(thrown.id).inserted else { return [] }
+        states[id]?.gadgets -= 1
+        if thrown.gadget == .frag { frags[id, default: [:]][thrown.id] = thrown.at }
+        return [.gadgetThrown(id, thrown)]
+    }
+
+    /// Distances come from the owner's phone, like hits do. A frag still counts when its owner is out by then.
+    public mutating func blast(_ throwID: UInt32, reaches: [BlastReach], from id: PlayerID, now: TimeInterval) -> [MatchEvent] {
+        guard phase.isActive, let thrown = frags[id]?[throwID], let owner = states[id],
+              now >= thrown + GadgetID.frag.fuse - limits.maximumClockLead else { return [] }
+        frags[id]?[throwID] = nil
+        var events: [MatchEvent] = [], seen: Set<PlayerID> = []
+        for reach in reaches where seen.insert(reach.player).inserted {
+            guard let damage = GadgetID.blastDamage(at: reach.distance), let target = states[reach.player], target.isAlive,
+                  !target.hasForfeited, now >= target.protectedUntil,
+                  target.id == id || isOpponent(target, of: owner) || config.friendlyFire else { continue }
+            events += hurt(target.id, by: id, damage, now: now) { .blast(thrower: id, target: target.id, amount: $0, remaining: $1) }
+            if states[target.id]?.health == 0 { events += eliminate(target.id, by: id, weapon: nil, now: now) }
+        }
+        return events + checkVictory()
+    }
+
+    // MARK: Duels
+
+    private mutating func pay(_ id: PlayerID, _ amount: Int) {
+        guard config.mode == .duel, let state = states[id] else { return }
+        states[id]?.cash = min(DuelRule.maximumCash, state.cash + amount)
+    }
+
+    private static func equip(_ state: inout PlayerState, with kit: DuelKit) {
+        // The parts on each weapon stay the player's own.
+        state.loadout.primary = kit.primary ?? kit.sidearm
+        state.loadout.secondary = kit.sidearm
+        state.loadout.skill = kit.skill
+        state.loadout.gadget = kit.gadget
+        state.gadgets = kit.gadgets
+        state.armor = kit.armor
+        state.cash = kit.cash
+    }
+
+    private mutating func openShop(now: TimeInterval) {
+        round += 1
+        phase = .shopping(until: now + config.shopTime)
+        frags = [:]
+        contributions = [:]
+        for (id, var state) in states where !state.hasForfeited {
+            if round > 1 {
+                var kit = DuelKit(cash: state.cash, gadget: state.loadout.gadget, skill: state.loadout.skill)
+                // Whoever is still standing keeps everything.
+                if state.isAlive {
+                    kit.primary = state.loadout.primary == state.loadout.secondary ? nil : state.loadout.primary
+                    kit.sidearm = state.loadout.secondary
+                    kit.armor = state.armor
+                    kit.gadgets = state.gadgets
+                }
+                kits[id] = kit
+                Self.equip(&state, with: kit)
+            }
+            state.isAlive = true
+            state.health = config.maxHealth
+            state.shield = 0
+            state.skillUntil = 0
+            state.jammedUntil = 0
+            state.purchases = []
+            state.isDoneShopping = false
+            states[id] = state
+        }
+    }
+
+    /// Buys one thing per slot. Buying it again gives it back, and another one for the same slot replaces it.
+    public mutating func buy(_ item: ShopItem, for id: PlayerID) -> Bool {
+        guard case .shopping = phase, var state = states[id], !state.hasForfeited, let kit = kits[id] else { return false }
+        if case .gadget = item, !config.allowsGadgets { return false }
+        var items = state.purchases.filter { $0.slot != item.slot }
+        // Taking something the player already owned puts the slot back as it was.
+        if !state.purchases.contains(item), !kit.has(item) { items.append(item) }
+        guard items != state.purchases, let new = kit.with(items) else { return false }
+        state.purchases = items
+        Self.equip(&state, with: new)
+        states[id] = state
+        return true
+    }
+
+    public mutating func setDoneShopping(_ isDone: Bool, for id: PlayerID) -> Bool {
+        guard case .shopping = phase, let state = states[id], state.isDoneShopping != isDone else { return false }
+        states[id]?.isDoneShopping = isDone
+        return true
+    }
+
+    private mutating func closeShop(now: TimeInterval) -> [MatchEvent] {
+        for (id, state) in states {
+            states[id]?.purchases = []
+            ledgers[id] = AmmoLedger(loadout: state.loadout, catalog: catalog)
+        }
+        phase = .countdown(startsAt: now + DuelRule.countdown)
+        return [.phaseChanged(phase)]
+    }
+
+    /// Decides a round when the time is up. Nil when several are level.
+    private var healthiest: PlayerID? {
+        let left = states.values.filter { $0.isAlive && !$0.hasForfeited }.sorted { $0.health + $0.armor > $1.health + $1.armor }
+        guard let first = left.first, left.count < 2 || left[1].health + left[1].armor < first.health + first.armor else { return nil }
+        return first.id
+    }
+
+    private mutating func endRound(winner: PlayerID?) -> [MatchEvent] {
+        for (id, state) in states where !state.hasForfeited {
+            if id == winner {
+                states[id]?.roundWins += 1
+                lossesInARow[id] = 0
+                pay(id, DuelRule.win)
+            } else {
+                let losses = winner == nil ? 0 : lossesInARow[id, default: 0]
+                pay(id, DuelRule.losses[min(losses, DuelRule.losses.count - 1)])
+                if winner != nil { lossesInARow[id] = losses + 1 }
+            }
+        }
+        let isDecided = states.values.contains { $0.roundWins >= config.roundsToWin }
+        // Drawn rounds must not keep a duel going forever.
+        let limit = states.count * (config.roundsToWin - 1) + 3
+        if isDecided || round >= limit { return finish() }
+        phase = .roundOver(until: lastTick + DuelRule.pause, winner: winner)
+        return [.phaseChanged(phase)]
     }
 
     // MARK: Victory
@@ -403,6 +589,9 @@ public struct MatchEngine: Sendable {
             return max(alphaScore, bravoScore) >= config.scoreLimit ? finish() : []
         case .lastPlayerStanding:
             return states.values.filter(\.isAlive).count <= 1 ? finish() : []
+        case .duel:
+            let left = states.values.filter(\.isAlive)
+            return phase.isActive && left.count <= 1 ? endRound(winner: left.first?.id) : []
         }
     }
 
@@ -418,6 +607,7 @@ public struct MatchEngine: Sendable {
     private func ranksHigher(_ a: PlayerState, _ b: PlayerState) -> Bool {
         if a.hasForfeited != b.hasForfeited { return b.hasForfeited }
         if config.mode == .lastPlayerStanding, a.isAlive != b.isAlive { return a.isAlive }
+        if a.roundWins != b.roundWins { return a.roundWins > b.roundWins }
         if a.stats.eliminations != b.stats.eliminations { return a.stats.eliminations > b.stats.eliminations }
         if a.stats.deaths != b.stats.deaths { return a.stats.deaths < b.stats.deaths }
         if a.stats.damageDealt != b.stats.damageDealt { return a.stats.damageDealt > b.stats.damageDealt }
@@ -436,6 +626,8 @@ public struct MatchEngine: Sendable {
         case .lastPlayerStanding:
             let alive = remaining.filter(\.isAlive)
             return alive.count == 1 ? .player(alive[0].id) : .draw
+        case .duel:
+            return remaining.count > 1 && remaining[1].roundWins == first.roundWins ? .draw : .player(first.id)
         case .freeForAll, .gunGame:
             guard remaining.count > 1 else { return .player(first.id) }
             let second = remaining[1]

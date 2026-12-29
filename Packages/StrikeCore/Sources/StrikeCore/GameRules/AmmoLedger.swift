@@ -8,6 +8,8 @@ struct AmmoLedger: Sendable {
         var ammo: AmmoCount
         var lastShot: TimeInterval = -.infinity
         var reloadStartedAt: TimeInterval?
+        /// From when a well-timed second press can finish the reload.
+        var quickFrom: TimeInterval?
     }
 
     private static let timingTolerance = 0.85
@@ -41,11 +43,21 @@ struct AmmoLedger: Sendable {
         guard var slot = slots[weapon], let definition = definitions[weapon], slot.reloadStartedAt == nil,
               slot.ammo.magazine < definition.magazineSize, definition.infiniteReserve || slot.ammo.reserve > 0 else { return }
         slot.reloadStartedAt = time
+        let rounds = definition.loadsSingly == true ? definition.magazineSize - slot.ammo.magazine : 1
+        slot.quickFrom = time + definition.reloadDuration * Double(rounds) * WeaponStateMachine.quickReloadStart * Self.timingTolerance
         slots[weapon] = slot
     }
 
     mutating func cancelReload(_ weapon: WeaponID, at time: TimeInterval) {
         settle(weapon, at: time)
+        slots[weapon]?.reloadStartedAt = nil
+    }
+
+    /// The player timed the second press well.
+    mutating func finishReload(_ weapon: WeaponID, at time: TimeInterval) {
+        guard let definition = definitions[weapon], let slot = slots[weapon], slot.reloadStartedAt != nil,
+              let from = slot.quickFrom, time >= from else { return }
+        slots[weapon]?.ammo = WeaponStateMachine.filled(slot.ammo, definition: definition)
         slots[weapon]?.reloadStartedAt = nil
     }
 

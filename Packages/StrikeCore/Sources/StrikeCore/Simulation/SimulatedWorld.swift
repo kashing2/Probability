@@ -110,6 +110,9 @@ public struct BotClient: Sendable {
     private var shotsInMagazine: Int
     private var reloadUntil: TimeInterval = 0
     private var weapon: WeaponDefinition
+    private var shoppedRound = 0
+    /// A frag this bot threw, and at whom.
+    private var frag: (id: UInt32, target: PlayerID, goesOff: TimeInterval)?
     let choice: SkillID
     /// Chance that a shot is aimed well enough to claim a hit.
     private let skill: Double
@@ -142,6 +145,17 @@ public struct BotClient: Sendable {
         if case .linking(let linked) = snapshot.phase, let me = session.me, !linked.contains(me.id) {
             output.append(session.outgoing(.linked(snapshot.players.map(\.id).filter { $0 != me.id })))
         }
+        if case .shopping = snapshot.phase, let me = session.me, shoppedRound != snapshot.round {
+            shoppedRound = snapshot.round
+            let affordable = WeaponID.allCases.filter { !DuelRule.isSidearm($0) && ShopItem.weapon($0).price <= me.cash }
+            if me.loadout.primary == me.loadout.secondary, let pick = affordable.randomElement(using: &generator) { output.append(session.outgoing(.buy(.weapon(pick)))) }
+            output += [session.outgoing(.buy(.gadget(.frag))), session.outgoing(.setDoneShopping(true))]
+            shotsInMagazine = 0
+        }
+        if let thrown = frag, now >= thrown.goesOff {
+            frag = nil
+            output.append(session.outgoing(.blast(throwID: thrown.id, [BlastReach(player: thrown.target, distance: .random(in: 0.8...2.6, using: &generator))])))
+        }
         guard snapshot.phase.isActive, let me = session.me, me.isAlive, session.clock.isSynchronized else {
             nextShot = nil
             if session.me?.isAlive == false { shotsInMagazine = weapon.magazineSize }
@@ -171,6 +185,12 @@ public struct BotClient: Sendable {
         let isTeamMode = snapshot.config.mode.isTeamBased
         let targets = snapshot.players.filter {
             $0.id != me.id && $0.isAlive && !$0.hasForfeited && !(isTeamMode && $0.team == me.team)
+        }
+        if me.gadgets > 0, me.loadout.gadget == .frag, frag == nil, let target = targets.randomElement(using: &generator), Double.random(in: 0...1, using: &generator) < 0.2 {
+            // Bots stand nowhere in particular, so the distance is made up.
+            frag = (shotID, target.id, now + GadgetID.frag.fuse)
+            output.append(session.outgoing(.throwGadget(GadgetThrow(id: shotID, gadget: .frag, at: hostTime, origin: Vec3(0, 1.3, -0.2), velocity: Vec3(0.3, 2.4, -3),
+                                                                    floor: 0, thrower: Vec3(0, 1.3, 0), others: [.init(player: target.id, position: Vec3(0, 1.4, -4.3))]))))
         }
         var claim: HitClaim?
         if let target = targets.randomElement(using: &generator), Double.random(in: 0...1, using: &generator) < skill {

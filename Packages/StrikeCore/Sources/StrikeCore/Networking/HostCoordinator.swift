@@ -89,7 +89,7 @@ public struct HostCoordinator: Sendable {
             guard envelope.matchID == matchID, isMatchRunning, roster[id]?.space != space else { return [] }
             roster[id]?.space = space
             return broadcastLobby()
-        case .shot, .reloadStarted, .reloadCancelled, .useSkill, .requestPause, .linked:
+        case .shot, .reloadStarted, .reloadCancelled, .reloadPerfected, .useSkill, .throwGadget, .blast, .buy, .setDoneShopping, .requestPause, .linked:
             guard envelope.matchID == matchID else { return [] }
             return handleGameplay(envelope.message, from: id, now: now)
         case .join, .pong, .welcome, .rejected, .lobby, .events, .snapshot, .hostClosing:
@@ -99,18 +99,23 @@ public struct HostCoordinator: Sendable {
 
     private mutating func handleGameplay(_ message: Message, from id: PlayerID, now: TimeInterval) -> [HostOutput] {
         guard var engine else { return [] }
-        var events: [MatchEvent] = []
+        var events: [MatchEvent] = [], hasShopped = false
         switch message {
         case .shot(let report): events = engine.handleShot(report, from: id, now: now)
         case .reloadStarted(let weapon, let at): engine.startReload(id, weapon: weapon, at: at, now: now)
         case .reloadCancelled(let weapon, let at): engine.cancelReload(id, weapon: weapon, at: at, now: now)
+        case .reloadPerfected(let weapon, let at): engine.finishReload(id, weapon: weapon, at: at, now: now)
+        case .throwGadget(let thrown): events = engine.throwGadget(thrown, from: id, now: now)
+        case .blast(let throwID, let reaches): events = engine.blast(throwID, reaches: reaches, from: id, now: now)
+        case .buy(let item): hasShopped = engine.buy(item, for: id)
+        case .setDoneShopping(let isDone): hasShopped = engine.setDoneShopping(isDone, for: id)
         case .useSkill: events = engine.useSkill(id, now: now)
         case .requestPause: events = engine.pause(now: now)
         case .linked(let others): events = engine.setLinks(Set(others), for: id, now: now)
         default: break
         }
         self.engine = engine
-        return publish(events, now: now)
+        return hasShopped ? broadcastSnapshot(now: now) : publish(events, now: now)
     }
 
     public mutating func peerDisconnected(_ peer: PeerID, now: TimeInterval) -> [HostOutput] {

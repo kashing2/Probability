@@ -73,7 +73,11 @@ public enum MatchEvent: Codable, Equatable, Sendable {
     /// A shield took part or all of a hit.
     case shieldHit(shooter: PlayerID, target: PlayerID, absorbed: Int, remaining: Int)
     case skillUsed(PlayerID, SkillID)
-    case elimination(shooter: PlayerID, target: PlayerID, weapon: WeaponID, assists: [PlayerID])
+    case gadgetThrown(PlayerID, GadgetThrow)
+    /// A frag hurt someone, possibly its owner.
+    case blast(thrower: PlayerID, target: PlayerID, amount: Int, remaining: Int)
+    /// No weapon means a frag did it.
+    case elimination(shooter: PlayerID, target: PlayerID, weapon: WeaponID?, assists: [PlayerID])
     case respawn(PlayerID)
     case forfeit(PlayerID)
     case ammoSync(player: PlayerID, weapon: WeaponID, ammo: AmmoCount)

@@ -21,6 +21,10 @@ public enum WeaponEvent: Equatable, Sendable {
     case roundLoaded(WeaponID)
     case reloadCancelled(WeaponID)
     case reloadCompleted(WeaponID)
+    /// A second press at the right moment finished the reload at once.
+    case reloadPerfected(WeaponID)
+    /// A second press at the wrong moment set it back.
+    case reloadJammed(WeaponID)
     case overheated(WeaponID)
     case cooledDown(WeaponID)
     case switchStarted(from: WeaponID, to: WeaponID)
@@ -32,12 +36,20 @@ public struct WeaponStateMachine: Sendable {
     /// Fire intervals are multiplied by this while overcharged, and rounds are free.
     public static let overchargeFactor = 0.65
 
+    /// Where the moment for the second press begins, as a share of the whole reload.
+    static let quickReloadStart = 0.45
+    static let jamPenalty: TimeInterval = 0.7
+    /// A nervous double tap is not an attempt.
+    static let quickReloadDelay: TimeInterval = 0.3
+
     public private(set) var state: WeaponState
     public private(set) var current: WeaponID
     public private(set) var ammo: [WeaponID: AmmoCount]
     public private(set) var loadout: Loadout
     /// Rounds that follow from the last trigger pull.
     private var burstLeft = 0
+    /// One attempt per reload.
+    private var quick: (from: TimeInterval, moment: ClosedRange<TimeInterval>, shown: ClosedRange<Double>)?
     private var overchargedUntil: TimeInterval = -.infinity
     /// How far the weapon has spun up, its heat and its spread, 0...1, as of the last shot.
     private var spin = 0.0
@@ -74,6 +86,12 @@ public struct WeaponStateMachine: Sendable {
         let part = min(1, max(0, (now - started) / (until - started)))
         guard definition.loadsSingly == true else { return part }
         return (Double(currentAmmo.magazine) + part) / Double(definition.magazineSize)
+    }
+
+    /// Where the moment for the second press lies on the scale of `reloadProgress`. Nil once it was used.
+    public var quickReloadRange: ClosedRange<Double>? {
+        guard case .reloading = state else { return nil }
+        return quick?.shown
     }
 
     // MARK: What firing does to the weapon
@@ -203,6 +221,7 @@ public struct WeaponStateMachine: Sendable {
 
     public mutating func reload(now: TimeInterval) -> [WeaponEvent] {
         var events = update(now: now)
+        if case .reloading = state { return events + attemptQuickReload(now: now) }
         guard canReload else { return events }
         switch state {
         case .idle, .empty, .firing: break
@@ -211,8 +230,26 @@ public struct WeaponStateMachine: Sendable {
         burstLeft = 0
         let rounds = definition.loadsSingly == true ? definition.magazineSize - currentAmmo.magazine : 1
         state = .reloading(started: now, until: now + definition.reloadDuration)
+        let total = definition.reloadDuration * Double(rounds), from = total * Self.quickReloadStart, to = from + min(0.38, max(0.22, total * 0.17))
+        func shown(_ time: TimeInterval) -> Double {
+            let part = time / definition.reloadDuration
+            return definition.loadsSingly == true ? (Double(currentAmmo.magazine) + part) / Double(definition.magazineSize) : part
+        }
+        quick = (now, (now + from)...(now + to), shown(from)...min(1, shown(to)))
         events.append(.reloadStarted(current, duration: definition.reloadDuration * Double(rounds)))
         return events
+    }
+
+    private mutating func attemptQuickReload(now: TimeInterval) -> [WeaponEvent] {
+        guard let attempt = quick, now - attempt.from >= Self.quickReloadDelay, case .reloading(let started, let until) = state else { return [] }
+        quick = nil
+        guard attempt.moment.contains(now) else {
+            state = .reloading(started: started + Self.jamPenalty, until: until + Self.jamPenalty)
+            return [.reloadJammed(current)]
+        }
+        ammo[current] = Self.filled(currentAmmo, definition: definition)
+        settle()
+        return [.reloadPerfected(current)]
     }
 
     public mutating func cancelReload() -> [WeaponEvent] {
@@ -289,6 +326,13 @@ public struct WeaponStateMachine: Sendable {
         spread = 0
         lastShot = -.infinity
         aimingSince = nil
+    }
+
+    /// The ammunition after everything that can be loaded was loaded.
+    static func filled(_ ammo: AmmoCount, definition: WeaponDefinition) -> AmmoCount {
+        var ammo = ammo
+        for _ in 0..<(definition.loadsSingly == true ? definition.magazineSize : 1) { ammo = reloaded(ammo, definition: definition) }
+        return ammo
     }
 
     /// The ammunition after one reload, or after one round for weapons loaded round by round.

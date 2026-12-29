@@ -34,13 +34,15 @@ public struct Loadout: Codable, Equatable, Sendable {
     public var primary: WeaponID
     public var secondary: WeaponID
     public var skill: SkillID
+    public var gadget: GadgetID
     /// Keyed by weapon name, so it stays a plain dictionary on the wire.
     private var fittings: [String: Fitting] = [:]
 
-    public init(primary: WeaponID = .vx4, secondary: WeaponID = .p12, skill: SkillID = .shield) {
+    public init(primary: WeaponID = .vx4, secondary: WeaponID = .p12, skill: SkillID = .shield, gadget: GadgetID = .frag) {
         self.primary = primary
         self.secondary = secondary
         self.skill = skill
+        self.gadget = gadget
     }
 
     public var weapons: [WeaponID] { primary == secondary ? [primary] : [primary, secondary] }

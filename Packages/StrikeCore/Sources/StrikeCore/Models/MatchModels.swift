@@ -1,7 +1,7 @@
 import Foundation
 
 public enum GameMode: String, Codable, CaseIterable, Sendable {
-    case freeForAll, teamDeathmatch, gunGame, lastPlayerStanding
+    case freeForAll, teamDeathmatch, gunGame, lastPlayerStanding, duel
 
     public var displayName: String {
         switch self {
@@ -9,6 +9,7 @@ public enum GameMode: String, Codable, CaseIterable, Sendable {
         case .teamDeathmatch: "TEAM DEATHMATCH"
         case .gunGame: "GUN GAME"
         case .lastPlayerStanding: "LAST PLAYER STANDING"
+        case .duel: "DUEL"
         }
     }
 
@@ -18,11 +19,12 @@ public enum GameMode: String, Codable, CaseIterable, Sendable {
         case .teamDeathmatch: "Two teams share one score. Work together."
         case .gunGame: "Every elimination hands you the next weapon. Finish them all to win."
         case .lastPlayerStanding: "One life each. The last one in play wins."
+        case .duel: "Short rounds with one life each. Earn cash, buy better gear, win the most rounds."
         }
     }
 
     /// Whether players bring their own weapons.
-    public var usesLoadouts: Bool { self != .gunGame }
+    public var usesLoadouts: Bool { self != .gunGame && self != .duel }
     /// Whether the host's elimination target applies.
     public var usesScoreLimit: Bool { self == .freeForAll || self == .teamDeathmatch }
 
@@ -30,7 +32,7 @@ public enum GameMode: String, Codable, CaseIterable, Sendable {
     public static let ladder: [WeaponID] = [.k9, .vx4, .triad, .breach, .atlas, .lynx, .wasp, .raptor, .magnus, .p12]
 
     public var isTeamBased: Bool { self == .teamDeathmatch }
-    public var allowsRespawn: Bool { self != .lastPlayerStanding }
+    public var allowsRespawn: Bool { self != .lastPlayerStanding && self != .duel }
 }
 
 public struct MatchConfig: Codable, Equatable, Sendable {
@@ -43,6 +45,12 @@ public struct MatchConfig: Codable, Equatable, Sendable {
     public var friendlyFire = false
     public var maxHealth = 100
     public var spawnProtection: TimeInterval = 2
+    /// Whether anything can be thrown.
+    public var allowsGadgets = true
+    // Duels only
+    public var roundsToWin = 3
+    public var roundDuration: TimeInterval = 90
+    public var shopTime: TimeInterval = 15
 
     public init(mode: GameMode = .freeForAll, duration: TimeInterval = 300, scoreLimit: Int = 15) {
         self.mode = mode
@@ -56,8 +64,12 @@ public enum MatchPhase: Codable, Equatable, Sendable {
     case lobby
     /// Phones are finding each other in the room. Lists the players who can locate everyone else.
     case linking([PlayerID])
+    /// Between the rounds of a duel.
+    case shopping(until: TimeInterval)
     case countdown(startsAt: TimeInterval)
     case active(endsAt: TimeInterval)
+    /// A round of a duel was won, or nobody won it.
+    case roundOver(until: TimeInterval, winner: PlayerID?)
     case paused(remaining: TimeInterval)
     case ended
 
@@ -108,6 +120,16 @@ public struct PlayerState: Codable, Equatable, Identifiable, Sendable {
     public var shield = 0
     /// An opponent's jammer hides markers and radar until then.
     public var jammedUntil: TimeInterval = 0
+    /// Things left to throw; the kind is part of the loadout.
+    public var gadgets = 0
+    // Duels only
+    public var roundWins = 0
+    public var cash = 0
+    /// Damage the armour still takes.
+    public var armor = 0
+    /// Bought since the last round. Tapping one of them again gives it back.
+    public var purchases: [ShopItem] = []
+    public var isDoneShopping = false
 
     public init(entry: RosterEntry, health: Int) {
         id = entry.id
@@ -187,6 +209,8 @@ public struct MatchSnapshot: Codable, Equatable, Sendable {
     public var players: [PlayerState]
     public var alphaScore: Int
     public var bravoScore: Int
+    /// Counts from 1 in duels.
+    public var round: Int
     public var result: MatchResult?
 
     public func player(_ id: PlayerID) -> PlayerState? { players.first { $0.id == id } }
