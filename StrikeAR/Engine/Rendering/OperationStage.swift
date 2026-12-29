@@ -536,11 +536,12 @@ final class OperationStage {
         sinceFog += dt
         guard sinceFog > 0.16 else { return }
         sinceFog = 0
-        for hazard in state.hazards where state.time < hazard.until - 0.6 {
+        // `GadgetStage` draws the smoke of thrown grenades.
+        for hazard in state.hazards where hazard.kind == .poison && state.time < hazard.until - 0.6 {
             for _ in 0..<2 {
                 let turn = Float.random(in: 0...(2 * .pi)), out = Float(hazard.radius) * sqrt(.random(in: 0...1))
                 let at = here(hazard.center) + [cos(turn) * out, .random(in: 0.1...1.1), sin(turn) * out]
-                scene.effects.fog(at: at, hazard.kind == .poison ? .green : .fog, size: 0.75)
+                scene.effects.fog(at: at, .green, size: 0.75)
             }
         }
     }

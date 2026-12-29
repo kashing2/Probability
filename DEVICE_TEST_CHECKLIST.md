@@ -35,6 +35,35 @@ For numbers, tap the version on the main menu five times in a Debug build and sw
 - [ ] One raid with the performance overlay on: note the lowest frame rate and the temperature.
 - [ ] Coins and best score are still there after restarting the app.
 
+## Sights and lobby
+
+- [ ] AIM: every weapon comes up to its own sights, and shots land where the sights point.
+- [ ] SCOPE: only the picture in the glass is magnified. Note frame rate while aiming.
+- [ ] Up and down arrows: an enemy above or below the picture is shown at the top or bottom edge.
+- [ ] The hangar runs smoothly, turns with a finger and looks right on iPhone and iPad.
+
+## Scanning
+
+- [ ] LiDAR phone and phone without LiDAR: note the time until BEGIN, the area, rooms, doors and windows found, and what is wrong.
+- [ ] The plan on the floor matches walls and furniture. Note the error with a tape measure.
+- [ ] MARK DOOR, MARK WINDOW, FLOOR + and −, SCAN AGAIN and OPEN FIELD work.
+- [ ] Two rooms in one scan. Enemies come through the door between them.
+- [ ] SAVE ROOM, close the app, LOAD: the room is found again. Note the time and the offset.
+- [ ] Cover the camera while playing: the game stops and goes on afterwards.
+- [ ] The warning appears before touching a wall and when walking fast, and not all the time.
+
+## Zombie Apocalypse and missions
+
+- [ ] Infected stand on the floor, are hidden by walls and furniture, and walk around them.
+- [ ] They come from real doors and windows. The sound comes from there too.
+- [ ] Waves 1 to 10 on NORMAL: note duration, both bosses, frame rate and temperature.
+- [ ] The motion tracker points to the right place, and its beeping fits the distance.
+- [ ] A blackout is frightening and the furniture is still visible.
+- [ ] Each of the eight missions can be finished in your rooms. Hold-to-interact buttons appear where they should.
+- [ ] Soldiers take cover behind real furniture. SILENT ENTRY can be done unseen.
+- [ ] Two phones: enemies, supplies and marks are in the same place on both. Film both screens and note the difference.
+- [ ] Down, revive and leaving a match work with two phones.
+
 ## Linking
 
 - [ ] Two phones side by side link; note how long it takes in a bright, a dim and a plain room.

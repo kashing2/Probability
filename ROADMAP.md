@@ -16,7 +16,7 @@ Next ideas for matches between players:
 Later, if play shows they are needed:
 
 - Host migration when the host leaves.
-- Raids for several players, with the host running the enemies.
-- Hiding enemies behind real furniture on phones with LiDAR.
-- Better 3D models.
+- Several floors in one scan.
+- Special infected that climb walls and ceilings.
+- Sharing a saved room with friends.
 - Obstacle checks on phones without LiDAR.

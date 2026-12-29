@@ -728,7 +728,7 @@ final class OperationController {
     private func resolve(_ shot: FiredShot) {
         firingUntil = shot.at + 0.1
         if !isFiring { isFiring = true }
-        guard phase == .running, !isLost, isAligned, let ray = aimRay else {
+        guard phase == .running, isMatchRunning, !isLost, isAligned, let ray = aimRay else {
             scene.launchTracer(to: nil, shot: shot)
             return
         }

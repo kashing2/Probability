@@ -300,7 +300,7 @@ enum Hangar {
             guard let entity = set.findEntity(named: part), let picture = Bundle.main.url(forResource: "hangar_\(part)", withExtension: "jpg"),
                   let texture = try? await TextureResource(contentsOf: picture, options: .init(semantic: .color)) else { return nil }
             // The film look is already in the pictures.
-            var material = UnlitMaterial(applyingPostProcessToneMap: false)
+            var material = UnlitMaterial(applyPostProcessToneMap: false)
             material.color = .init(tint: .white, texture: .init(texture))
             paint(entity, material)
         }

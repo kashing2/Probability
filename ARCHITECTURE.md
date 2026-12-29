@@ -114,6 +114,42 @@ plane detection, and assumes 1.4 m below the camera until it has found it.
 
 Nobody else takes part, so nothing is sent and body detection is off.
 
+## Scanning a room
+
+`CameraTracking` passes ARKit's mesh and plane anchors to `SpaceScanner`. It sorts them into `SpaceSurvey` on its own queue
+and rebuilds a `SpaceMap` at most every 1.4 s: a grid of 10 cm cells, each unknown, floor, wall, low or high furniture, door or
+window. `SpaceLayout` finds rooms, entries and cover in it. Everything else works on this grid: walking paths, sight
+lines, sound behind walls, the radar and the safety warning. No picture is kept.
+
+`GameScene.SpaceDetail` picks the way to scan. Phones with LiDAR use ARKit's classified mesh and its occlusion. Others
+use planes, and `GameScene.occlude` places invisible boxes where the map has walls and furniture.
+
+`SpaceStore` keeps up to four rooms: the grid, the marks and ARKit's world map, on the phone only and not in backups.
+
+## Survival, missions and co-op
+
+`OperationSession` is the counterpart of `RaidSession` for the scanned room and runs waves, incidents and objectives.
+`MissionPlan` turns a layout and a seed into a mission and only uses places that can be reached on foot. `FoeBrain.swift` holds
+the decisions of the infected and of the soldiers: patrol, suspicion, search, cover, flanking.
+
+`HumanoidAnimator` computes every pose from the state of a foe: gait, aim, hits, falls. There are no animation files.
+`HumanoidEntity` applies it to the skeleton of a model.
+
+In co-op the host runs the session. Guests send `OperatorInput` (pose, shots, held buttons) and receive `OperationUpdate`
+13 times a second; `OperationMirror` moves everything on between two updates. All positions are in the host's
+coordinates. `SpaceFrame` converts them: each phone knows where ARKit sees the host's phone, and the host says where it
+is. Both together give the turn and the offset. Until that is known, a guest cannot shoot or be hurt.
+
+## Radar
+
+`Radar` in StrikeCore decides who may be seen in which mode, `RadarUnit` turns it into a picture and `RadarView` draws it. The
+map picture has one pixel per cell, so distances on the radar are real distances.
+
+## Lobby
+
+`LobbyStage` shows the squad in `Hangar`. The hangar is a mesh with light and reflections baked into four pictures, so it
+needs four unlit draw calls. The operator is lit in real time with lamps in the same places.
+
 ## Networking
 
 - The host runs `HostCoordinator`, which owns the lobby and the `MatchEngine`. Its own player goes
@@ -143,7 +179,8 @@ Frames are processed in memory and dropped. Only a 16-bin torso colour histogram
 are kept, for under a second after a person leaves view. None of this is saved or sent.
 
 While a room is open, ARKit's map data goes to the other players over the encrypted local connection. It
-describes visual features of the room and contains no pictures. It is never saved.
+describes visual features of the room and contains no pictures. It is saved only when the player taps SAVE ROOM, on
+that phone. In co-op the host also sends the grid of the scanned room.
 
 ## Simulation
 

@@ -545,6 +545,7 @@ def spread(obj):
 def bake(obj, path, size, samples):
     scene = bpy.context.scene
     image = bpy.data.images.new(obj.name, size, size, float_buffer=True)
+    image.colorspace_settings.name = "Linear Rec.709"
     for slot in obj.material_slots:
         nodes = slot.material.node_tree.nodes
         node = nodes.new("ShaderNodeTexImage")

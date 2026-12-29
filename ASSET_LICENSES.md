@@ -1,12 +1,14 @@
 # Asset licences
 
-Everything except the weapon sounds was made for this project. There are no third-party models,
-textures, fonts or images.
+Everything except the weapon sounds and the bodies of the human characters was made for this project.
+There are no third-party textures, fonts or images.
 
 | Asset | Source |
 |---|---|
 | Weapons and enemies, `StrikeAR/Resources/Models/*.usdz` | `Scripts/assets/generate_weapons.py` and `generate_monsters.py`, made with Blender |
-| `StrikeAR/Resources/Thumbnails/*.png` | Rendered from the same models by the same scripts |
+| Infected, soldiers, operator and hostage | Clothes, armour, wounds and textures: `Scripts/assets/generate_humans.py`. Body shape, skeleton and skin weights: MakeHuman base mesh, released under CC0 by its authors, taken from the data in [anny](https://github.com/naver/anny) 0.6.2 |
+| Hangar of the lobby, `StrikeAR/Resources/Lobby/` | `Scripts/assets/generate_lobby.py`, made and lit with Blender |
+| `StrikeAR/Resources/Thumbnails/*.png` | Rendered from the same models by the same scripts and `render_portraits.py` |
 | Attachments, light, smoke and debris | Drawn in code: `WeaponModel.swift`, `SpriteAtlas.swift`, `EffectsPool.swift` |
 | App icon | `Scripts/assets/generate_icon.py` |
 | Interface icons and logo | Drawn in `StrikeAR/DesignSystem/GameIcon.swift` |
