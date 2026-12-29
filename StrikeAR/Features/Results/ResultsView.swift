@@ -31,6 +31,8 @@ struct ResultsView: View {
         .onAppear(perform: reveal)
     }
 
+    private var isDuel: Bool { result.mode == .duel }
+
     private var headline: String {
         if result.outcome == .draw { return "DRAW" }
         return isVictory ? "VICTORY" : "DEFEAT"
@@ -69,7 +71,7 @@ struct ResultsView: View {
             Grid(alignment: .trailing, horizontalSpacing: ui(14), verticalSpacing: ui(9)) {
                 GridRow {
                     Text("PLAYER").gridColumnAlignment(.leading)
-                    ForEach(["ELIM", "OUT", "ASSIST", "HIT", "DEALT", "STREAK"], id: \.self) { Text($0) }
+                    ForEach(["ELIM", "OUT", "ASSIST", "HIT", "DEALT", isDuel ? "ROUNDS" : "STREAK"], id: \.self) { Text($0) }
                 }
                 .font(.label(12)).foregroundStyle(Palette.muted)
                 ForEach(Array(result.ranking.enumerated()), id: \.element.id) { index, player in
@@ -85,7 +87,7 @@ struct ResultsView: View {
                         Text("\(player.stats.assists)")
                         Text(player.stats.accuracy.formatted(.percent.precision(.fractionLength(0))))
                         Text("\(player.stats.damageDealt)")
-                        Text("\(player.stats.bestStreak)")
+                        Text("\(isDuel ? player.roundWins : player.stats.bestStreak)")
                     }
                     .font(.numeric(17))
                     .foregroundStyle(player.id == room.playerID ? Palette.amber : Palette.warmWhite)

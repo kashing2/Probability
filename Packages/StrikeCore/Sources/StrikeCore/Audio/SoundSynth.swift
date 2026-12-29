@@ -13,6 +13,8 @@ public enum SoundCue: Hashable, Sendable {
     case skillReady, shieldUp, shieldHit, healing, overcharge, radarPing, jam, cloak
     // Raids
     case riftOpen, windUp, enemyShot, enemySpit, enemyHeavy, enemyDown, bossDown, explosion, whoosh, roar, weakHit, coin, boon
+    // Gadgets and the timed reload
+    case bounce, smoke, flash, perfectReload
 
     public static var all: [SoundCue] {
         WeaponID.allCases.map { .shot($0) } + [
@@ -20,7 +22,7 @@ public enum SoundCue: Hashable, Sendable {
             .menuBack, .logoReveal, .hitConfirm, .elimination, .damageTaken, .lowHealth, .countdownTick,
             .matchStart, .victory, .defeat, .targetPop, .boltAction, .shellIn, .overheat, .skillReady, .shieldUp, .shieldHit,
             .healing, .overcharge, .radarPing, .jam, .cloak, .riftOpen, .windUp, .enemyShot, .enemySpit, .enemyHeavy, .enemyDown,
-            .bossDown, .explosion, .whoosh, .roar, .weakHit, .coin, .boon
+            .bossDown, .explosion, .whoosh, .roar, .weakHit, .coin, .boon, .bounce, .smoke, .flash, .perfectReload
         ]
     }
 }
@@ -148,6 +150,19 @@ public struct SoundSynth: Sendable {
             canvas.tone(at: 0, duration: 0.08, from: 1568, to: 1568, decay: 0.03, gain: 0.25)
             canvas.tone(at: 0.06, duration: 0.3, from: 2093, to: 2093, decay: 0.1, gain: 0.25)
         case .boon: melody([440, 554.37, 659.25, 880], step: 0.08, into: &canvas)
+        case .bounce:
+            canvas.click(at: 0, frequency: 780, decay: 0.03, gain: 0.5)
+            canvas.noise(at: 0, duration: 0.06, decay: 0.02, cutoff: 0.4, gain: 0.3)
+        case .smoke:
+            canvas.noise(at: 0, duration: 0.12, decay: 0.05, cutoff: 0.2, gain: 0.7)
+            canvas.noise(at: 0.05, duration: 1.6, decay: 0.7, cutoff: 0.6, gain: 0.22)
+        case .flash:
+            canvas.noise(at: 0, duration: 0.35, decay: 0.07, cutoff: 0.6, gain: 0.8)
+            canvas.tone(at: 0.02, duration: 1.7, from: 3300, to: 3250, decay: 0.7, gain: 0.12)
+        case .perfectReload:
+            canvas.click(at: 0, frequency: 1250, decay: 0.05, gain: 0.45)
+            canvas.tone(at: 0.05, duration: 0.3, from: 1318, to: 1318, decay: 0.09, gain: 0.3)
+            canvas.tone(at: 0.11, duration: 0.35, from: 1976, to: 1976, decay: 0.11, gain: 0.3)
         }
         return canvas.finished()
     }

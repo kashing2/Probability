@@ -142,6 +142,7 @@ struct HUDEditorView: View {
         case .reload: .reload
         case .switchWeapon: .swap
         case .skill: .shield
+        case .gadget: .frag
         }
     }
 }

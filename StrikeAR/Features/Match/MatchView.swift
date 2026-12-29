@@ -42,6 +42,7 @@ struct MatchView: View {
         DamageVignette(intensity: max(app.settings.reducedFlash ? c.damageFlash * 0.4 : c.damageFlash, lowHealthGlow))
         ForEach(c.damageHints) { DamageDirectionView(angle: $0.angle, strength: $0.strength) }.ignoresSafeArea()
         ForEach(c.radar) { RadarMark(angle: $0.angle, name: c.names[$0.id] ?? "") }.ignoresSafeArea()
+        ForEach(Array(c.fragWarnings.enumerated()), id: \.offset) { FragWarning(angle: $0.element) }.ignoresSafeArea()
         if let me = room.localState, me.shield > 0 {
             Rectangle().strokeBorder(Palette.friendly.opacity(0.55), lineWidth: ui(7)).blur(radius: ui(6)).ignoresSafeArea().allowsHitTesting(false)
         }
@@ -70,7 +71,7 @@ struct MatchView: View {
             Spacer()
             HStack(alignment: .bottom, spacing: ui(26)) {
                 VStack(alignment: .leading, spacing: ui(4)) {
-                    if let me = room.localState { HealthBar(health: me.health, maximum: room.snapshot?.config.maxHealth ?? 100, shield: me.shield) }
+                    if let me = room.localState { HealthBar(health: me.health, maximum: room.snapshot?.config.maxHealth ?? 100, shield: me.shield + me.armor) }
                     AmmoView(display: c.weapon.display)
                 }
                 Spacer()
@@ -80,7 +81,15 @@ struct MatchView: View {
         .padding(.horizontal, ui(20)).padding(.vertical, ui(10))
         .shadow(color: .black.opacity(0.6), radius: ui(2))
 
-        if let me = room.localState, me.isAlive {
+        if let me = room.localState, me.isAlive, !isShopping {
+            // Under the buttons, so nobody loses the controls.
+            if c.blindness > 0 {
+                // Never fully opaque: people are moving in a real room.
+                (app.settings.reducedFlash ? Palette.graphite : Color.white).opacity(c.blindness * 0.88).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+            }
+            if room.snapshot?.config.allowsGadgets == true, room.snapshot?.config.mode != .duel || me.gadgets > 0 {
+                GadgetControl(gadget: me.loadout.gadget, count: me.gadgets, settings: app.settings, onPress: c.beginThrow, onRelease: c.endThrow)
+            }
             CombatControls(weapon: c.weapon, settings: app.settings) {
                 SkillButton(skill: me.loadout.skill, charge: me.skillCharge, active: c.skillLeft, action: c.useSkill)
             }
@@ -103,6 +112,11 @@ struct MatchView: View {
         return false
     }
 
+    private var isShopping: Bool {
+        if case .shopping = room.snapshot?.phase { return true }
+        return false
+    }
+
     private var lowHealthGlow: Double {
         guard let me = room.localState, me.isAlive, me.health * 10 <= (room.snapshot?.config.maxHealth ?? 100) * 3 else { return 0 }
         return 0.35
@@ -122,6 +136,8 @@ struct MatchView: View {
                     } else if room.snapshot?.config.mode == .gunGame {
                         Text("WEAPON \(min(GameMode.ladder.count, (room.localState?.stats.eliminations ?? 0) + 1)) OF \(GameMode.ladder.count)")
                             .foregroundStyle(Palette.amber)
+                    } else if room.snapshot?.config.mode == .duel {
+                        RoundScore(room: room)
                     } else {
                         Text("\(room.snapshot?.aliveCount ?? 0) IN PLAY").foregroundStyle(Palette.muted)
                     }
@@ -159,11 +175,15 @@ struct MatchView: View {
                 LinkingPanel(room: room, linked: linked) { isConfirmingLeave = true }
             case .countdown:
                 VStack(spacing: ui(6)) {
-                    Text(snapshot.config.mode.displayName).font(.display(22)).foregroundStyle(Palette.amber)
-                    Text(snapshot.config.mode.summary).font(.label(15, weight: .bold))
+                    Text(snapshot.config.mode == .duel ? "ROUND \(snapshot.round)" : snapshot.config.mode.displayName).font(.display(22)).foregroundStyle(Palette.amber)
+                    Text(snapshot.config.mode == .duel ? "Spread out. Keep an eye on the furniture." : snapshot.config.mode.summary).font(.label(15, weight: .bold))
                     Text("\(c.countdown ?? 0)").font(.numeric(96)).contentTransition(.numericText())
                 }
                 .shadow(color: .black, radius: ui(6)).allowsHitTesting(false)
+            case .shopping:
+                ShopView(room: room, controller: c)
+            case .roundOver(_, let winner):
+                RoundBanner(room: room, winner: winner, earned: (room.localState?.cash ?? 0) - c.cashBefore)
             case .paused:
                 ModalPanel(title: "MATCH PAUSED") {
                     Scoreboard(room: room, limit: 6)
@@ -216,9 +236,13 @@ private struct EliminatedPanel: View {
             }
             if let by = controller.eliminatedBy {
                 HStack(spacing: ui(10)) {
-                    Text("BY \(by.shooter)").font(.display(18)).lineLimit(1)
-                    WeaponThumbnail(id: by.weapon.id).frame(width: ui(84), height: ui(34))
-                    Text(by.weapon.name).font(.label(15, weight: .bold)).foregroundStyle(Palette.amber)
+                    Text(by.isOwnFault ? "BY YOUR OWN" : "BY \(by.shooter)").font(.display(18)).lineLimit(1)
+                    if let weapon = by.weapon {
+                        WeaponThumbnail(id: weapon.id).frame(width: ui(84), height: ui(34))
+                    } else {
+                        GameIconView(icon: .frag).frame(width: ui(26), height: ui(26))
+                    }
+                    Text(by.weapon?.name ?? "FRAG").font(.label(15, weight: .bold)).foregroundStyle(Palette.amber)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -300,7 +324,7 @@ struct Scoreboard: View {
                     if !player.isConnected { Text("OFFLINE").font(.label(10)).foregroundStyle(Palette.amber) }
                     Spacer(minLength: 4)
                     Text("\(player.health)").font(.numeric(12)).foregroundStyle(Palette.muted)
-                    Text("\(player.stats.eliminations)").font(.numeric(16)).frame(width: ui(24), alignment: .trailing)
+                    Text("\(isDuel ? player.roundWins : player.stats.eliminations)").font(.numeric(16)).frame(width: ui(24), alignment: .trailing)
                 }
                 .opacity(player.isAlive ? 1 : 0.45)
                 .accessibilityElement(children: .combine)
@@ -308,10 +332,13 @@ struct Scoreboard: View {
         }
     }
 
+    private var isDuel: Bool { room.snapshot?.config.mode == .duel }
     private var isTeamMode: Bool { room.snapshot?.config.mode.isTeamBased == true }
 
     private var ranked: [PlayerState] {
-        (room.snapshot?.players ?? []).filter { !$0.hasForfeited }.sorted {
+        let players = (room.snapshot?.players ?? []).filter { !$0.hasForfeited }
+        if isDuel { return players.sorted { ($0.roundWins, Int($1.id.rawValue)) > ($1.roundWins, Int($0.id.rawValue)) } }
+        return players.sorted {
             ($0.stats.eliminations, -$0.stats.deaths, Int($1.id.rawValue)) > ($1.stats.eliminations, -$1.stats.deaths, Int($0.id.rawValue))
         }
     }

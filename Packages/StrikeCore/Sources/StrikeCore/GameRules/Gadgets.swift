@@ -31,6 +31,11 @@ public enum GadgetID: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// How far a blast is from the body below a phone. Someone standing right on it is at zero, not at arm's height.
+    public static func distance(from blast: Vec3, toBodyBelow phone: Vec3) -> Double {
+        Vec3(blast.x - phone.x, max(0, blast.y - phone.y), blast.z - phone.z).length
+    }
+
     /// Nil beyond the blast.
     public static func blastDamage(at distance: Double) -> Int? {
         guard distance >= 0, distance < blastRadius else { return nil }

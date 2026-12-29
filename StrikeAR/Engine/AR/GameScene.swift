@@ -28,8 +28,10 @@ final class GameScene {
     let effects = EffectsPool()
     /// Where the player looks from, updated every frame.
     private(set) var cameraTransform = Transform()
-    /// Height of the floor. A guess until the camera has seen it; only looked for in raids.
+    /// Height of the floor. A guess until the camera has seen it.
     private(set) var floorHeight: Double?
+    /// Players behind smoke. Read by the overlays, which poll the scene anyway.
+    var hiddenPlayers: Set<PlayerID> = []
     /// Paint of the player's own weapons.
     var finish: (WeaponID) -> WeaponFinish = { _ in .standard }
     private var loadout = Loadout()

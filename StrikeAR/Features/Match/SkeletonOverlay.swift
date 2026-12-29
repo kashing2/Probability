@@ -15,9 +15,10 @@ struct SkeletonOverlay: View {
         TimelineView(.animation(minimumInterval: 1 / 60)) { _ in
             // Read outside the canvas: SwiftUI may skip a canvas whose captured values have not changed.
             let figures = motion.smoother.update(scene.tracking.snapshot, now: GameClock.now)
+            let hidden = scene.hiddenPlayers
             Canvas { context, _ in
                 let mapper = scene.mapper
-                for figure in figures { draw(figure, mapper, &context) }
+                for figure in figures where !figure.identity.isAmong(hidden) { draw(figure, mapper, &context) }
             }
         }
         .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
@@ -49,4 +50,8 @@ struct SkeletonButton: View {
         HUDButton(icon: .skeleton, label: "Skeleton", isActive: app.settings.showsSkeleton) { app.settings.showsSkeleton.toggle() }
             .accessibilityAddTraits(app.settings.showsSkeleton ? .isSelected : [])
     }
+}
+
+extension TrackIdentity {
+    func isAmong(_ players: Set<PlayerID>) -> Bool { playerID.map(players.contains) ?? false }
 }

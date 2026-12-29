@@ -147,12 +147,9 @@ struct ArmoryView: View {
                         Spacer(minLength: 0)
                         CoinLabel(coins: app.progress.coins)
                     }
-                    SegmentPicker(options: [(LoadoutSlot.primary, "PRIMARY"), (.secondary, "SECOND"), (.skill, "SKILL")], selection: $slot)
+                    SegmentPicker(options: [(LoadoutSlot.primary, "PRIMARY"), (.secondary, "SECOND"), (.skill, "GEAR")], selection: $slot)
                     if slot == .skill {
-                        SkillList(selected: loadout.skill) { skill in
-                            app.audio.play(skill.cue, gain: 0.6)
-                            loadout.skill = skill
-                        }
+                        GearList(loadout: $loadout, showsGadgets: !isForRaid)
                     } else {
                         WeaponList(selected: weapon) { id in
                             app.audio.play(.weaponSwitch)
@@ -164,7 +161,7 @@ struct ArmoryView: View {
                 Spacer()
                 VStack(spacing: ui(9)) {
                     if slot == .skill {
-                        SkillDetails(skill: loadout.skill, isForRaid: isForRaid)
+                        ScrollView { SkillDetails(skill: loadout.skill, gadget: loadout.gadget, isForRaid: isForRaid) }.scrollIndicators(.hidden)
                     } else {
                         SegmentPicker(options: [(Page.stats, "STATS"), (.parts, "MODS"), (.paint, "PAINT")], selection: $page)
                         switch page {
@@ -181,37 +178,67 @@ struct ArmoryView: View {
     }
 }
 
-private struct SkillList: View {
-    let selected: SkillID
-    let onSelect: (SkillID) -> Void
+private struct GearList: View {
+    @Binding var loadout: Loadout
+    let showsGadgets: Bool
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         ScrollView {
-            VStack(spacing: ui(6)) {
-                ForEach(SkillID.allCases, id: \.self) { skill in
-                    Button { onSelect(skill) } label: {
-                        HStack(spacing: ui(12)) {
-                            GameIconView(icon: skill.icon).frame(width: ui(22), height: ui(22))
-                            Text(skill.name).font(.display(19))
-                            Spacer()
+            VStack(alignment: .leading, spacing: ui(6)) {
+                if showsGadgets {
+                    title("THROWABLE")
+                    ForEach(GadgetID.allCases, id: \.self) { gadget in
+                        row(gadget.count > 1 ? "\(gadget.name) ×\(gadget.count)" : gadget.name, gadget.icon, isSelected: gadget == loadout.gadget) {
+                            app.audio.play(.bounce)
+                            loadout.gadget = gadget
                         }
-                        .padding(.horizontal, ui(14)).frame(maxWidth: .infinity, minHeight: ui(46)).contentShape(Rectangle())
                     }
-                    .buttonStyle(TacticalButtonStyle(role: skill == selected ? .primary : .quiet))
-                    .accessibilityIdentifier(skill.name).accessibilityAddTraits(skill == selected ? .isSelected : [])
+                    title("SKILL")
+                }
+                ForEach(SkillID.allCases, id: \.self) { skill in
+                    row(skill.name, skill.icon, isSelected: skill == loadout.skill) {
+                        app.audio.play(skill.cue, gain: 0.6)
+                        loadout.skill = skill
+                    }
                 }
             }
         }
         .scrollIndicators(.hidden)
     }
+
+    private func title(_ text: String) -> some View { Text(text).font(.label(12)).foregroundStyle(Palette.muted).padding(.top, ui(4)) }
+
+    private func row(_ name: String, _ icon: GameIcon, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: ui(12)) {
+                GameIconView(icon: icon).frame(width: ui(22), height: ui(22))
+                Text(name).font(.display(19))
+                Spacer()
+            }
+            .padding(.horizontal, ui(14)).frame(maxWidth: .infinity, minHeight: ui(46)).contentShape(Rectangle())
+        }
+        .buttonStyle(TacticalButtonStyle(role: isSelected ? .primary : .quiet))
+        .accessibilityIdentifier(name).accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
 }
 
 private struct SkillDetails: View {
     let skill: SkillID
+    let gadget: GadgetID
     let isForRaid: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: ui(10)) {
+            if !isForRaid {
+                HStack(spacing: ui(9)) {
+                    GameIconView(icon: gadget.icon).frame(width: ui(24), height: ui(24)).foregroundStyle(Palette.amber)
+                    Text(gadget.name).font(.display(22, weight: .black))
+                }
+                Text(gadget.summary).font(.label(14, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+                Text("Hold the button to aim, let go to throw.").font(.label(13, weight: .medium)).foregroundStyle(Palette.muted)
+                Rectangle().fill(Palette.line).frame(height: 1)
+            }
             GameIconView(icon: skill.icon).frame(width: ui(42), height: ui(42)).foregroundStyle(Palette.friendly)
             Text(skill.name).font(.display(30, weight: .black))
             section("MATCH", skill.summary, isFirst: !isForRaid)

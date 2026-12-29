@@ -254,6 +254,8 @@ struct HUDButton: View {
     var isActive = false
     /// 0...1 ring around the button.
     var progress: Double?
+    /// Part of the ring that stands out.
+    var highlight: ClosedRange<Double>?
     let action: () -> Void
 
     var body: some View {
@@ -261,6 +263,9 @@ struct HUDButton: View {
             ZStack {
                 Circle().fill(isActive ? Palette.amber.opacity(0.85) : Palette.gunmetal.opacity(0.6))
                 Circle().strokeBorder(Palette.warmWhite.opacity(0.6), lineWidth: ui(1.5))
+                if let highlight {
+                    Circle().trim(from: highlight.lowerBound, to: highlight.upperBound).stroke(Palette.success, lineWidth: ui(8)).rotationEffect(.degrees(-90)).padding(ui(4))
+                }
                 if let progress {
                     Circle().trim(from: 0, to: progress).stroke(Palette.amber, lineWidth: ui(4)).rotationEffect(.degrees(-90)).padding(ui(2))
                         .animation(.linear(duration: 0.06), value: progress)
@@ -322,7 +327,7 @@ struct CombatControls<Skill: View>: View {
                 HUDButton(icon: .aim, label: "Aim", isActive: weapon.isAiming) { weapon.isAiming.toggle() }
             }
             place(.reload, in: proxy.size) {
-                HUDButton(icon: .reload, label: "Reload", progress: weapon.display.reloadProgress, action: weapon.reload)
+                HUDButton(icon: .reload, label: "Reload", progress: weapon.display.reloadProgress, highlight: weapon.display.quickRange, action: weapon.reload)
             }
             place(.skill, in: proxy.size) { skill }
             if weapon.display.other != nil {
@@ -335,6 +340,89 @@ struct CombatControls<Skill: View>: View {
     private func place(_ element: HUDElement, in size: CGSize, @ViewBuilder content: () -> some View) -> some View {
         let p = settings.hud.placement(for: element, leftHanded: settings.leftHanded)
         return content().scaleEffect(p.scale).position(x: size.width * p.x, y: size.height * p.y)
+    }
+}
+
+/// Hold to see where it lands, let go to throw.
+struct GadgetControl: View {
+    let gadget: GadgetID
+    let count: Int
+    let settings: GameSettings
+    let onPress: () -> Void
+    let onRelease: () -> Void
+    @State private var isPressed = false
+
+    var body: some View {
+        GeometryReader { proxy in
+            let p = settings.hud.placement(for: .gadget, leftHanded: settings.leftHanded)
+            button.scaleEffect(p.scale).position(x: proxy.size.width * p.x, y: proxy.size.height * p.y)
+        }
+        .opacity(settings.hud.opacity)
+    }
+
+    private var button: some View {
+        ZStack {
+            Circle().fill(isPressed ? Palette.amber.opacity(0.85) : Palette.gunmetal.opacity(0.6))
+            Circle().strokeBorder(Palette.warmWhite.opacity(count > 0 ? 0.6 : 0.25), lineWidth: ui(1.5))
+            GameIconView(icon: gadget.icon).padding(ui(15)).foregroundStyle(isPressed ? Palette.obsidian : Palette.warmWhite.opacity(count > 0 ? 1 : 0.35))
+            Text("\(count)").font(.numeric(13)).foregroundStyle(count > 0 ? Palette.amber : Palette.muted).pops(count).offset(x: ui(21), y: ui(-21))
+        }
+        .frame(width: ui(58), height: ui(58)).scaleEffect(isPressed ? 0.9 : 1)
+        .animation(isPressed ? .easeOut(duration: 0.04) : .snap, value: isPressed)
+        .overlay {
+            PressArea(label: "Throw") {
+                isPressed = true
+                onPress()
+            } onRelease: {
+                isPressed = false
+                onRelease()
+            }
+            .padding(ui(-8))
+        }
+    }
+}
+
+/// Under the reticle, because that is where the eyes are: press reload again inside the bright part.
+struct ReloadMeter: View {
+    let display: WeaponDisplay
+    let result: Bool?
+
+    var body: some View {
+        ZStack {
+            if let result {
+                Text(result ? "PERFECT" : "JAMMED").font(.display(17, weight: .black)).foregroundStyle(result ? Palette.success : Palette.damage)
+                    .transition(.asymmetric(insertion: .scale(scale: 1.5).combined(with: .opacity), removal: .opacity))
+            } else if let progress = display.reloadProgress {
+                let width = ui(120)
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(Palette.obsidian.opacity(0.65))
+                    if let range = display.quickRange {
+                        Rectangle().fill(Palette.success.opacity(range.contains(progress) ? 1 : 0.6))
+                            .frame(width: width * (range.upperBound - range.lowerBound)).offset(x: width * range.lowerBound)
+                    }
+                    Rectangle().fill(Palette.warmWhite).frame(width: ui(3), height: ui(13)).offset(x: width * progress - ui(1.5))
+                }
+                .frame(width: width, height: ui(7))
+            }
+        }
+        .animation(.snap, value: result)
+        .shadow(color: .black.opacity(0.7), radius: ui(2)).offset(y: ui(74))
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+/// Points at a frag that is too close.
+struct FragWarning: View {
+    let angle: Double
+
+    var body: some View {
+        VStack(spacing: ui(2)) {
+            GameIconView(icon: .frag).frame(width: ui(24), height: ui(24))
+            Text("FRAG").font(.label(11, weight: .heavy))
+        }
+        .foregroundStyle(Palette.amber).shadow(color: .black, radius: ui(2))
+        .rotationEffect(.radians(-angle)).offset(y: ui(-112)).rotationEffect(.radians(angle))
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
@@ -356,6 +444,7 @@ struct SightView<Overlay: View>: View {
             .scaleEffect(1 + (weapon.display.weapon.aimZoom - 1) * weapon.aim)
             ReticleView(style: settings.reticleStyle ?? weapon.display.weapon.reticle, color: settings.reticleColor.color,
                         isActive: isActive, aim: weapon.aim, spread: weapon.spread, steadiness: weapon.steadiness, target: target)
+            ReloadMeter(display: weapon.display, result: weapon.quickResult)
         }
         .ignoresSafeArea()
     }

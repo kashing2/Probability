@@ -19,6 +19,9 @@ public enum ShopItem: Codable, Hashable, Sendable {
         }
     }
 
+    /// Whether buying `other` gives this one back.
+    public func replaces(_ other: ShopItem) -> Bool { slot == other.slot }
+
     public var price: Int {
         switch self {
         case .weapon(let id):

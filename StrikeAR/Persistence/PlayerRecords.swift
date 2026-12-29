@@ -11,6 +11,7 @@ final class PlayerProfile {
     var hasCompletedOnboarding: Bool
     // Defaults let stores written by earlier versions open.
     var skillRaw: String = "shield"
+    var gadgetRaw: String = "frag"
     /// Attachments by weapon name, as JSON.
     var fittingsData: Data?
     /// Coins, purchases and raid records, as JSON.
@@ -32,13 +33,14 @@ final class PlayerProfile {
     var loadout: Loadout {
         get {
             var loadout = Loadout(primary: WeaponID(rawValue: primaryRaw) ?? .vx4, secondary: WeaponID(rawValue: secondaryRaw) ?? .p12,
-                                  skill: SkillID(rawValue: skillRaw) ?? .shield)
+                                  skill: SkillID(rawValue: skillRaw) ?? .shield, gadget: GadgetID(rawValue: gadgetRaw) ?? .frag)
             let fittings = fittingsData.flatMap { try? JSONDecoder().decode([String: Fitting].self, from: $0) } ?? [:]
             for id in WeaponID.allCases { loadout[fitting: id] = fittings[id.rawValue] ?? Fitting() }
             return loadout
         }
         set {
             skillRaw = newValue.skill.rawValue
+            gadgetRaw = newValue.gadget.rawValue
             let fittings = WeaponID.allCases.reduce(into: [String: Fitting]()) { $0[$1.rawValue] = newValue[fitting: $1] }
             fittingsData = try? JSONEncoder().encode(fittings.filter { !$0.value.attachments.isEmpty })
             primaryRaw = newValue.primary.rawValue

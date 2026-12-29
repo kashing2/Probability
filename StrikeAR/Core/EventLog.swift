@@ -29,7 +29,9 @@ final class EventLog {
         case .shieldHit(let shooter, let target, let absorbed, let left): add("\(shooter) hit the shield of \(target) -\(absorbed), \(left) left")
         case .skillUsed(let id, let skill): add("\(id) used \(skill.rawValue)")
         case .damage(let shooter, let target, _, let amount, let zone, let left): add("\(shooter) hit \(target) \(zone) -\(amount), \(left) left")
-        case .elimination(let shooter, let target, let weapon, _): add("\(shooter) eliminated \(target) with \(weapon)")
+        case .elimination(let shooter, let target, let weapon, _): add("\(shooter) eliminated \(target) with \(weapon?.rawValue ?? "frag")")
+        case .gadgetThrown(let id, let thrown): add("\(id) threw \(thrown.gadget.rawValue) \(thrown.id)")
+        case .blast(let thrower, let target, let amount, let left): add("frag of \(thrower) hit \(target) -\(amount), \(left) left")
         case .respawn(let id): add("\(id) respawned")
         case .forfeit(let id): add("\(id) forfeited")
         // Sent after every reload; it would push everything else out.

@@ -13,7 +13,9 @@ struct FeedEntry: Identifiable, Equatable {
 
 struct EliminationInfo: Equatable {
     var shooter: String
-    var weapon: WeaponDefinition
+    /// Nil when a frag did it.
+    var weapon: WeaponDefinition?
+    var isOwnFault = false
 }
 
 /// Connects camera tracking, the local weapon and the room during a match.
@@ -42,11 +44,22 @@ final class MatchController {
     private(set) var eliminatedBy: EliminationInfo?
     /// Everyone in the room while the radar runs, clockwise from straight ahead.
     private(set) var radar: [DamageDirections.Hint] = []
+    /// The finger is on the throw button.
+    private(set) var isAimingThrow = false
+    /// 0...1 while blinded by a flash.
+    private(set) var blindness = 0.0
+    /// Frags close enough to hurt, clockwise from straight ahead.
+    private(set) var fragWarnings: [Double] = []
+    /// Cash at the start of the last round, to show what it brought.
+    private(set) var cashBefore = 0
     let scene: GameScene
     let weapon: WeaponController
     let room: RoomSession
 
     @ObservationIgnored private let app: AppModel
+    @ObservationIgnored private let gadgets: GadgetStage
+    @ObservationIgnored private var throwID: UInt32
+    @ObservationIgnored private var blindedAt: (time: TimeInterval, strength: Double) = (-.infinity, 0)
     @ObservationIgnored private var shots = ShotQueue()
     @ObservationIgnored private var announcer: Announcer
     @ObservationIgnored private var announcements: [String] = []
@@ -68,7 +81,9 @@ final class MatchController {
         self.room = room
         // IDs must stay unique if this controller is rebuilt mid-match after a reconnect.
         shotID = UInt32.random(in: 0..<1_000_000) * 1000
+        throwID = shotID
         scene = app.scene(for: room)
+        gadgets = GadgetStage(scene: scene)
         scene.finish = { [weak app] in app?.progress.finish(of: $0) ?? .standard }
         announcer = Announcer(me: room.playerID, mode: room.snapshot?.config.mode ?? .freeForAll, players: room.snapshot?.players ?? [])
         app.shotLog = ShotLog()
@@ -80,6 +95,7 @@ final class MatchController {
         weapon.onShot = { [weak self] in self?.fire($0) }
         weapon.onEvent = { [weak self] in self?.forward($0, $1) }
         weapon.setEnabled(false)
+        gadgets.onBounce = { [weak self] in self?.play(.bounce, at: $0, gain: 0.7) }
         app.currentMatch = self
     }
 
@@ -94,6 +110,7 @@ final class MatchController {
     /// Everything the player may hold next.
     private var upcomingWeapons: [WeaponID] {
         guard let me = room.localState else { return app.profile.loadout.weapons }
+        if room.snapshot?.config.mode == .duel { return me.loadout.weapons }
         guard room.snapshot?.config.mode == .gunGame else {
             return me.loadout.weapons + (room.localEntry?.loadout.weapons ?? []).filter { !me.loadout.weapons.contains($0) }
         }
@@ -109,6 +126,7 @@ final class MatchController {
     }
 
     func stop() {
+        gadgets.remove()
         // After a rescan the next match may already be running when this one leaves the screen.
         guard app.currentMatch === self else { return }
         app.currentMatch = nil
@@ -182,6 +200,7 @@ final class MatchController {
             case .shot(let shot, let resolution): finish(shot, resolution, now)
             case .reloadStarted(let id, let at): room.reportReload(id, at: at)
             case .reloadCancelled(let id, let at): room.reportReloadCancelled(id, at: at)
+            case .reloadPerfected(let id, let at): room.reportPerfectReload(id, at: at)
             }
         }
     }
@@ -209,6 +228,7 @@ final class MatchController {
         switch event {
         case .reloadStarted(let id, _): shots.add(.reloadStarted(id, at: now))
         case .reloadCancelled(let id): shots.add(.reloadCancelled(id, at: now))
+        case .reloadPerfected(let id): shots.add(.reloadPerfected(id, at: now))
         default: return
         }
         sendDecided(now: now)
@@ -241,13 +261,13 @@ final class MatchController {
             }
         case .elimination(let shooter, let target, let weaponID, _):
             addFeed(shooter, target, weaponID, now)
-            announce(announcer.elimination(shooter: shooter, target: target, isTeamKill: isTeamKill(shooter, target), now: now))
-            if shooter == me {
+            announce(announcer.elimination(shooter: shooter, target: target, isTeamKill: shooter == target || isTeamKill(shooter, target), now: now))
+            if shooter == me, target != me {
                 show(.eliminated, now)
                 app.audio.play(.elimination)
             }
             if target == me {
-                eliminatedBy = EliminationInfo(shooter: names[shooter] ?? "?", weapon: WeaponCatalog.standard[weaponID])
+                eliminatedBy = EliminationInfo(shooter: names[shooter] ?? "?", weapon: weaponID.map { WeaponCatalog.standard[$0] }, isOwnFault: shooter == me)
                 weapon.eliminate()
             }
         case .shieldHit(let shooter, let target, let absorbed, _):
@@ -269,11 +289,151 @@ final class MatchController {
             if let text = Self.explain(reason) { show(.blocked(text), now) }
         case .ammoSync(_, let id, let ammo):
             weapon.applySync(weapon: id, ammo: ammo)
+        case .gadgetThrown(let id, let thrown) where id != me: showThrow(thrown, by: id, now: now)
+        case .blast(let thrower, let target, let amount, _):
+            if thrower == me, target != me {
+                show(.confirmed(damage: amount), now)
+                app.audio.play(.hitConfirm)
+                app.haptics.play(.hitConfirmed)
+            }
+            if target == me {
+                damageFlash = 1
+                weapon.knock(1.4)
+                app.audio.play(.damageTaken)
+                app.haptics.play(.explosion)
+            }
         case .phaseChanged(.active):
             app.audio.play(.matchStart)
+            cashBefore = room.localState?.cash ?? 0
+        case .phaseChanged(.shopping):
+            gadgets.clear()
+            eliminatedBy = nil
+            damageFlash = 0
+            app.audio.play(.boon, gain: 0.5)
+        case .phaseChanged(.countdown) where room.snapshot?.config.mode == .duel:
+            // Everyone starts the round with full magazines, whatever is left of the last one.
+            weapon.respawn(with: room.localState?.loadout)
+        case .phaseChanged(.roundOver(_, let winner)):
+            if winner != nil { app.audio.play(winner == me ? .victory : .defeat, gain: 0.6) }
         default:
             break
         }
+    }
+
+    // MARK: Gadgets
+
+    var canThrow: Bool {
+        guard let me = room.localState, me.isAlive, me.gadgets > 0 else { return false }
+        return room.snapshot?.phase.isActive == true && room.status == .connected
+    }
+
+    /// Shows where it would land while the finger stays down.
+    func beginThrow() {
+        guard canThrow else {
+            app.audio.play(.dryFire)
+            return
+        }
+        weapon.releaseTrigger()
+        isAimingThrow = true
+    }
+
+    func endThrow() {
+        guard isAimingThrow else { return }
+        isAimingThrow = false
+        gadgets.showArc(nil)
+        guard canThrow, let gadget = room.localState?.loadout.gadget, let start = throwStart else { return }
+        let now = GameClock.now
+        throwID += 1
+        let others = scene.tracking.snapshot.phones.compactMap { phone in phone.world.map { GadgetThrow.Mark(player: phone.player, position: $0) } }
+            .filter { $0.player != room.playerID }
+        let thrown = GadgetThrow(id: throwID, gadget: gadget, at: room.hostTime(now), origin: start.origin, velocity: start.velocity, floor: start.floor,
+                                 thrower: viewpoint.position, others: others)
+        room.throwGadget(thrown)
+        // Shown at once; the host only decides what it does.
+        if let me = room.playerID { gadgets.add(thrown, by: me, startedAt: now) }
+        app.audio.play(.whoosh)
+        app.haptics.play(.bolt)
+        weapon.knock(0.7)
+    }
+
+    private var throwStart: (origin: Vec3, velocity: Vec3, floor: Double)? {
+        guard let ray = scene.aimRay else { return nil }
+        return (ray.origin + ray.direction * 0.35 - Vec3(0, 0.08, 0), GadgetFlight.velocity(along: ray.direction), scene.floorHeight ?? viewpoint.position.y - 1.4)
+    }
+
+    private func showThrow(_ thrown: GadgetThrow, by owner: PlayerID, now: TimeInterval) {
+        // Needs both phones to know where the other one is. Without that it cannot hurt this player either.
+        guard let me = room.playerID, let at = scene.tracking.snapshot.phones.first(where: { $0.player == owner })?.world,
+              let mine = thrown.seen(by: me, at: viewpoint.position, thrower: at) else { return }
+        // It is already a little way along when the message arrives.
+        gadgets.add(mine, by: owner, startedAt: now - min(0.5, max(0, room.hostNow - thrown.at)))
+        play(.whoosh, at: at, gain: 0.8)
+    }
+
+    private func updateGadgets(_ frame: GameScene.Frame) {
+        let now = frame.now, isActive = room.snapshot?.phase.isActive == true
+        if isAimingThrow {
+            if canThrow, let start = throwStart, let gadget = room.localState?.loadout.gadget {
+                let flight = GadgetFlight(origin: start.origin, velocity: start.velocity, floor: start.floor, duration: gadget.fuse)
+                gadgets.showArc(flight, reach: gadget == .frag ? GadgetID.blastRadius : gadget == .smoke ? GadgetID.smokeRadius : 0.5)
+            } else {
+                isAimingThrow = false
+                gadgets.showArc(nil)
+            }
+        }
+        for landing in gadgets.update(now: now, dt: frame.dt) { land(landing, isActive: isActive, now: now) }
+
+        let hidden = Set(scene.tracking.snapshot.phones.filter { phone in phone.world.map { gadgets.isHidden($0, now: now) } ?? false }.map(\.player))
+        if hidden != scene.hiddenPlayers { scene.hiddenPlayers = hidden }
+        // A step beyond the blast, so there is still time to stay out of it.
+        let warnings = room.localState?.isAlive != true ? [] : gadgets.frags(at: now)
+            .filter { GadgetID.distance(from: $0, toBodyBelow: viewpoint.position) < GadgetID.blastRadius + 0.8 }
+            .map { (DamageDirections.clockwiseAngle(from: viewpoint.position, yaw: viewpoint.yaw, to: $0) * 24).rounded() / 24 }
+        if warnings != fragWarnings { fragWarnings = warnings }
+        let age = now - blindedAt.time
+        let blind = blindedAt.strength * (1 - Ease.smooth(age, 0.5, 2.2))
+        if abs(blind - blindness) > 0.004 || (blind == 0 && blindness != 0) { blindness = blind }
+    }
+
+    private func land(_ landing: GadgetStage.Landing, isActive: Bool, now: TimeInterval) {
+        let distance = GadgetID.distance(from: landing.point, toBodyBelow: viewpoint.position)
+        switch landing.thrown.gadget {
+        case .frag:
+            play(.explosion, at: landing.point)
+            if distance < 4 {
+                app.haptics.play(.explosion)
+                weapon.knock(1.2 - distance * 0.2)
+            }
+            guard landing.owner == room.playerID, isActive else { return }
+            // This phone knows where it landed, so it measures for everyone.
+            var reaches = scene.tracking.snapshot.phones.compactMap { phone in
+                phone.world.map { BlastReach(player: phone.player, distance: GadgetID.distance(from: landing.point, toBodyBelow: $0)) }
+            }.filter { $0.player != room.playerID }
+            if let me = room.playerID { reaches.append(BlastReach(player: me, distance: distance)) }
+            room.reportBlast(landing.thrown.id, reaches.filter { $0.distance < GadgetID.blastRadius })
+        case .smoke: play(.smoke, at: landing.point)
+        case .flash:
+            play(.flash, at: landing.point)
+            guard let ray = scene.aimRay, room.localState?.isAlive == true else { return }
+            let way = landing.point - viewpoint.position
+            let angle = acos(min(1, max(-1, way.normalized.dot(ray.direction))))
+            let strength = GadgetID.flashStrength(distance: way.length, angle: angle)
+            if strength > 0.05 { blindedAt = (now, strength) }
+        }
+    }
+
+    /// Heard from where it is.
+    private func play(_ cue: SoundCue, at point: Vec3, gain: Double = 1) {
+        let distance = (point - viewpoint.position).length
+        let angle = DamageDirections.clockwiseAngle(from: viewpoint.position, yaw: viewpoint.yaw, to: point)
+        app.audio.play(cue, gain: gain / (1 + distance * 0.18), pan: sin(angle) * 0.8)
+    }
+
+    // MARK: Duel
+
+    func buy(_ item: ShopItem) {
+        app.audio.play(.coin)
+        room.buy(item)
     }
 
     // MARK: Skills
@@ -310,7 +470,7 @@ final class MatchController {
             let isTeam = room.snapshot?.config.mode.isTeamBased == true
             for phone in scene.tracking.snapshot.phones {
                 guard phone.player != me.id, let other = room.snapshot?.player(phone.player), other.isAlive, !isTeam || other.team != me.team,
-                      !isCloaked(other.id), let at = phone.world else { continue }
+                      !isCloaked(other.id), !scene.hiddenPlayers.contains(other.id), let at = phone.world else { continue }
                 new.append(.init(id: other.id, angle: DamageDirections.clockwiseAngle(from: viewpoint.position, yaw: viewpoint.yaw, to: at), strength: 1))
             }
         }
@@ -348,11 +508,11 @@ final class MatchController {
         if next != announcement { announcement = next }
     }
 
-    private func addFeed(_ shooter: PlayerID, _ target: PlayerID, _ weaponID: WeaponID, _ now: TimeInterval) {
+    private func addFeed(_ shooter: PlayerID, _ target: PlayerID, _ weaponID: WeaponID?, _ now: TimeInterval) {
         nextFeedID += 1
         let names = names
         feed.append(FeedEntry(id: nextFeedID, shooter: names[shooter] ?? "?", target: names[target] ?? "?",
-                              weapon: WeaponCatalog.standard[weaponID].name, expiresAt: now + 5))
+                              weapon: weaponID.map { WeaponCatalog.standard[$0].name } ?? "FRAG", expiresAt: now + 5))
         if feed.count > 4 { feed.removeFirst() }
     }
 
@@ -378,6 +538,7 @@ final class MatchController {
         viewpoint = (frame.cameraPosition, frame.cameraYaw)
         updateDamageHints(now: frame.now)
         updateRadar(now: frame.now)
+        updateGadgets(frame)
         if let oldest = feed.first, frame.now > oldest.expiresAt { feed.removeFirst() }
         if frame.now - lastLabelAt > 0.1 {
             lastLabelAt = frame.now
@@ -402,6 +563,9 @@ final class MatchController {
             if let news = announcer.tick(remaining: endsAt - hostNow) { announce([news]) }
         case .paused(let remaining):
             setSeconds(Int(remaining.rounded(.up)))
+        case .shopping(let until), .roundOver(let until, _):
+            if countdown != nil { countdown = nil }
+            setSeconds(Int(max(0, until - hostNow).rounded(.up)))
         case .lobby, .linking, .ended:
             break
         }
@@ -435,7 +599,7 @@ final class MatchController {
     private func updateTargetLabel(now: TimeInterval) {
         var label: (name: String, isFriendly: Bool)?
         if scene.status.warning?.blocksShooting != true, !isJammed,
-           case .hit(let claim) = shots.preview(aim(weapon.display.weapon, id: 0, now: now), now: now), let state = room.snapshot?.player(claim.target), !isCloaked(claim.target) {
+           case .hit(let claim) = shots.preview(aim(weapon.display.weapon, id: 0, now: now), now: now), let state = room.snapshot?.player(claim.target), !isCloaked(claim.target), !scene.hiddenPlayers.contains(claim.target) {
             let isTeam = room.snapshot?.config.mode.isTeamBased == true
             label = (state.nickname, isTeam && state.team == room.localState?.team)
         }

@@ -6,7 +6,7 @@ import UIKit
 @MainActor
 enum SpriteAtlas {
     enum Tint: CaseIterable {
-        case hot, ember, blue, green, violet, red, gold, smoke, black
+        case hot, ember, blue, green, violet, red, gold, smoke, fog, black
 
         var color: UIColor {
             switch self {
@@ -18,6 +18,7 @@ enum SpriteAtlas {
             case .red: UIColor(red: 1, green: 0.18, blue: 0.14, alpha: 1)
             case .gold: UIColor(red: 1, green: 0.78, blue: 0.22, alpha: 1)
             case .smoke: UIColor(white: 0.32, alpha: 1)
+            case .fog: UIColor(white: 0.66, alpha: 1)
             case .black: .black
             }
         }

@@ -82,6 +82,46 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["CREATE ROOM"].waitForExistence(timeout: 10))
     }
 
+    func testDuelShopThrowAndReload() {
+        let version = app.staticTexts["VERSION"]
+        XCTAssertTrue(version.waitForExistence(timeout: 20))
+        for _ in 0..<5 { version.tap() }
+        tap("1 BOT")
+        tap("DUEL")
+        capture("Duel lobby")
+        let start = app.buttons["START MATCH"]
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: start)], timeout: 10), .completed)
+        start.tap()
+        tap("SHOP FRAG", timeout: 30)
+        tap("SHOP ARMOUR")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(app.buttons["SHOP FRAG"].isSelected)
+        capture("Duel shop")
+        tap("READY")
+        let ammo = app.staticTexts["AMMO"]
+        XCTAssertTrue(ammo.waitForExistence(timeout: 10))
+        capture("Duel countdown")
+        // The countdown takes four seconds.
+        Thread.sleep(forTimeInterval: 5)
+        let full = ammo.label
+        app.buttons["FIRE"].firstMatch.tap()
+        XCTAssertNotEqual(ammo.label, full, "The round must have started")
+        app.buttons["RELOAD"].firstMatch.tap()
+        capture("Duel reload")
+        let throwButton = app.buttons["THROW"].firstMatch
+        throwButton.press(forDuration: 1)
+        for i in 1...8 {
+            capture("Duel frag \(i)")
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        // Against a bot that shoots, the round ends by itself sooner or later. Chance decides, so it is not required.
+        if app.buttons["READY"].waitForExistence(timeout: 100) { capture("Duel shop after a round") }
+        tap("PAUSE")
+        tap("END MATCH")
+        XCTAssertTrue(app.buttons["PLAY AGAIN"].waitForExistence(timeout: 10))
+        capture("Duel results")
+    }
+
     func testRaidFromSetupToResults() {
         tap("SOLO RAID")
         XCTAssertTrue(app.buttons["START RAID"].waitForExistence(timeout: 10))
@@ -161,7 +201,8 @@ final class SmokeTests: XCTestCase {
         tap("CRIMSON")
         tap("CRIMSON")
         capture("Armory paint")
-        tap("SKILL")
+        tap("GEAR")
+        tap("SMOKE")
         tap("RADAR")
         capture("Armory skill")
         tap("BACK")

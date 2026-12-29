@@ -172,6 +172,18 @@ struct LobbyView: View {
                 slotButton("SECONDARY", .secondary, me.loadout)
                 skillButton(me.loadout)
             }
+        } else if mode == .duel {
+            HStack(spacing: ui(10)) {
+                VStack(alignment: .leading, spacing: ui(2)) {
+                    Text("EVERYONE STARTS WITH A P12").font(.display(16))
+                    Text("Shoot well, win rounds and buy the rest between them.").font(.label(12, weight: .medium)).foregroundStyle(Palette.muted)
+                }
+                Spacer(minLength: 0)
+                // Bought weapons come with the parts fitted here.
+                TacticalButton("PARTS", icon: .loadout, role: .quiet) { armorySlot = .primary }.frame(width: ui(110))
+                skillButton(me.loadout)
+            }
+            .padding(ui(10)).frame(maxWidth: .infinity).panel()
         } else {
             VStack(alignment: .leading, spacing: ui(4)) {
                 Text("WEAPONS IN ORDER").font(.label(12)).foregroundStyle(Palette.muted)
@@ -197,14 +209,17 @@ struct LobbyView: View {
             armorySlot = .skill
         } label: {
             VStack(spacing: ui(3)) {
-                GameIconView(icon: loadout.skill.icon).frame(width: ui(22), height: ui(22))
+                HStack(spacing: ui(6)) {
+                    GameIconView(icon: loadout.skill.icon).frame(width: ui(22), height: ui(22))
+                    GameIconView(icon: loadout.gadget.icon).frame(width: ui(17), height: ui(17)).foregroundStyle(Palette.warmWhite)
+                }
                 Text(loadout.skill.name).font(.label(11, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
             }
             .foregroundStyle(Palette.friendly)
             .padding(.horizontal, ui(6)).frame(width: ui(84)).frame(minHeight: ui(62)).contentShape(Rectangle())
         }
         .buttonStyle(TacticalButtonStyle(role: .standard))
-        .accessibilityLabel("Skill, \(loadout.skill.name)").accessibilityIdentifier("CHOOSE SKILL")
+        .accessibilityLabel("Skill, \(loadout.skill.name), throwing \(loadout.gadget.name)").accessibilityIdentifier("CHOOSE SKILL")
     }
 
     private func slotButton(_ title: String, _ slot: LoadoutSlot, _ loadout: Loadout) -> some View {
@@ -267,6 +282,10 @@ private struct MatchConfigEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: ui(9)) {
             Grid(horizontalSpacing: ui(6), verticalSpacing: ui(6)) {
+                GridRow {
+                    TacticalButton("DUEL", role: config.mode == .duel ? .primary : .quiet, height: 40) { update { $0.mode = .duel } }
+                        .accessibilityAddTraits(config.mode == .duel ? .isSelected : []).gridCellColumns(2)
+                }
                 ForEach([[GameMode.freeForAll, .teamDeathmatch], [.gunGame, .lastPlayerStanding]], id: \.self) { pair in
                     GridRow {
                         ForEach(pair, id: \.self) { mode in
@@ -280,8 +299,15 @@ private struct MatchConfigEditor: View {
             if config.mode.isTeamBased {
                 TacticalButton("SHUFFLE TEAMS", icon: .swap, role: .quiet, height: 40, action: onShuffle)
             }
-            label("DURATION")
-            SegmentPicker(options: [(180, "3 MIN"), (300, "5 MIN"), (600, "10 MIN"), (900, "15 MIN")], selection: binding(\.duration))
+            if config.mode == .duel {
+                label("ROUNDS TO WIN")
+                SegmentPicker(options: [2, 3, 5, 7].map { ($0, "\($0)") }, selection: binding(\.roundsToWin))
+                label("LONGEST ROUND")
+                SegmentPicker(options: [(60, "60 S"), (90, "90 S"), (120, "2 MIN")], selection: binding(\.roundDuration))
+            } else {
+                label("DURATION")
+                SegmentPicker(options: [(180, "3 MIN"), (300, "5 MIN"), (600, "10 MIN"), (900, "15 MIN")], selection: binding(\.duration))
+            }
             if config.mode.usesScoreLimit {
                 label("ELIMINATIONS TO WIN")
                 SegmentPicker(options: [5, 10, 15, 25].map { ($0, "\($0)") }, selection: binding(\.scoreLimit))
@@ -292,6 +318,7 @@ private struct MatchConfigEditor: View {
                 label("RESPAWN")
                 SegmentPicker(options: [(3, "3 S"), (5, "5 S"), (10, "10 S")], selection: binding(\.respawnDelay))
             }
+            Toggle("Frags, smoke and flashes", isOn: binding(\.allowsGadgets)).font(.label(15)).tint(Palette.amber)
             if config.mode.isTeamBased {
                 Toggle("Friendly fire", isOn: binding(\.friendlyFire)).font(.label(15)).tint(Palette.amber)
             }
@@ -319,7 +346,13 @@ private struct ConfigSummary: View {
             Text(config.mode.displayName).font(.display(22)).foregroundStyle(Palette.amber)
             Text(config.mode.summary).font(.label(14, weight: .medium)).foregroundStyle(Palette.muted)
             Rectangle().fill(Palette.line).frame(height: 1)
-            StatRow(label: "DURATION", value: config.duration.clockText)
+            if config.mode == .duel {
+                StatRow(label: "ROUNDS TO WIN", value: "\(config.roundsToWin)")
+                StatRow(label: "LONGEST ROUND", value: config.roundDuration.clockText)
+            } else {
+                StatRow(label: "DURATION", value: config.duration.clockText)
+            }
+            StatRow(label: "THROWABLES", value: config.allowsGadgets ? "ON" : "OFF")
             if config.mode.usesScoreLimit { StatRow(label: "ELIMINATIONS TO WIN", value: "\(config.scoreLimit)") }
             StatRow(label: "HEALTH", value: "\(config.maxHealth)")
             if config.mode.allowsRespawn { StatRow(label: "RESPAWN", value: "\(Int(config.respawnDelay)) S") }

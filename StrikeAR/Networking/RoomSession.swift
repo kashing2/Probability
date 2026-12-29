@@ -203,6 +203,10 @@ final class RoomSession {
     func setLoadout(_ loadout: Loadout) { send(.setLoadout(loadout)) }
     func requestPause() { send(.requestPause) }
     func useSkill() { send(.useSkill) }
+    func throwGadget(_ thrown: GadgetThrow) { send(.throwGadget(thrown)) }
+    func reportBlast(_ throwID: UInt32, _ reaches: [BlastReach]) { send(.blast(throwID: throwID, reaches)) }
+    func buy(_ item: ShopItem) { send(.buy(item)) }
+    func setDoneShopping(_ isDone: Bool) { send(.setDoneShopping(isDone)) }
     func announceSpace(_ space: UUID) { send(.setSpace(space)) }
     func reportLinks(_ players: Set<PlayerID>) { send(.linked(players.sorted())) }
 
@@ -213,6 +217,7 @@ final class RoomSession {
     func reportShot(_ report: ShotReport) { send(.shot(report)) }
     func reportReload(_ weapon: WeaponID, at time: TimeInterval) { send(.reloadStarted(weapon, at: hostTime(time))) }
     func reportReloadCancelled(_ weapon: WeaponID, at time: TimeInterval) { send(.reloadCancelled(weapon, at: hostTime(time))) }
+    func reportPerfectReload(_ weapon: WeaponID, at time: TimeInterval) { send(.reloadPerfected(weapon, at: hostTime(time))) }
 
     private func send(_ message: Message) {
         let envelope = client.outgoing(message)

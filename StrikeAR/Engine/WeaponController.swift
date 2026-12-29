@@ -14,6 +14,8 @@ struct WeaponDisplay: Equatable {
     var isOvercharged = false
     /// 0...1 in steps, nil when not reloading.
     var reloadProgress: Double?
+    /// Where on that scale a second press finishes the reload.
+    var quickRange: ClosedRange<Double>?
     /// 0...1 in steps, nil for weapons that do not heat up.
     var heat: Double?
 
@@ -39,6 +41,8 @@ final class WeaponController {
     private(set) var spread = 0.0
     private(set) var steadiness: Double?
     var isAiming = false
+    /// How the last attempt at a timed reload went, for a moment.
+    private(set) var quickResult: Bool?
 
     @ObservationIgnored var onShot: ((FiredShot) -> Void)?
     @ObservationIgnored var onEvent: ((WeaponEvent, TimeInterval) -> Void)?
@@ -50,6 +54,7 @@ final class WeaponController {
     @ObservationIgnored private let haptics: HapticsPlayer
     @ObservationIgnored var settings: GameSettings
     @ObservationIgnored private var playedMagazineIn = true
+    @ObservationIgnored private var quickResultUntil: TimeInterval = 0
     /// When a hand-worked bolt throws out the casing.
     @ObservationIgnored private var cyclesAt: TimeInterval?
 
@@ -121,6 +126,7 @@ final class WeaponController {
         handle(machine.update(now: frame.now), now: frame.now)
         machine.setAiming(isAiming && aim > 0, now: frame.now)
         if isTriggerHeld, machine.definition.isAutomatic { fire(now: frame.now) }
+        if quickResult != nil, frame.now > quickResultUntil { quickResult = nil }
         playReloadSound(now: frame.now)
         if let at = cyclesAt, frame.now >= at {
             cyclesAt = nil
@@ -175,6 +181,17 @@ final class WeaponController {
                 haptics.play(.reloadComplete)
             case .reloadCancelled:
                 playedMagazineIn = true
+            case .reloadPerfected:
+                playedMagazineIn = true
+                audio.play(.perfectReload)
+                haptics.play(.weakPoint)
+                animator.knock(-1.2, reducedMotion: settings.reducedMotion)
+                show(quick: true, now: now)
+            case .reloadJammed:
+                audio.play(.dryFire)
+                haptics.play(.overheated)
+                animator.knock(1, reducedMotion: settings.reducedMotion)
+                show(quick: false, now: now)
             case .overheated:
                 audio.play(.overheat)
                 haptics.play(.overheated)
@@ -199,6 +216,11 @@ final class WeaponController {
     }
     @ObservationIgnored private var animatorWeapon: WeaponID?
 
+    private func show(quick isPerfect: Bool, now: TimeInterval) {
+        quickResult = isPerfect
+        quickResultUntil = now + 0.8
+    }
+
     private var isSilenced: Bool { machine.loadout[fitting: machine.current][.muzzle] == .suppressor }
 
     private func playReloadSound(now: TimeInterval) {
@@ -219,7 +241,8 @@ final class WeaponController {
         case .overheated: display.isOverheated = true
         case .reloading:
             display.isReloading = true
-            display.reloadProgress = machine.reloadProgress(now: now).map { ($0 * 40).rounded() / 40 }
+            display.reloadProgress = machine.reloadProgress(now: now).map { ($0 * 60).rounded() / 60 }
+            display.quickRange = machine.quickReloadRange
         default: break
         }
         return display

@@ -5,6 +5,7 @@ import SwiftUI
 enum GameIcon {
     case play, join, target, loadout, settings, back, reload, swap, aim, fire, pause, host, card, check, close, star, skeleton
     case raid, coin, lock, shield, heal, overcharge, radar, jammer, cloak
+    case frag, smoke, flash, armor
 }
 
 struct GameIconView: View {
@@ -88,6 +89,17 @@ private extension GameIcon {
         case .cloak:
             p.move(to: CGPoint(x: 2, y: 12)); p.addQuadCurve(to: CGPoint(x: 22, y: 12), control: CGPoint(x: 12, y: 2))
             p.addQuadCurve(to: CGPoint(x: 2, y: 12), control: CGPoint(x: 12, y: 22)); circle(12, 12, 3); line([(4, 20), (20, 4)])
+        case .frag:
+            circle(12, 14.5, 7); line([(9.5, 7.5), (9.5, 4), (14.5, 4), (14.5, 7.5)]); line([(14.5, 4.5), (19, 6), (19, 10)])
+        case .smoke:
+            circle(8, 14, 4.5); circle(15.5, 15, 5); circle(12, 8.5, 4.5)
+        case .flash:
+            circle(12, 12, 3.5)
+            for i in 0..<8 {
+                let a = CGFloat(i) * .pi / 4
+                line([(12 + cos(a) * 6.5, 12 + sin(a) * 6.5), (12 + cos(a) * 10, 12 + sin(a) * 10)])
+            }
+        case .armor: line([(8, 3), (9.5, 6), (14.5, 6), (16, 3), (20, 5), (19, 11), (20, 21), (4, 21), (5, 11), (4, 5)], close: true)
         case .check: line([(4, 12), (10, 18), (20, 6)])
         case .close: line([(5, 5), (19, 19)]); line([(19, 5), (5, 19)])
         case .star: line([(12, 3), (14.6, 9), (21, 9.6), (16, 13.8), (17.6, 20.4), (12, 16.8), (6.4, 20.4), (8, 13.8), (3, 9.6), (9.4, 9)], close: true)
@@ -105,6 +117,16 @@ extension SkillID {
         case .radar: .radar
         case .jammer: .jammer
         case .cloak: .cloak
+        }
+    }
+}
+
+extension GadgetID {
+    var icon: GameIcon {
+        switch self {
+        case .frag: .frag
+        case .smoke: .smoke
+        case .flash: .flash
         }
     }
 }

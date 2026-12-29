@@ -11,20 +11,20 @@ struct TrackingOverlay: View {
         // Snapshots are not observable at 60 Hz on purpose; the overlay polls them.
         TimelineView(.animation(minimumInterval: 1 / 30, paused: !showsDebug && !scene.tracking.isSimulated)) { _ in
             // Read outside the canvas: SwiftUI may skip a canvas whose captured values have not changed.
-            let snapshot = scene.tracking.snapshot
+            let snapshot = scene.tracking.snapshot, hidden = scene.hiddenPlayers
             Canvas { context, _ in
                 guard showsDebug || scene.tracking.isSimulated else { return }
-                draw(snapshot, in: &context)
+                draw(snapshot, hidden: hidden, in: &context)
             }
         }
         .ignoresSafeArea()
     }
 
-    private func draw(_ snapshot: TrackingSnapshot, in context: inout GraphicsContext) {
+    private func draw(_ snapshot: TrackingSnapshot, hidden: Set<PlayerID>, in context: inout GraphicsContext) {
         let mapper = scene.mapper
         for person in snapshot.people {
             // In a simulation this figure is the only visible trace of the player.
-            if scene.tracking.isSimulated { drawFigure(person, mapper, &context) }
+            if scene.tracking.isSimulated, !person.identity.isAmong(hidden) { drawFigure(person, mapper, &context) }
             guard showsDebug else { continue }
             let color = Self.color(person.identity)
             for region in HitRegionBuilder.regions(for: person.pose) {
