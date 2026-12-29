@@ -52,36 +52,37 @@ struct MatchView: View {
                 .shadow(color: .black, radius: ui(2)).offset(y: ui(34)).ignoresSafeArea().allowsHitTesting(false)
         }
 
-        VStack(spacing: ui(6)) {
-            topBar(c)
-            if c.scene.tracking.isSimulated { SimulationBadge() }
-            if let warning = c.scene.status.warning {
-                WarningBanner(message: warning.message, showsSettings: warning == .permissionDenied)
-            }
-            if c.scene.status.cannotReadSpace {
-                WarningBanner(message: "PHONES CANNOT SHARE POSITIONS. UPDATE THEM ALL TO THE SAME iOS VERSION.", showsSettings: false)
-            } else if room.snapshot?.phase.isActive == true, !c.unlinked.isEmpty {
-                WarningBanner(message: "CANNOT LOCATE \(c.unlinked.joined(separator: ", ")). BOTH LOOK AT THE SAME AREA.", showsSettings: false)
-            }
-            if let announcement = c.announcement {
-                Text(announcement).font(.display(20, weight: .black)).foregroundStyle(Palette.amber)
-                    .id(announcement).transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 1.4)), removal: .opacity))
-                    .accessibilityAddTraits(.updatesFrequently)
-            }
-            Spacer()
-            HStack(alignment: .bottom, spacing: ui(26)) {
-                VStack(alignment: .leading, spacing: ui(4)) {
-                    if let me = room.localState { HealthBar(health: me.health, maximum: room.snapshot?.config.maxHealth ?? 100, shield: me.shield + me.armor) }
-                    AmmoView(display: c.weapon.display)
+        // The shop fills the screen and has its own clock and pause button.
+        if !isShopping {
+            VStack(spacing: ui(6)) {
+                topBar(c)
+                if c.scene.tracking.isSimulated { SimulationBadge() }
+                if let warning = c.scene.status.warning {
+                    WarningBanner(message: warning.message, showsSettings: warning == .permissionDenied)
+                }
+                if c.scene.status.cannotReadSpace {
+                    WarningBanner(message: "PHONES CANNOT SHARE POSITIONS. UPDATE THEM ALL TO THE SAME iOS VERSION.", showsSettings: false)
+                } else if room.snapshot?.phase.isActive == true, !c.unlinked.isEmpty {
+                    WarningBanner(message: "CANNOT LOCATE \(c.unlinked.joined(separator: ", ")). BOTH LOOK AT THE SAME AREA.", showsSettings: false)
+                }
+                if let announcement = c.announcement {
+                    Text(announcement).font(.display(20, weight: .black)).foregroundStyle(Palette.amber)
+                        .id(announcement).transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 1.4)), removal: .opacity))
+                        .accessibilityAddTraits(.updatesFrequently)
                 }
                 Spacer()
+                HStack(alignment: .bottom, spacing: ui(26)) {
+                    VStack(alignment: .leading, spacing: ui(4)) {
+                        if let me = room.localState { HealthBar(health: me.health, maximum: room.snapshot?.config.maxHealth ?? 100, shield: me.shield + me.armor) }
+                        AmmoView(display: c.weapon.display)
+                    }
+                    Spacer()
+                }
             }
+            .animation(app.settings.reducedMotion ? nil : .snap, value: c.announcement)
+            .padding(.horizontal, ui(20)).padding(.vertical, ui(10))
+            .shadow(color: .black.opacity(0.6), radius: ui(2))
         }
-        .animation(app.settings.reducedMotion ? nil : .snap, value: c.announcement)
-        .padding(.horizontal, ui(20)).padding(.vertical, ui(10))
-        .shadow(color: .black.opacity(0.6), radius: ui(2))
-        // The shop fills the screen and has its own clock and pause button.
-        .opacity(isShopping ? 0 : 1).allowsHitTesting(!isShopping).accessibilityHidden(isShopping)
 
         if let me = room.localState, me.isAlive, !isShopping {
             // Under the buttons, so nobody loses the controls.

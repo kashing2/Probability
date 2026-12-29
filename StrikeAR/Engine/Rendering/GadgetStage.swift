@@ -86,7 +86,8 @@ final class GadgetStage {
             let share = 0.08 + 0.92 * Double(i) / Double(dots.count - 1)
             dot.position = SIMD3(flight.path[Int(share * Double(flight.path.count - 1))])
             dot.orientation = scene.cameraTransform.rotation
-            dot.scale = SIMD3(repeating: 0.075)
+            // About the same size on the screen near and far.
+            dot.scale = SIMD3(repeating: 0.012 + 0.02 * simd_length(dot.position - scene.cameraTransform.translation))
         }
         guard let flight else { return }
         landingRing.position = SIMD3(flight.end) + [0, 0.01, 0]
