@@ -14,6 +14,11 @@ final class SmokeTests: XCTestCase {
         app.launch()
     }
 
+    override func tearDown() async throws {
+        // Shows what was on the screen when something went wrong.
+        if (testRun?.totalFailureCount ?? 0) > 0 { capture("Failure in \(name)") }
+    }
+
     func testTrainingShootsAndSpendsAmmo() {
         tap("TRAINING")
         tap("START", timeout: 40)
