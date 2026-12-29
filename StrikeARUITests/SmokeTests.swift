@@ -275,16 +275,10 @@ final class SmokeTests: XCTestCase {
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", action)).firstMatch.tap()
         }
         tap("ENTER STRIKE AR")
+        // Loading the first 3D weapon stops the Simulator for seconds, and a touch in that time is lost.
+        XCTAssertTrue(app.staticTexts["WEAPON SHOWN"].waitForExistence(timeout: 120), "The menu did not show the weapon")
         tap("TRAINING")
-        if !app.buttons["I CONFIRM"].waitForExistence(timeout: 10) {
-            // Tells a lost touch from a screen that cannot open.
-            let training = app.buttons["TRAINING"].firstMatch
-            print("DIAGNOSIS state \(app.state.rawValue), TRAINING exists \(training.exists), hittable \(training.exists && training.isHittable), frame \(training.exists ? training.frame : .null)")
-            capture("Failure before second tap")
-            if training.exists { training.tap() }
-            print("DIAGNOSIS second tap opens it: \(app.buttons["I CONFIRM"].waitForExistence(timeout: 10))")
-            XCTFail("TRAINING did not open the safety screen")
-        }
+        XCTAssertTrue(app.buttons["I CONFIRM"].waitForExistence(timeout: 10))
         capture("Safety")
         tap("I CONFIRM")
         tap("LEAVE", timeout: 40)

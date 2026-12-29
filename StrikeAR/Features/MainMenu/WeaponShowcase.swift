@@ -9,12 +9,17 @@ struct WeaponShowcase: UIViewRepresentable {
     var fitting = Fitting()
     var finish = WeaponFinish.standard
     var reducedMotion = false
+    /// Called once a weapon has been on the screen for a few frames. The first one can take a while to load.
+    var onShown: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> ARView { context.coordinator.makeView() }
 
-    func updateUIView(_ view: ARView, context: Context) { context.coordinator.show(weapon, fitting: fitting, finish: finish, reducedMotion: reducedMotion) }
+    func updateUIView(_ view: ARView, context: Context) {
+        context.coordinator.onShown = onShown
+        context.coordinator.show(weapon, fitting: fitting, finish: finish, reducedMotion: reducedMotion)
+    }
 
     static func dismantleUIView(_ view: ARView, coordinator: Coordinator) { coordinator.stop() }
 
@@ -34,6 +39,8 @@ struct WeaponShowcase: UIViewRepresentable {
         /// 1 right after something changed, settling to 0.
         private var reveal = DampedSpring(stiffness: 120, damping: 14)
         private var size: Float = 1
+        var onShown: () -> Void = {}
+        private var framesShown = 0
 
         func makeView() -> ARView {
             #if targetEnvironment(simulator)
@@ -105,6 +112,10 @@ struct WeaponShowcase: UIViewRepresentable {
 
         private func update(dt: Float) {
             clock += dt
+            if framesShown < 10, !pivot.children.isEmpty {
+                framesShown += 1
+                if framesShown == 10 { onShown() }
+            }
             if !isDragging {
                 spin *= exp(-3 * dt)
                 yaw += (spin + (reducedMotion ? 0 : 0.12)) * dt

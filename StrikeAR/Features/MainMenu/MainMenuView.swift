@@ -5,13 +5,14 @@ struct MainMenuView: View {
     @Environment(AppModel.self) private var app
     @State private var career = CareerSummary()
     @State private var versionTaps = 0
+    @State private var isWeaponShown = false
 
     private var weapon: WeaponDefinition { WeaponCatalog.standard[app.profile.loadout.primary] }
 
     var body: some View {
         ZStack {
             WeaponShowcase(weapon: weapon.id, fitting: app.profile.loadout[fitting: weapon.id], finish: app.progress.finish(of: weapon.id),
-                           reducedMotion: app.settings.reducedMotion).ignoresSafeArea()
+                           reducedMotion: app.settings.reducedMotion, onShown: { isWeaponShown = true }).ignoresSafeArea()
             LinearGradient(colors: [Palette.obsidian.opacity(0.92), Palette.obsidian.opacity(0.4), .clear, Palette.obsidian.opacity(0.45)],
                            startPoint: .leading, endPoint: .trailing)
                 .ignoresSafeArea().allowsHitTesting(false)
@@ -68,6 +69,7 @@ struct MainMenuView: View {
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: ui(2)) {
                 Text(weapon.name).font(.display(34, weight: .black))
+                    .accessibilityIdentifier(isWeaponShown ? "WEAPON SHOWN" : "WEAPON LOADING")
                 Text(weapon.weaponClass.displayName).font(.label(13)).foregroundStyle(Palette.amber)
                 Text(Self.version).font(.label(11)).foregroundStyle(Palette.muted).padding(.top, ui(6))
                     .contentShape(Rectangle()).onTapGesture(perform: revealDeveloperMenu)
