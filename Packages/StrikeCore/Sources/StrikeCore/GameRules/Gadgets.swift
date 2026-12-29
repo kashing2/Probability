@@ -59,6 +59,8 @@ public struct GadgetFlight: Equatable, Sendable {
     public let path: [Vec3]
     public var end: Vec3 { path[path.count - 1] }
 
+    init(path: [Vec3]) { self.path = path }
+
     public init(origin: Vec3, velocity: Vec3, floor: Double, duration: TimeInterval) {
         var position = origin, velocity = velocity, path = [origin]
         for _ in 0..<min(600, max(1, Int((duration / Self.step).rounded()))) {

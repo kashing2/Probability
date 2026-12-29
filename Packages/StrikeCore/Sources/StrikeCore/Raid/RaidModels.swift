@@ -189,7 +189,7 @@ public struct RaidProjectile: Equatable, Identifiable, Sendable {
 }
 
 /// Picked between waves. Lasts for the rest of the raid.
-public enum Boon: String, CaseIterable, Sendable {
+public enum Boon: String, Codable, CaseIterable, Sendable {
     case sharpRounds, criticalEye, blastRounds, arcRounds, vitality, leech, plating, slowField, quickCharge
 
     public static let maximumLevel = 3
