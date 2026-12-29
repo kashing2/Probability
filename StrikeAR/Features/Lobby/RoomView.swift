@@ -48,12 +48,13 @@ struct LobbyView: View {
             } content: {
                 if let lobby = room.lobby {
                     HStack(alignment: .top, spacing: ui(12)) {
-                        roster(lobby).padding(ui(12)).frame(maxHeight: .infinity, alignment: .top).panel(opacity: 0.82).frame(width: ui(272))
-                        VStack {
-                            Spacer(minLength: 0)
+                        VStack(spacing: ui(8)) {
+                            roster(lobby).padding(ui(12)).frame(maxHeight: .infinity, alignment: .top).panel(opacity: 0.82)
                             if let me = room.localEntry { equipment(me, lobby.config.mode) }
                         }
-                        .frame(maxWidth: .infinity)
+                        .frame(width: ui(280))
+                        // The squad stands here.
+                        Spacer(minLength: 0)
                         VStack(spacing: ui(10)) {
                             ScrollView {
                                 if room.isHost {
@@ -66,7 +67,7 @@ struct LobbyView: View {
                             .frame(maxHeight: .infinity).padding(ui(12)).panel(opacity: 0.82)
                             mainAction(lobby)
                         }
-                        .frame(width: ui(312))
+                        .frame(width: ui(300))
                     }
                 }
             }

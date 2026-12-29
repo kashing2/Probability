@@ -32,11 +32,17 @@ enum ArmorySet {
     /// Made-up flat that stands in for a real one in the Simulator.
     static func makeFlat(_ map: SpaceMap) -> Entity {
         let flat = Entity()
-        flat.addChild(box([26, 0.05, 26], at: [0, -0.025, 0], white: 0.10, roughness: 0.6))
+        flat.addChild(box([26, 0.05, 26], at: [0, -0.025, 0], white: 0.34, roughness: 0.9, metallic: 0))
         for block in map.blocks() {
-            let white: CGFloat = switch block.kind { case .door: 0.20; case .window: 0.42; case .table: 0.24; case .seat: 0.16; default: 0.13 }
+            let white: CGFloat = switch block.kind { case .door: 0.42; case .window: 0.85; case .table: 0.50; case .seat: 0.38; default: 0.62 }
             let at = SIMD3<Float>(block.position) + [0, Float(block.size.y) / 2, 0]
-            flat.addChild(box(SIMD3(block.size), at: at, white: white, roughness: 0.75))
+            flat.addChild(box(SIMD3(block.size), at: at, white: white, roughness: 0.9, metallic: 0))
+        }
+        for (from, intensity) in [([3, 6, 2], 1500), ([-4, 5, -3], 700)] as [(SIMD3<Float>, Float)] {
+            let light = DirectionalLight()
+            light.light.intensity = intensity
+            light.look(at: .zero, from: from, relativeTo: nil)
+            flat.addChild(light)
         }
         return flat
     }
@@ -87,11 +93,11 @@ enum ArmorySet {
         }.cgImage
     }
 
-    private static func box(_ size: SIMD3<Float>, at position: SIMD3<Float>, white: CGFloat, roughness: Float) -> ModelEntity {
+    private static func box(_ size: SIMD3<Float>, at position: SIMD3<Float>, white: CGFloat, roughness: Float, metallic: Float = 0.4) -> ModelEntity {
         var material = PhysicallyBasedMaterial()
         material.baseColor = .init(tint: UIColor(white: white, alpha: 1))
         material.roughness = .init(floatLiteral: roughness)
-        material.metallic = .init(floatLiteral: 0.4)
+        material.metallic = .init(floatLiteral: metallic)
         let entity = ModelEntity(mesh: .generateBox(size: size, cornerRadius: 0.008), materials: [material])
         entity.position = position
         return entity

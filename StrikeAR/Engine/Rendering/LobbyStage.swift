@@ -89,7 +89,7 @@ struct LobbyStage: UIViewRepresentable {
             let view = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
             #endif
             view.environment.background = .color(UIColor(red: 0.035, green: 0.043, blue: 0.055, alpha: 1))
-            view.environment.lighting.intensityExponent = 0.7
+            view.environment.lighting.intensityExponent = 1.2
             addLights()
             camera.camera.fieldOfViewOrientation = .horizontal
             camera.camera.fieldOfViewInDegrees = 66
@@ -134,8 +134,8 @@ struct LobbyStage: UIViewRepresentable {
             }
             // The same directions as in the baked pictures: evening sun from behind, lamps from above, a cool window in front.
             spot(from: [-1.6, 3.0, -4.6], UIColor(red: 1, green: 0.62, blue: 0.34, alpha: 1), 260_000)
-            spot(from: [2.6, 4.2, 2.4], UIColor(red: 1, green: 0.90, blue: 0.76, alpha: 1), 90_000)
-            spot(from: [-2.6, 2.2, 3.6], UIColor(red: 0.70, green: 0.82, blue: 1, alpha: 1), 60_000)
+            spot(from: [2.6, 4.2, 2.4], UIColor(red: 1, green: 0.90, blue: 0.76, alpha: 1), 170_000)
+            spot(from: [-2.6, 2.2, 3.6], UIColor(red: 0.70, green: 0.82, blue: 1, alpha: 1), 120_000)
         }
 
         /// Dust in the evening light.
@@ -159,7 +159,7 @@ struct LobbyStage: UIViewRepresentable {
         /// The player in the middle, the others behind to both sides.
         private static func spot(_ index: Int) -> SIMD3<Float> {
             let side: Float = index % 2 == 1 ? -1 : 1, row = Float((index + 1) / 2)
-            return index == 0 ? [0, floor, 0.15] : [side * (0.42 + 0.62 * row), floor, -0.12 - 0.38 * row]
+            return index == 0 ? [0, floor, 0.15] : [side * (0.10 + 0.44 * row), row > 1 ? 0 : floor, 0.05 - 0.95 * row]
         }
 
         private func arrange(isFirst: Bool) {

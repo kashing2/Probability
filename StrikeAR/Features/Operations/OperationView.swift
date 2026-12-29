@@ -238,7 +238,7 @@ struct OperationView: View {
             .padding(.bottom, ui(14))
             if room != nil || !c.config.mode.isSurvival {
                 HUDButton(icon: .target, label: "Mark", action: c.markTarget).scaleEffect(0.8).opacity(app.settings.hud.opacity)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: app.settings.leftHanded ? .topLeading : .topTrailing).padding(.top, ui(70)).padding(.horizontal, ui(104))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: app.settings.leftHanded ? .topLeading : .topTrailing).padding(.top, ui(124)).padding(.horizontal, ui(104))
             }
         } else {
             DownPanel(display: d, isAlone: room == nil)
@@ -415,7 +415,6 @@ private struct ScanView: View {
                         figure("\(s.rooms)", "ROOMS")
                         figure("\(s.doors)", "DOORS")
                         figure("\(s.windows)", "WINDOWS")
-                        figure("\(s.cover)", "COVER")
                     }
                     Text(advice(s)).font(.label(13, weight: .bold)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                     if c.isHost {
@@ -430,7 +429,7 @@ private struct ScanView: View {
                 if c.isHost {
                     VStack(spacing: ui(8)) {
                         TacticalButton("OPEN FIELD", role: .quiet, height: 40) { c.useOpenField() }
-                        TacticalButton("BEGIN", icon: .play, role: .primary, height: 52) { c.begin() }.disabled(!s.isEnough || !canBegin || c.isLost)
+                        TacticalButton("BEGIN", icon: .play, role: .primary, height: 52) { c.begin() }.disabled(!s.isEnough || !canBegin || c.isLost || c.phase == .loading)
                     }
                     .frame(width: ui(150))
                 }

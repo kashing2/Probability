@@ -188,9 +188,9 @@ private struct RaidSetup: View {
                             if let picture = UIImage(named: name) { Image(uiImage: picture).resizable().scaledToFit().accessibilityHidden(true) }
                         }
                     }
-                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .trailing)
+                    .frame(width: proxy.size.width, height: proxy.size.height * 0.68, alignment: .trailing)
                 }
-                LinearGradient(colors: [.clear, Palette.obsidian.opacity(0.92)], startPoint: .init(x: 0.5, y: 0.25), endPoint: .bottom)
+                LinearGradient(colors: [.clear, Palette.obsidian.opacity(0.92)], startPoint: .init(x: 0.5, y: 0.3), endPoint: .init(x: 0.5, y: 0.72))
                 VStack(alignment: .leading, spacing: ui(2)) {
                     Text(m.name).font(.display(19)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(isSelected ? Palette.amber : Palette.warmWhite)
                     Text(m.summary).font(.label(12, weight: .medium)).foregroundStyle(Palette.warmWhite.opacity(0.8)).lineLimit(3).minimumScaleFactor(0.8).multilineTextAlignment(.leading)
