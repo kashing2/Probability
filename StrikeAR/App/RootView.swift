@@ -8,9 +8,10 @@ struct RootView: View {
             Palette.obsidian
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { app.screenDidChange(to: $0) }
                 .ignoresSafeArea()
-            screen.transition(.opacity)
+            // The new screen comes forward out of the dark.
+            screen.transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 1.025)), removal: .opacity))
         }
-        .animation(app.settings.reducedMotion ? nil : .easeInOut(duration: 0.25), value: app.route)
+        .animation(app.settings.reducedMotion ? nil : .easeOut(duration: 0.24), value: app.route)
         .tint(Palette.amber)
         .foregroundStyle(Palette.warmWhite)
         // Playing means looking at the camera without touching the screen.

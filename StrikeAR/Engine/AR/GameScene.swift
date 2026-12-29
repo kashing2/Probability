@@ -265,6 +265,7 @@ final class GameScene {
             effects.muzzleLight.position = muzzle
             effects.muzzleFlash.position = muzzle
         }
+        effects.floor = floorHeight.map(Float.init)
         effects.update(dt: Float(dt), muzzleGlow: pose.muzzleGlow, camera: cameraTransform)
     }
 
@@ -280,7 +281,13 @@ final class GameScene {
             let away = simd_length(goal - from) * 0.11
             for _ in 0..<6 { effects.launch(from: from, to: goal + SIMD3<Float>.random(in: -away...away), strikes: false, width: 0.7) }
         }
-        if shot.weapon.damage >= 60 { effects.puff(at: from, size: 0.10) }
+        let isSilenced = loadout[fitting: shot.weapon.id][.muzzle] == .suppressor
+        effects.flashSize = isSilenced ? 0 : 0.075 + 0.0011 * Float(min(90, shot.weapon.damage))
+        // Drifts forward out of the barrel. Heavy weapons smoke more.
+        let isHeavy = shot.weapon.damage >= 60
+        if isHeavy || effects.budget >= 14 {
+            effects.puff(at: from, size: isHeavy ? 0.10 : 0.045, opacity: isHeavy ? 0.45 : 0.25, velocity: simd_normalize(goal - from) * 0.5 + [0, 0.15, 0])
+        }
     }
 
     func ejectCasing() {
@@ -356,6 +363,15 @@ final class GameScene {
         simulatedCamera.pitch = min(1.2, max(-1.2, simulatedCamera.pitch - deltaY * 0.004))
     }
 
+    #if targetEnvironment(simulator)
+    /// Turns the synthetic camera, for tests that record how things move. Phones have no such function.
+    func turn(to point: Vec3) {
+        let way = point - simulatedCamera.position, flat = (way.x * way.x + way.z * way.z).squareRoot()
+        simulatedCamera.yaw += remainder(atan2(-way.x, -way.z) - simulatedCamera.yaw, 2 * .pi) * 0.12
+        simulatedCamera.pitch += (atan2(way.y, flat) - simulatedCamera.pitch) * 0.12
+    }
+    #endif
+
     private func buildSimulatedWorld() {
         let world = AnchorEntity(world: SIMD3<Float>.zero)
         world.addChild(ArmorySet.makeRoom(size: 14))
@@ -386,7 +402,7 @@ final class GameScene {
     private func update(dt rawDelta: TimeInterval) {
         let now = GameClock.now
         // SceneEvents reports zero on the first frame.
-        let dt = lastFrameAt.map { now - $0 } ?? rawDelta
+        let dt = (lastFrameAt.map { now - $0 } ?? rawDelta) * (RuntimeEnvironment.isShowingMotion ? 0.2 : 1)
         lastFrameAt = now
         updateFrameRate(dt: dt)
         if status.warning == .failed, now - lastRestartAt > 2 {

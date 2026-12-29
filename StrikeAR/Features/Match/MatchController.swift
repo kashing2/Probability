@@ -21,6 +21,7 @@ struct EliminationInfo: Equatable {
 @Observable
 final class MatchController {
     private(set) var feedback: ShotFeedback?
+    private(set) var feedbackCount = 0
     private(set) var isFiring = false
     private(set) var feed: [FeedEntry] = []
     /// 0...1, fades after each hit taken.
@@ -227,6 +228,7 @@ final class MatchController {
             }
             if target == me {
                 damageFlash = 1
+                weapon.knock(0.9)
                 // A suppressor hides where it came from.
                 let isSilent = room.snapshot?.player(shooter)?.loadout[fitting: weaponID][.muzzle] == .suppressor
                 if !isSilent { damageDirections.add(shooter, at: now) }
@@ -442,6 +444,7 @@ final class MatchController {
 
     private func show(_ new: ShotFeedback, _ now: TimeInterval) {
         feedback = new
+        feedbackCount += 1
         feedbackUntil = now + new.duration
     }
 }

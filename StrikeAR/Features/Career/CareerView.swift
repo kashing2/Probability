@@ -92,7 +92,7 @@ struct LevelBadge: View {
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {
                         Rectangle().fill(Palette.graphite)
-                        Rectangle().fill(Palette.amber).frame(width: proxy.size.width * level.progress)
+                        Rectangle().fill(Palette.amber).frame(width: proxy.size.width * level.progress).animation(.settle, value: level.progress)
                     }
                 }
                 .frame(height: ui(5))

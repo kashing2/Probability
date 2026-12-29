@@ -56,6 +56,8 @@ final class RaidController {
     private(set) var phase = Phase.loading
     private(set) var display = RaidDisplay()
     private(set) var feedback: ShotFeedback?
+    /// Counts up with every mark, so equal ones in a row are told apart.
+    private(set) var feedbackCount = 0
     private(set) var isFiring = false
     private(set) var damageFlash = 0.0
     private(set) var hurtFrom: [DamageDirections.Hint] = []
@@ -199,10 +201,14 @@ final class RaidController {
         if announcement != nil, frame.now > announcementUntil { announcement = nil }
         if hint != nil, frame.now > hintUntil { hint = nil }
         if damageFlash > 0 { damageFlash = max(0, damageFlash - frame.dt * 1.6) }
+        if case .choosing = phase { stage.updateRemains(Float(frame.dt)) }
         guard phase == .running else { return }
 
         handle(session.update(player: frame.cameraPosition, yaw: frame.cameraYaw, floor: scene.floorHeight ?? frame.cameraPosition.y - 1.4, dt: frame.dt))
         stage.update(session, dt: frame.dt)
+        #if targetEnvironment(simulator)
+        if RuntimeEnvironment.isShowingMotion { showMotion() }
+        #endif
         updateDisplay(now: frame.now)
         if session.isOver {
             // The last blast deserves to be seen.
@@ -210,6 +216,18 @@ final class RaidController {
             if let finishAt, frame.now >= finishAt { finish() }
         }
     }
+
+    #if targetEnvironment(simulator)
+    /// Looks at the nearest enemy and shoots once it is out of its rift.
+    private func showMotion() {
+        let nearest = session.monsters.min { a, b in
+            (a.kind == .pylon ? 0 : 1, (a.position - viewpoint.position).length) < (b.kind == .pylon ? 0 : 1, (b.position - viewpoint.position).length)
+        }
+        guard let nearest else { return weapon.releaseTrigger() }
+        scene.turn(to: nearest.weakPoint?.center ?? nearest.position)
+        if nearest.activity == .arriving { weapon.releaseTrigger() } else if !isFiring { weapon.pressTrigger() }
+    }
+    #endif
 
     private func updateDisplay(now: TimeInterval) {
         var new = RaidDisplay()
@@ -290,6 +308,7 @@ final class RaidController {
 
     private func show(_ new: ShotFeedback) {
         feedback = new
+        feedbackCount += 1
         feedbackUntil = GameClock.now + new.duration
     }
 
@@ -350,6 +369,7 @@ final class RaidController {
         case .explosion(let at, _):
             audio.play(.explosion, gain: gain(at: at), pan: pan(to: at))
             haptics.play(.explosion)
+            weapon.knock(0.8 * gain(at: at))
         case .arc: audio.play(.jam, gain: 0.35)
         case .blocked: audio.play(.shieldHit, gain: 0.6)
         case .projectileDestroyed(let at): audio.play(.targetPop, gain: 0.5 * gain(at: at), pan: pan(to: at))
@@ -359,6 +379,7 @@ final class RaidController {
             audio.play(.shieldUp)
         case .playerHurt(let amount, let from):
             damageFlash = min(1, 0.45 + Double(amount) / 30)
+            weapon.knock(pan(to: from) < 0 ? 0.6 + Double(amount) / 40 : -0.6 - Double(amount) / 40)
             hits.append((from, GameClock.now))
             audio.play(.damageTaken, pan: pan(to: from))
             haptics.play(.damage)

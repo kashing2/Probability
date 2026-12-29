@@ -48,7 +48,9 @@ private struct RaidSetup: View {
                 CoinLabel(coins: app.progress.coins)
             } content: {
                 HStack(alignment: .top, spacing: ui(14)) {
-                    HStack(spacing: ui(10)) { ForEach(RaidMap.allCases, id: \.self) { card($0) } }
+                    HStack(spacing: ui(10)) {
+                        ForEach(Array(RaidMap.allCases.enumerated()), id: \.element) { index, map in card(map).entrance(index, y: 22) }
+                    }
                     VStack(alignment: .leading, spacing: ui(8)) {
                         ScrollView {
                             VStack(alignment: .leading, spacing: ui(8)) {
@@ -62,7 +64,7 @@ private struct RaidSetup: View {
                         .scrollIndicators(.hidden)
                         TacticalButton("START RAID", icon: .raid, role: .primary, height: 52, action: onStart)
                     }
-                    .padding(ui(14)).frame(width: ui(300)).frame(maxHeight: .infinity).panel()
+                    .padding(ui(14)).frame(width: ui(300)).frame(maxHeight: .infinity).panel().entrance(3, x: 26)
                 }
             }
             if showsArmory {
@@ -131,6 +133,8 @@ private struct RaidSetup: View {
             .padding(ui(12)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).contentShape(Rectangle())
             .background(ChamferedRectangle(cut: ui(12)).fill(Palette.gunmetal.opacity(isSelected ? 0.95 : 0.6)))
             .overlay(ChamferedRectangle(cut: ui(12)).strokeBorder(isSelected ? Palette.amber : Palette.line, lineWidth: isSelected ? 2 : 1))
+            .scaleEffect(isSelected || app.settings.reducedMotion ? 1 : 0.97)
+            .animation(.snap, value: isSelected)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(m.name). \(m.summary)").accessibilityIdentifier(m.name)
@@ -155,7 +159,7 @@ struct CoinLabel: View {
     var body: some View {
         HStack(spacing: ui(5)) {
             GameIconView(icon: .coin).frame(width: ui(size * 0.85), height: ui(size * 0.85))
-            Text("\(coins)").font(.numeric(size)).contentTransition(.numericText())
+            Text("\(coins)").font(.numeric(size)).contentTransition(.numericText()).animation(.easeOut(duration: 0.3), value: coins)
         }
         .foregroundStyle(Palette.amber)
         .accessibilityElement(children: .ignore).accessibilityLabel("\(coins) coins").accessibilityIdentifier("COINS")
@@ -197,7 +201,7 @@ private struct RaidPlayView: View {
         Group {
             ForEach(d.threats) { ThreatView(threat: $0) }
             ForEach(c.hurtFrom.indices, id: \.self) { DamageDirectionView(angle: c.hurtFrom[$0].angle, strength: c.hurtFrom[$0].strength) }
-            HitMarkerView(feedback: c.feedback)
+            HitMarkerView(feedback: c.feedback, count: c.feedbackCount)
         }
         .ignoresSafeArea()
         hud(d)
@@ -216,11 +220,12 @@ private struct RaidPlayView: View {
         VStack(spacing: ui(6)) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: ui(2)) {
-                    Text("\(d.score)").font(.numeric(26)).accessibilityIdentifier("SCORE")
+                    Text("\(d.score)").font(.numeric(26)).contentTransition(.numericText()).animation(.easeOut(duration: 0.25), value: d.score).accessibilityIdentifier("SCORE")
                     HStack(spacing: ui(10)) {
                         CoinLabel(coins: d.coins, size: 15)
-                        if d.combo > 1 { Text("COMBO ×\(d.combo)").font(.display(15)).foregroundStyle(Palette.friendly) }
+                        if d.combo > 1 { Text("COMBO ×\(d.combo)").font(.display(15)).foregroundStyle(Palette.friendly).pops(d.combo, by: 0.35).transition(.opacity) }
                     }
+                    .animation(.easeOut(duration: 0.2), value: d.combo > 1)
                 }
                 .frame(width: ui(210), alignment: .leading)
                 Spacer()
@@ -242,7 +247,7 @@ private struct RaidPlayView: View {
             // The upgrade cards have a heading of their own in this place.
             if let text = c.announcement, c.phase == .running {
                 Text(text).font(.display(26, weight: .black)).foregroundStyle(Palette.amber)
-                    .id(text).transition(.opacity.combined(with: .scale(scale: 1.2))).accessibilityAddTraits(.updatesFrequently)
+                    .id(text).transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 1.5)), removal: .opacity.combined(with: .offset(y: ui(-10))))).accessibilityAddTraits(.updatesFrequently)
             } else if let hint = c.hint {
                 Text("\(Text(hint.name).foregroundStyle(Palette.amber))  \(hint.text)").font(.label(15, weight: .bold))
                     .padding(.horizontal, ui(12)).padding(.vertical, ui(5)).background(Palette.obsidian.opacity(0.55)).transition(.opacity)
@@ -266,15 +271,16 @@ private struct RaidPlayView: View {
                 Spacer()
             }
         }
-        .animation(app.settings.reducedMotion ? nil : .easeOut(duration: 0.15), value: c.announcement)
+        .animation(app.settings.reducedMotion ? nil : .snap, value: c.announcement)
+        .animation(.easeOut(duration: 0.2), value: c.hint?.name)
         .padding(.horizontal, ui(20)).padding(.vertical, ui(10))
         .shadow(color: .black.opacity(0.6), radius: ui(2))
     }
 
     private func waveLabel(_ d: RaidDisplay) -> some View {
         VStack(spacing: 0) {
-            Text(d.wave == 0 ? c.map.name : c.map.waveCount.map { "WAVE \(d.wave)/\($0)" } ?? "WAVE \(d.wave)").font(.display(24)).accessibilityIdentifier("WAVE")
-            if d.wave > 0 { Text("\(d.remaining) LEFT").font(.numeric(15)).foregroundStyle(Palette.muted) }
+            Text(d.wave == 0 ? c.map.name : c.map.waveCount.map { "WAVE \(d.wave)/\($0)" } ?? "WAVE \(d.wave)").font(.display(24)).accessibilityIdentifier("WAVE").pops(d.wave, by: 0.4)
+            if d.wave > 0 { Text("\(d.remaining) LEFT").font(.numeric(15)).contentTransition(.numericText()).animation(.easeOut(duration: 0.2), value: d.remaining).foregroundStyle(Palette.muted) }
         }
     }
 
@@ -285,13 +291,13 @@ private struct RaidPlayView: View {
                 if boss.isShielded { GameIconView(icon: .shield).frame(width: ui(15), height: ui(15)).foregroundStyle(Palette.friendly) }
             }
             ZStack(alignment: .leading) {
-                Rectangle().fill(Palette.obsidian.opacity(0.7))
-                Rectangle().fill(boss.isShielded ? Palette.friendly : Palette.damage).frame(width: ui(300 * boss.fraction))
+                TrailBar(fraction: boss.fraction, tint: boss.isShielded ? Palette.friendly : Palette.damage)
                 // Where the pylons come back.
                 ForEach(1..<3, id: \.self) { Rectangle().fill(Palette.warmWhite.opacity(0.7)).frame(width: ui(2)).offset(x: ui(CGFloat($0) * 100)) }
             }
             .frame(width: ui(300), height: ui(9))
         }
+        .entrance(0, y: -24)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(boss.name), \(Int(boss.fraction * 100)) percent\(boss.isShielded ? ", shielded" : "")")
         .accessibilityIdentifier("BOSS")
@@ -322,7 +328,7 @@ private struct RaidPlayView: View {
                     TacticalButton("RESUME", icon: .play, role: .primary) { c.resume() }
                 }
             }
-        case .choosing(let offered): boonChoice(offered)
+        case .choosing(let offered): boonChoice(offered).transition(.opacity)
         case .finished(let outcome): results(outcome)
         }
     }
@@ -333,7 +339,7 @@ private struct RaidPlayView: View {
             VStack(spacing: ui(14)) {
                 Text("CHOOSE AN UPGRADE").font(.display(28)).accessibilityAddTraits(.isHeader)
                 HStack(spacing: ui(14)) {
-                    ForEach(offered, id: \.self) { boon in
+                    ForEach(Array(offered.enumerated()), id: \.element) { index, boon in
                         let level = c.boons.first { $0.boon == boon }?.level ?? 0
                         Button { c.choose(boon) } label: {
                             VStack(spacing: ui(9)) {
@@ -351,6 +357,7 @@ private struct RaidPlayView: View {
                         }
                         .buttonStyle(TacticalButtonStyle(role: .standard))
                         .accessibilityLabel("\(boon.name), \(boon.summary)").accessibilityIdentifier("BOON")
+                        .entrance(index * 2, y: 40)
                     }
                 }
             }
@@ -366,7 +373,7 @@ private struct RaidPlayView: View {
                     Text(r.isCleared ? "RAID CLEARED" : "RAID OVER").font(.display(32, weight: .black)).foregroundStyle(r.isCleared ? Palette.amber : Palette.warmWhite)
                     Spacer()
                     if outcome.isBest { Text("NEW BEST").font(.display(18)).foregroundStyle(Palette.success) }
-                    Text("\(r.score)").font(.numeric(30)).accessibilityIdentifier("FINAL SCORE")
+                    CountingText(value: r.score).font(.numeric(30)).accessibilityIdentifier("FINAL SCORE")
                 }
                 HStack(alignment: .top, spacing: ui(26)) {
                     VStack(spacing: ui(5)) {
@@ -387,7 +394,7 @@ private struct RaidPlayView: View {
                             Text("+").font(.numeric(24)).foregroundStyle(Palette.amber)
                             CoinLabel(coins: r.coins, size: 24)
                         }
-                        Text("+\(outcome.after.experience - outcome.before.experience) XP").font(.numeric(15)).foregroundStyle(Palette.muted)
+                        CountingText(value: outcome.after.experience - outcome.before.experience, prefix: "+", suffix: " XP").font(.numeric(15)).foregroundStyle(Palette.muted)
                     }
                 }
                 HStack(spacing: ui(12)) {
@@ -395,7 +402,7 @@ private struct RaidPlayView: View {
                     TacticalButton("RUN AGAIN", icon: .reload, role: .primary) { c.begin() }
                 }
             }
-            .padding(ui(22)).frame(maxWidth: ui(600)).panel(opacity: 0.94, cut: 16)
+            .padding(ui(22)).frame(maxWidth: ui(600)).panel(opacity: 0.94, cut: 16).entrance(0, y: 26)
         }
     }
 }
@@ -413,7 +420,7 @@ private struct ThreatView: View {
             p.closeSubpath()
         }
         .fill(threat.isWindingUp ? Palette.damage : Palette.warmWhite.opacity(0.7))
-        .frame(width: ui(18), height: ui(13)).scaleEffect(threat.isWindingUp ? 1.5 : 1)
+        .frame(width: ui(18), height: ui(13)).scaleEffect(threat.isWindingUp ? 1.5 : 1).animation(.snap, value: threat.isWindingUp)
         .offset(y: ui(-128)).rotationEffect(.radians(threat.angle))
         .allowsHitTesting(false).accessibilityHidden(true)
     }

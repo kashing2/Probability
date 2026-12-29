@@ -64,7 +64,7 @@ final class AssetTests: XCTestCase {
     }
 
     func testEffectPicturesCanBeDrawn() {
-        for shape in SpriteAtlas.Shape.allCases { XCTAssertNotNil(SpriteAtlas.image(shape)) }
+        for shape in SpriteShape.allCases { XCTAssertNotNil(SpriteAtlas.image(shape), "\(shape)") }
     }
 
     func testEveryAttachmentHasAModel() {

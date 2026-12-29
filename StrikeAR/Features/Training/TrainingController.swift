@@ -12,6 +12,7 @@ final class TrainingController {
     private(set) var stats = TrainingStats()
     private(set) var secondsLeft: Int
     private(set) var feedback: ShotFeedback?
+    private(set) var feedbackCount = 0
     private(set) var isFiring = false
     let scene = GameScene(simulatedPlayers: false)
     let weapon: WeaponController
@@ -139,6 +140,7 @@ final class TrainingController {
 
     private func show(_ new: ShotFeedback, _ now: TimeInterval) {
         feedback = new
+        feedbackCount += 1
         feedbackUntil = now + new.duration
     }
 }

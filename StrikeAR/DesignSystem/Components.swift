@@ -12,9 +12,10 @@ struct TacticalButtonStyle: ButtonStyle {
             .foregroundStyle(foreground)
             .background(ChamferedRectangle(cut: ui(9)).fill(background.opacity(configuration.isPressed ? 0.7 : 1)))
             .overlay(ChamferedRectangle(cut: ui(9)).strokeBorder(border, lineWidth: 1))
-            .scaleEffect(configuration.isPressed ? 0.975 : 1)
+            .scaleEffect(configuration.isPressed ? 0.965 : 1)
             .opacity(isEnabled ? 1 : 0.4)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .animation(configuration.isPressed ? .easeOut(duration: 0.05) : .snap, value: configuration.isPressed)
+            .animation(.easeOut(duration: 0.14), value: role)
     }
 
     private var foreground: Color {
@@ -164,7 +165,7 @@ struct MeterBar: View {
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Rectangle().fill(Palette.graphite)
-                    Rectangle().fill(Palette.amber).frame(width: proxy.size.width * min(1, max(0, value)))
+                    Rectangle().fill(Palette.amber).frame(width: proxy.size.width * min(1, max(0, value))).animation(.settle, value: value)
                 }
             }
             .frame(height: ui(5))

@@ -20,7 +20,7 @@ final class MonsterEntity {
         let position: SIMD3<Float>
     }
 
-    private enum Mood { case calm, alarmed, struck, frozen }
+    private enum Mood { case calm, alarmed, struck, frozen, off }
 
     let kind: MonsterKind
     let root = Entity()
@@ -32,10 +32,20 @@ final class MonsterEntity {
     private let shadow: ModelEntity
     private let barBack: ModelEntity
     private let barFill: ModelEntity
+    /// What the last hits took away, catching up slowly.
+    private let barLoss: ModelEntity
+    private var shownHealth: Float = 1
+    private var lostHealth: Float = 1
     private var shield: ModelEntity?
     private var stride: Float = 0
-    private var opening: Float = 0
+    /// Mouths, plates and shutters. A little springy, so they snap open.
+    private var opening = DampedSpring(stiffness: 190, damping: 17)
+    /// Knocked back by hits, away from the player.
+    private var recoil = DampedSpring(stiffness: 260, damping: 15)
+    private var twist = DampedSpring(stiffness: 220, damping: 13)
+    /// Brightness of the last hit.
     private var punch: Float = 0
+    private var heading: Float?
     private var lean = SIMD2<Float>.zero
     private(set) var position = SIMD3<Float>.zero
 
@@ -62,6 +72,9 @@ final class MonsterEntity {
         barBack = ModelEntity(mesh: .generatePlane(width: 0.26, height: 0.026), materials: [UnlitMaterial(color: UIColor(white: 0.04, alpha: 1))])
         barFill = ModelEntity(mesh: .generatePlane(width: 0.25, height: 0.016),
                               materials: [UnlitMaterial(color: monster.isElite ? SpriteAtlas.Tint.gold.color : UIColor(red: 0.91, green: 0.29, blue: 0.27, alpha: 1))])
+        barLoss = ModelEntity(mesh: .generatePlane(width: 0.25, height: 0.016), materials: [UnlitMaterial(color: UIColor(white: 0.95, alpha: 1))])
+        root.addChild(barLoss)
+        barLoss.isEnabled = false
         root.addChild(content)
         root.addChild(shadow)
         root.addChild(barBack)
@@ -117,7 +130,12 @@ final class MonsterEntity {
     // MARK: Animation
 
     /// Called when a shot lands.
-    func strike(isWeakPoint: Bool) { punch = min(1, punch + (isWeakPoint ? 1 : 0.55)) }
+    func strike(isWeakPoint: Bool) {
+        punch = min(1, punch + (isWeakPoint ? 1 : 0.55))
+        let force = (isWeakPoint ? 1.5 : 0.9) * (kind.isBoss ? 0.35 : kind == .brute ? 0.6 : 1)
+        recoil.velocity = min(3, recoil.velocity + force)
+        twist.velocity += .random(in: -1...1) * 5 * force
+    }
 
     func update(_ monster: Monster, clock: TimeInterval, _ context: Context) {
         let time = context.time + Float(monster.id) * 1.7, dt = context.dt
@@ -127,7 +145,8 @@ final class MonsterEntity {
 
         // Bosses stay open after an attack, which is the moment to hit them.
         let wanted: Float = isWindingUp ? 0.35 + progress * 0.65 : monster.activity == .recovering ? 1 : monster.activity == .lunging ? 0.8 : 0
-        opening += (wanted - opening) * min(1, dt * 9)
+        opening.target = Double(wanted)
+        for path in [\MonsterEntity.opening, \.recoil, \.twist] { self[keyPath: path].step(Double(dt)) }
         punch *= exp(-9 * dt)
         let side = simd_cross(facing, [0, 1, 0])
         let flies = kind.traits.standing == nil
@@ -135,28 +154,49 @@ final class MonsterEntity {
         lean += (target - lean) * min(1, dt * 5)
         if monster.activity != .lunging { stride += (simd_length(velocity) * strideRate + 0.4) * dt }
 
-        let yaw = simd_quatf(angle: atan2(-facing.x, -facing.z), axis: [0, 1, 0])
-        root.position = position
-        root.orientation = yaw
+        // Turns its body towards the player instead of snapping.
+        let wantedHeading = atan2(-facing.x, -facing.z), old = heading ?? wantedHeading
+        let new = old + remainder(wantedHeading - old, 2 * .pi) * (1 - exp(-10 * dt))
+        heading = new
+        var spin: Float = 0, height: Float = 0
         var scale: Float = isElite ? 1.25 : 1
-        if monster.activity == .arriving { scale *= max(0.01, progress * progress * (3 - 2 * progress)) }
+        if monster.activity == .arriving {
+            // Squeezes out of the rift: machines spin, walkers drop to the floor.
+            let entry = Double(progress)
+            scale *= max(0.01, Float(Ease.overshoot(entry * 1.15 - 0.15)))
+            if flies { spin = (1 - Float(Ease.out(entry))) * 5 } else { height += (1 - Float(Ease.smooth(entry, 0.35, 0.9))) * 0.35 }
+        }
+        root.position = position
+        root.orientation = simd_quatf(angle: new + spin, axis: [0, 1, 0])
         if kind == .wisp { scale *= 1 + sin(time * 9) * 0.06 }
         content.scale = SIMD3(repeating: scale)
         // Towards the player is -Z in here.
-        var pitch = -lean.y, height: Float = 0
+        var pitch = -lean.y, roll = -lean.x + Float(twist.value)
         if flies, kind != .pylon {
             let up = context.camera.translation.y - position.y, away = max(0.5, simd_length(SIMD2(context.camera.translation.x - position.x, context.camera.translation.z - position.z)))
             pitch += atan2(up, away) * 0.7
         }
-        if kind == .brute { height = abs(sin(stride)) * 0.025 }
+        switch kind {
+        case .brute:
+            // Its weight shifts from foot to foot.
+            height += abs(sin(stride)) * 0.03
+            roll += sin(stride) * 0.05
+        case .crawler, .broodmother:
+            height += abs(sin(stride)) * (kind == .crawler ? 0.010 : 0.02)
+            roll += sin(stride * 0.5) * 0.03
+        case .spitter: scale *= 1 + sin(time * 2.1) * 0.02
+        default: break
+        }
         if monster.activity == .lunging { pitch += 0.5 - progress * 0.8 }
         if isWindingUp, kind == .crawler {
+            // Crouches and trembles before the leap.
             pitch -= progress * 0.25
             height -= progress * 0.05
+            roll += sin(time * 60) * 0.02 * progress
         }
-        let shake = punch * 0.03
-        content.position = [Float.random(in: -1...1) * shake * 0.4, height, punch * 0.06]
-        content.orientation = simd_quatf(angle: pitch + punch * 0.12, axis: [1, 0, 0]) * simd_quatf(angle: -lean.x, axis: [0, 0, 1])
+        let knock = Float(recoil.value)
+        content.position = [0, height, knock]
+        content.orientation = simd_quatf(angle: pitch + knock * 2.2, axis: [1, 0, 0]) * simd_quatf(angle: roll, axis: [0, 0, 1])
 
         animateParts(monster, time: time, facingShield: context.isBossShielded)
         setMood(context.isFrozen ? .frozen : punch > 0.45 ? .struck : isWindingUp && sin(progress * progress * 40) > 0 ? .alarmed : .calm)
@@ -178,6 +218,7 @@ final class MonsterEntity {
     }
 
     private func animateParts(_ monster: Monster, time: Float, facingShield: Bool) {
+        let opening = Float(opening.value)
         let x: SIMD3<Float> = [1, 0, 0], y: SIMD3<Float> = [0, 1, 0], z: SIMD3<Float> = [0, 0, 1]
         switch kind {
         case .drone:
@@ -249,6 +290,7 @@ final class MonsterEntity {
             case .alarmed: SpriteAtlas.Tint.red.color
             case .struck: UIColor.white
             case .frozen: SpriteAtlas.Tint.blue.color
+            case .off: UIColor(white: 0.05, alpha: 1)
             }
             Self.recolor(glow.entity, UnlitMaterial(color: color))
         }
@@ -268,17 +310,23 @@ final class MonsterEntity {
         shadow.scale = SIMD3(repeating: Float(monster.radius) * 3.6 * scale)
         shadow.components.set(OpacityComponent(opacity: max(0.15, 0.75 - height * 0.3)))
 
+        let share = Float(monster.fraction)
+        shownHealth += (share - shownHealth) * (1 - exp(-22 * context.dt))
+        lostHealth = max(shownHealth, lostHealth - context.dt * (lostHealth - shownHealth > 0.02 && punch < 0.25 ? 0.9 : 0))
         let showsBar = !kind.isBoss && monster.fraction < 0.995 && monster.activity != .arriving
         barBack.isEnabled = showsBar
         barFill.isEnabled = showsBar
+        barLoss.isEnabled = showsBar && lostHealth - shownHealth > 0.01
         if showsBar {
             let right = context.camera.rotation.act([1, 0, 0]), back = context.camera.rotation.act([0, 0, 1])
-            let center = position + [0, Float(monster.radius) * 1.25 + 0.08, 0], fill = Float(monster.fraction)
+            let center = position + [0, Float(monster.radius) * 1.25 + 0.08, 0]
             barBack.setPosition(center, relativeTo: nil)
             barBack.setOrientation(context.camera.rotation, relativeTo: nil)
-            barFill.setPosition(center + back * 0.004 - right * (0.125 * (1 - fill)), relativeTo: nil)
-            barFill.setOrientation(context.camera.rotation, relativeTo: nil)
-            barFill.scale.x = max(0.01, fill)
+            for (bar, fill, layer) in [(barLoss, lostHealth, Float(0.003)), (barFill, shownHealth, 0.006)] {
+                bar.setPosition(center + back * layer - right * (0.125 * (1 - fill)), relativeTo: nil)
+                bar.setOrientation(context.camera.rotation, relativeTo: nil)
+                bar.scale.x = max(0.01, fill)
+            }
         }
         if let shield {
             shield.isEnabled = context.isBossShielded
@@ -286,11 +334,89 @@ final class MonsterEntity {
         }
     }
 
-    /// Bosses shake themselves apart.
-    func tremble(_ strength: Float) {
-        content.position = SIMD3<Float>.random(in: -1...1) * 0.03 * strength
-        setMood(Int(strength * 30).isMultiple(of: 2) ? .struck : .alarmed)
-        barBack.isEnabled = false
+    private func hideExtras() {
+        for bar in [barBack, barFill, barLoss] { bar.isEnabled = false }
         shield?.isEnabled = false
+    }
+
+    /// Bosses shake themselves apart: sinking, tilting and flickering faster and faster.
+    func tremble(_ strength: Float, clock: Float) {
+        hideExtras()
+        let shake = 0.012 + 0.035 * strength
+        content.position = [sin(clock * 71) * shake, -0.35 * strength * strength + sin(clock * 53) * shake, sin(clock * 61) * shake]
+        content.orientation = simd_quatf(angle: 0.5 * strength * strength, axis: [1, 0, 0]) * simd_quatf(angle: sin(clock * 9) * 0.12 * (1 + strength), axis: [0, 0, 1])
+        setMood(sin(clock * (18 + 40 * strength)) > 0 ? .struck : .alarmed)
+    }
+
+    // MARK: Death
+
+    private struct Fall {
+        var velocity: SIMD3<Float>
+        var axis: SIMD3<Float>
+        var spin: Float
+        var angle: Float = 0
+        var age: Float = 0
+        var hasLanded = false
+    }
+
+    private var fall: Fall?
+    private var isMachine: Bool { [.drone, .brute, .mender, .pylon, .warden].contains(kind) }
+    private var fallTime: Float { isMachine ? 1.1 : 0.9 }
+
+    /// The rules have let go of it. From here it only falls.
+    func die(from camera: SIMD3<Float>) {
+        hideExtras()
+        punch = 1
+        setMood(.struck)
+        var away = position - camera
+        away.y = 0
+        let length = simd_length(away)
+        away = length > 0.01 ? away / length : [0, 0, -1]
+        let isHeavy = kind == .brute
+        fall = Fall(velocity: away * (isHeavy ? 0.5 : 1.5) + [0, isHeavy ? 0.4 : 1.5, 0],
+                    // Falls over backwards, a little to one side.
+                    axis: simd_normalize([away.z, .random(in: -0.35...0.35), -away.x]), spin: isHeavy ? 2.2 : isMachine ? .random(in: 5...9) : 5)
+    }
+
+    /// Returns false once it is gone. `onLanding` is called when it hits the floor for the first time.
+    func updateFall(dt: Float, floor: Float, onLanding: (SIMD3<Float>) -> Void) -> Bool {
+        guard var fall else { return false }
+        fall.age += dt
+        guard fall.age < fallTime else { return false }
+        let t = fall.age / fallTime, radius = Float(kind.traits.radius)
+        fall.velocity.y -= 9 * dt
+        position += fall.velocity * dt
+        let ground = floor + radius * 0.55
+        if position.y < ground {
+            position.y = ground
+            if !fall.hasLanded, fall.velocity.y < -0.8 {
+                fall.hasLanded = true
+                onLanding([position.x, floor + 0.02, position.z])
+            }
+            fall.velocity *= [0.55, -0.25, 0.55]
+            fall.spin *= 0.35
+        }
+        // Creatures come to lie on their backs and stay there.
+        let limit: Float = isMachine && kind != .brute ? .greatestFiniteMagnitude : kind == .brute ? .pi / 2 : .pi
+        fall.angle = min(limit, fall.angle + fall.spin * dt)
+        self.fall = fall
+        root.position = position
+        root.orientation = simd_quatf(angle: fall.angle, axis: fall.axis) * simd_quatf(angle: heading ?? 0, axis: [0, 1, 0])
+        shadow.isEnabled = false
+        if !isMachine { curlUp(Float(Ease.out(Double(t) * 1.6))) }
+        // White flash, then dying embers.
+        setMood(t < 0.12 ? .struck : sin(fall.age * 55) > t * 1.6 - 0.8 ? .calm : .off)
+        content.components.set(OpacityComponent(opacity: 1 - Float(Ease.smooth(Double(t), 0.6, 1))))
+        return true
+    }
+
+    private func curlUp(_ amount: Float) {
+        let count = kind == .crawler ? 6 : 0
+        for i in 0..<count {
+            guard let part = parts["Leg\(i)"] else { continue }
+            let side: Float = i >= count / 2 ? 1 : -1
+            part.entity.setOrientation(simd_quatf(angle: 1.1 * side * amount, axis: [0, 0, 1]) * part.rest, relativeTo: content)
+        }
+        content.scale = SIMD3(repeating: (isElite ? 1.25 : 1) * (1 - 0.25 * amount))
     }
 }

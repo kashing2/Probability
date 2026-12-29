@@ -9,7 +9,9 @@ final class RaidStage {
         let kind: RaidProjectile.Kind
         let root: Entity
         let halo: ModelEntity
+        let tail: ModelEntity
         var trail: Float = 0
+        var age: Float = 0
     }
 
     private let root = AnchorEntity(world: SIMD3<Float>.zero)
@@ -17,7 +19,9 @@ final class RaidStage {
     private var monsters: [Int: MonsterEntity] = [:]
     private var shots: [Int: Shot] = [:]
     /// Bosses take a moment to fall apart.
-    private var falling: (entity: MonsterEntity, age: Float)?
+    private var falling: (entity: MonsterEntity, age: Float, nextBlast: Float)?
+    /// Dead, but still tumbling.
+    private var bodies: [MonsterEntity] = []
     /// Stands still while the enemies are frozen.
     private var clock: Float = 0
 
@@ -33,8 +37,13 @@ final class RaidStage {
 
     func clear() {
         monsters.values.forEach { $0.root.removeFromParent() }
-        shots.values.forEach { $0.root.removeFromParent() }
+        for shot in shots.values {
+            shot.root.removeFromParent()
+            shot.tail.removeFromParent()
+        }
         falling?.entity.root.removeFromParent()
+        bodies.forEach { $0.root.removeFromParent() }
+        bodies = []
         monsters = [:]
         shots = [:]
         falling = nil
@@ -58,8 +67,32 @@ final class RaidStage {
             monsters[id] = nil
         }
         updateShots(session.projectiles, dt: dt)
-        scene.effects.show(connections(session))
+        scene.effects.show(connections(session), dt: dt)
+        updateRemains(dt)
+    }
+
+    /// Everything that no longer takes part. Goes on while the player picks an upgrade.
+    func updateRemains(_ dt: Float) {
+        let floor = Float(scene.floorHeight ?? 0)
+        bodies.removeAll { body in
+            let isVisible = body.updateFall(dt: dt, floor: floor) { point in
+                scene.effects.puff(at: point, size: 0.22, opacity: 0.3)
+                scene.effects.impact(at: point, strength: 0.5)
+            }
+            if !isVisible { body.root.removeFromParent() }
+            return !isVisible
+        }
         updateFall(dt)
+    }
+
+    private func leaveBody(of kind: MonsterKind, at point: SIMD3<Float>) {
+        // The event has no number, but nothing else of this kind stands in the same place.
+        guard let entry = monsters.filter({ $0.value.kind == kind }).min(by: { simd_length($0.value.position - point) < simd_length($1.value.position - point) }),
+              simd_length(entry.value.position - point) < 0.5 else { return }
+        monsters[entry.key] = nil
+        entry.value.die(from: scene.cameraTransform.translation)
+        bodies.append(entry.value)
+        if bodies.count > 6 { bodies.removeFirst().root.removeFromParent() }
     }
 
     private func entity(for monster: Monster) -> MonsterEntity {
@@ -90,18 +123,24 @@ final class RaidStage {
             seen.insert(p.id)
             var shot = shots[p.id] ?? makeShot(p)
             let position = SIMD3<Float>(p.position)
+            shot.age += dt
+            // Swells as it leaves the muzzle.
+            let grown = Float(Ease.overshoot(Double(shot.age / 0.18)))
             shot.root.position = position
             shot.halo.setOrientation(scene.cameraTransform.rotation, relativeTo: nil)
-            shot.halo.scale = SIMD3(repeating: Float(p.radius) * (5.5 + sin(clock * 20) * 0.8))
+            shot.halo.scale = SIMD3(repeating: Float(p.radius) * (5.5 + sin(clock * 20) * 0.8) * max(0.1, grown))
+            let velocity = SIMD3<Float>(p.velocity)
+            scene.effects.stretch(shot.tail, from: position - velocity * min(shot.age, p.kind == .heavy ? 0.22 : 0.12), to: position, width: Float(p.radius) * 3.4)
             shot.trail += dt
             if shot.trail > 0.05 {
                 shot.trail = 0
-                scene.effects.mote(at: position, Self.tint(p.kind), size: Float(p.radius) * 2.4, life: p.kind == .heavy ? 0.5 : 0.3)
+                scene.effects.mote(at: position + .random(in: -1...1) * Float(p.radius) * 0.5, Self.tint(p.kind), size: Float(p.radius) * 2, life: p.kind == .heavy ? 0.55 : 0.35)
             }
             shots[p.id] = shot
         }
         for (id, shot) in shots where !seen.contains(id) {
             shot.root.removeFromParent()
+            shot.tail.removeFromParent()
             shots[id] = nil
         }
     }
@@ -122,25 +161,30 @@ final class RaidStage {
         holder.addChild(core)
         holder.addChild(halo)
         root.addChild(holder)
-        return Shot(kind: p.kind, root: holder, halo: halo)
+        let tail = ModelEntity(mesh: Self.plane, materials: [SpriteAtlas.material(.streak, Self.tint(p.kind))])
+        root.addChild(tail)
+        return Shot(kind: p.kind, root: holder, halo: halo, tail: tail)
     }
 
     private func updateFall(_ dt: Float) {
         guard var fall = falling else { return }
-        let before = fall.age
         fall.age += dt
-        let at = fall.entity.position, reach = Float(fall.entity.kind.traits.radius)
-        fall.entity.tremble(fall.age / Self.fall)
-        // A blast every fifth of a second, then the big one.
-        if Int(before * 5) != Int(fall.age * 5) {
-            scene.effects.explosion(at: at + SIMD3<Float>.random(in: -reach...reach) * 0.7, radius: 0.35, MonsterEntity.tint(fall.entity.kind), scraps: 3)
+        let fx = scene.effects, kind = fall.entity.kind, at = fall.entity.position, reach = Float(kind.traits.radius), t = fall.age / Self.fall
+        fall.entity.tremble(min(1, t), clock: fall.age)
+        // Blasts and rays of light, faster and faster, then the big one.
+        if fall.age >= fall.nextBlast {
+            fall.nextBlast = fall.age + 0.26 - 0.17 * min(1, t)
+            let way = simd_normalize(SIMD3<Float>.random(in: -1...1) + [0, 0.01, 0])
+            fx.explosion(at: at + way * reach * 0.8, radius: 0.22 + 0.16 * t, MonsterEntity.tint(kind), scraps: 3)
+            fx.beam(from: at, to: at + way * (0.8 + 1.4 * t), .hot, width: 0.16, life: 0.34)
         }
         falling = fall
         guard fall.age >= Self.fall else { return }
-        scene.effects.explosion(at: at, radius: 1.5, MonsterEntity.tint(fall.entity.kind), scraps: 14)
-        scene.effects.dissolve(at: at, radius: 1, .gold)
-        scene.effects.ring(at: at, .blue, size: 5, life: 0.8)
-        scene.effects.coins(at: at, count: 8)
+        fx.explosion(at: at, radius: 1.5, MonsterEntity.tint(kind), scraps: 18)
+        fx.dissolve(at: at, radius: 1.1, .gold)
+        fx.ring(at: at, .hot, size: 3.4, life: 0.4)
+        fx.ring(at: at, .blue, size: 6, life: 0.8, delay: 0.1)
+        fx.coins(at: at, count: 8)
         fall.entity.root.removeFromParent()
         falling = nil
     }
@@ -151,9 +195,10 @@ final class RaidStage {
         let fx = scene.effects
         switch event {
         case .arrived(_, let kind, let at):
-            fx.rift(at: SIMD3(at), size: Float(kind.traits.radius) * 1.8 + 0.1)
+            fx.rift(at: SIMD3(at), size: Float(kind.traits.radius) * 1.8 + 0.1, life: kind.isBoss ? 2.2 : 1.1)
         case .fired(let kind, let from):
-            fx.ring(at: SIMD3(from), Self.tint(kind), size: kind == .heavy ? 0.7 : 0.3, life: 0.22)
+            fx.ring(at: SIMD3(from), Self.tint(kind), size: kind == .heavy ? 0.8 : 0.35, life: 0.24)
+            fx.mote(at: SIMD3(from), .hot, size: kind == .heavy ? 0.5 : 0.24, life: 0.12)
         case .hit(let id, let at, _, let isWeak):
             monsters[id]?.strike(isWeakPoint: isWeak)
             if isWeak { fx.ring(at: SIMD3(at), .gold, size: 0.35, life: 0.2) }
@@ -166,12 +211,14 @@ final class RaidStage {
                 // Taken over before the next frame would remove it.
                 if let entry = monsters.first(where: { $0.value.kind == kind }) {
                     monsters[entry.key] = nil
-                    falling = (entry.value, 0)
+                    falling = (entry.value, 0, 0)
                 }
                 return
             }
             let isMachine = [.drone, .brute, .mender, .pylon].contains(kind)
-            fx.explosion(at: point, radius: radius * (isMachine ? 1.5 : 1.1), MonsterEntity.tint(kind), scraps: isMachine ? 7 : 0)
+            // A wisp is all light; the others leave a body.
+            if kind != .wisp { leaveBody(of: kind, at: point) }
+            fx.explosion(at: point, radius: radius * (isMachine ? 1.3 : 1), MonsterEntity.tint(kind), scraps: isMachine ? 7 : 0, isLiving: !isMachine)
             if !isMachine { fx.dissolve(at: point, radius: radius * 1.6, .green) }
             fx.coins(at: point, count: coins)
         case .explosion(let at, let radius):
@@ -201,9 +248,15 @@ final class RaidStage {
         case .cloak: .violet
         }
         let ahead = scene.cameraTransform.translation + scene.cameraTransform.rotation.act([0, -0.1, -1.4])
-        scene.effects.ring(at: ahead, tint, size: 4.5, life: 0.6)
+        // Two waves run out from the player.
+        scene.effects.ring(at: ahead, tint, size: 4.5, life: 0.55)
+        scene.effects.ring(at: ahead, tint, size: 3, life: 0.5, delay: 0.12)
         if skill == .jammer || skill == .radar {
-            for monster in monsters.values { scene.effects.ring(at: monster.position, tint, size: Float(monster.kind.traits.radius) * 5, life: 0.5) }
+            for monster in monsters.values {
+                // Reaches the far ones later.
+                let away = simd_length(monster.position - scene.cameraTransform.translation)
+                scene.effects.ring(at: monster.position, tint, size: Float(monster.kind.traits.radius) * 5, life: 0.5, delay: away * 0.06)
+            }
         }
     }
 }

@@ -29,7 +29,7 @@ struct TrainingView: View {
         SightView(scene: c.scene, weapon: c.weapon, settings: app.settings, isActive: c.isFiring) {
             if app.settings.showsSkeleton { SkeletonOverlay(scene: c.scene) }
         }
-        HitMarkerView(feedback: c.feedback).ignoresSafeArea()
+        HitMarkerView(feedback: c.feedback, count: c.feedbackCount).ignoresSafeArea()
 
         VStack(spacing: ui(6)) {
             HStack(alignment: .top) {
@@ -114,6 +114,8 @@ struct TrainingSummary: View {
 /// Centred dialog over the camera picture.
 struct ModalPanel<Content: View>: View {
     let title: String
+    @State private var isIn = false
+    @Environment(AppModel.self) private var app
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -124,6 +126,9 @@ struct ModalPanel<Content: View>: View {
                 content
             }
             .padding(ui(24)).frame(maxWidth: ui(480)).panel(opacity: 0.94, cut: 16)
+            .scaleEffect(isIn || app.settings.reducedMotion ? 1 : 0.93)
         }
+        .opacity(isIn ? 1 : 0)
+        .onAppear { withAnimation(.settle) { isIn = true } }
     }
 }

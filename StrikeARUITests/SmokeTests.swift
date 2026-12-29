@@ -131,6 +131,22 @@ final class SmokeTests: XCTestCase {
         }
     }
 
+    /// Slow motion, for looking at the effects afterwards. Proves only that they run.
+    func testMotionOfEnemiesAndEffects() {
+        for (name, extra) in [("Motion wave", []), ("Motion boss", ["-bossWave"])] {
+            app.terminate()
+            app.launchArguments = ["-uiTest", "-showMotion"] + extra
+            app.launch()
+            tap("SOLO RAID")
+            tap("START RAID")
+            tap("BEGIN", timeout: 60)
+            for i in 10..<30 {
+                capture("\(name) \(i)")
+                Thread.sleep(forTimeInterval: 0.35)
+            }
+        }
+    }
+
     func testArmoryModsSkillsAndPaint() {
         tap("LOADOUT")
         tap("MODS")

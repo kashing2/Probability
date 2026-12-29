@@ -31,6 +31,9 @@ struct WeaponShowcase: UIViewRepresentable {
         private var clock: Float = 0
         private var isDragging = false
         private var reducedMotion = false
+        /// 1 right after something changed, settling to 0.
+        private var reveal = DampedSpring(stiffness: 120, damping: 14)
+        private var size: Float = 1
 
         func makeView() -> ARView {
             #if targetEnvironment(simulator)
@@ -68,8 +71,12 @@ struct WeaponShowcase: UIViewRepresentable {
 
         func show(_ weapon: WeaponID, fitting: Fitting, finish: WeaponFinish, reducedMotion: Bool) {
             self.reducedMotion = reducedMotion
+            if weapon == current, look.fitting != fitting || look.finish != finish {
+                models[weapon]?.dress(fitting, finish: finish)
+                // A short nudge shows that the new part has clicked on.
+                if !reducedMotion { reveal.velocity += 1.6 }
+            }
             look = (fitting, finish)
-            if weapon == current { models[weapon]?.dress(fitting, finish: finish) }
             guard weapon != current else { return }
             current = weapon
             Task {
@@ -85,7 +92,9 @@ struct WeaponShowcase: UIViewRepresentable {
                 let bounds = model.root.visualBounds(relativeTo: model.root)
                 model.root.position = -bounds.center
                 pivot.addChild(model.root)
-                pivot.scale = SIMD3(repeating: min(1.6, 0.5 / max(0.1, bounds.extents.z)))
+                size = min(1.6, 0.5 / max(0.1, bounds.extents.z))
+                pivot.scale = SIMD3(repeating: size)
+                if !reducedMotion { reveal.value = 1 }
             }
         }
 
@@ -101,7 +110,10 @@ struct WeaponShowcase: UIViewRepresentable {
                 yaw += (spin + (reducedMotion ? 0 : 0.12)) * dt
                 pitch += (0.08 - pitch) * min(1, dt * 1.5)
             }
-            pivot.orientation = simd_quatf(angle: pitch, axis: [1, 0, 0]) * simd_quatf(angle: yaw, axis: [0, 1, 0])
+            reveal.step(Double(dt))
+            let turn = Float(reveal.value)
+            pivot.scale = SIMD3(repeating: size * (1 - 0.22 * turn))
+            pivot.orientation = simd_quatf(angle: pitch, axis: [1, 0, 0]) * simd_quatf(angle: yaw - 1.1 * turn, axis: [0, 1, 0])
             if !reducedMotion { pivot.position.y = 1.3 + sin(clock * 0.8) * 0.006 }
         }
 

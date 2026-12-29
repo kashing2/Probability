@@ -24,6 +24,7 @@ struct ReticleView: View {
                     }
                     .stroke(lineWidth: ui(2)).frame(width: ui(8), height: ui(8)).offset(x: ui(-22), y: ui(-22)).rotationEffect(.degrees(Double(i) * 90))
                 }
+                .transition(.scale(scale: 1.5).combined(with: .opacity))
             }
             switch style {
             case .cross:
@@ -53,8 +54,10 @@ struct ReticleView: View {
         }
         .foregroundStyle(target ?? color)
         .shadow(color: .black.opacity(0.8), radius: ui(1))
-        .animation(.easeOut(duration: 0.08), value: isActive)
-        .animation(.easeOut(duration: 0.08), value: spread)
+        // Opens at once and closes a little slower.
+        .animation(isActive ? .easeOut(duration: 0.05) : .spring(duration: 0.3, bounce: 0.25), value: isActive)
+        .animation(.easeOut(duration: 0.12), value: spread)
+        .animation(.easeOut(duration: 0.1), value: target != nil)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -81,6 +84,19 @@ enum ShotFeedback: Equatable {
 
 struct HitMarkerView: View {
     let feedback: ShotFeedback?
+    /// Changes with every mark, so it jumps again for equal hits.
+    let count: Int
+
+    var body: some View { HitMark(feedback: feedback).id(count) }
+}
+
+private struct HitMark: View {
+    let feedback: ShotFeedback?
+    /// 1 when it lands, falling to 0.
+    @State private var impact: CGFloat = 1
+    /// 0...1, carries the number away.
+    @State private var rise: CGFloat = 0
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         ZStack {
@@ -88,13 +104,13 @@ struct HitMarkerView: View {
             case .pending: cross(Palette.muted.opacity(0.7), 12, 1.5)
             case .confirmed(let damage):
                 cross(Palette.warmWhite, 16, 2.5)
-                Text("\(damage)").font(.numeric(17)).foregroundStyle(Palette.warmWhite).offset(x: ui(38), y: ui(-22))
+                Text("\(damage)").font(.numeric(17)).foregroundStyle(Palette.warmWhite).offset(x: ui(38), y: ui(-20 - 12 * rise)).scaleEffect(1 + impact * 0.25)
             case .weakPoint(let damage):
                 cross(Palette.amber, 17, 3.5)
-                Text("\(damage)").font(.numeric(23)).foregroundStyle(Palette.amber).offset(x: ui(42), y: ui(-24))
+                Text("\(damage)").font(.numeric(23)).foregroundStyle(Palette.amber).offset(x: ui(42), y: ui(-22 - 16 * rise)).scaleEffect(1 + impact * 0.5)
             case .eliminated:
                 cross(Palette.damage, 21, 3.5)
-                Text("ELIMINATED").font(.display(20)).foregroundStyle(Palette.damage).offset(y: ui(52))
+                Text("ELIMINATED").font(.display(20)).foregroundStyle(Palette.damage).scaleEffect(1 + impact * 0.35).offset(y: ui(52))
             case .blocked(let reason): Text(reason).font(.label(13, weight: .bold)).foregroundStyle(Palette.muted).offset(y: ui(46))
             case .trackingUnavailable: Text("NO TRACKING").font(.label(13, weight: .bold)).foregroundStyle(Palette.amber).offset(y: ui(46))
             case nil: EmptyView()
@@ -102,11 +118,19 @@ struct HitMarkerView: View {
         }
         .shadow(color: .black.opacity(0.7), radius: ui(2))
         .allowsHitTesting(false)
+        .onAppear {
+            guard !app.settings.reducedMotion else {
+                impact = 0
+                return
+            }
+            withAnimation(.snap) { impact = 0 }
+            withAnimation(.easeOut(duration: 0.5)) { rise = 1 }
+        }
     }
 
     private func cross(_ color: Color, _ radius: CGFloat, _ width: CGFloat) -> some View {
         ForEach(0..<4, id: \.self) { i in
-            Capsule().fill(color).frame(width: ui(width), height: ui(9)).offset(y: ui(-radius)).rotationEffect(.degrees(45 + Double(i) * 90))
+            Capsule().fill(color).frame(width: ui(width), height: ui(9 + impact * 5)).offset(y: ui(-radius - impact * 11)).rotationEffect(.degrees(45 + Double(i) * 90))
         }
     }
 }
@@ -121,11 +145,10 @@ struct HealthBar: View {
 
     var body: some View {
         HStack(spacing: ui(10)) {
-            Text("\(health)").font(.numeric(26)).foregroundStyle(isLow ? Palette.damage : Palette.warmWhite).frame(width: ui(46), alignment: .trailing)
+            Text("\(health)").font(.numeric(26)).contentTransition(.numericText()).pops(health).foregroundStyle(isLow ? Palette.damage : Palette.warmWhite).frame(width: ui(46), alignment: .trailing)
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
-                    Rectangle().fill(Palette.obsidian.opacity(0.6))
-                    Rectangle().fill(isLow ? Palette.damage : Palette.warmWhite).frame(width: proxy.size.width * fraction)
+                    TrailBar(fraction: fraction, tint: isLow ? Palette.damage : Palette.warmWhite)
                     HStack(spacing: 0) {
                         ForEach(1..<4, id: \.self) { _ in
                             Spacer()
@@ -141,6 +164,7 @@ struct HealthBar: View {
             }
             .frame(width: ui(170), height: ui(9))
             .animation(.easeOut(duration: 0.2), value: health)
+            .animation(.snap, value: shield)
             if shield > 0 { Text("+\(shield)").font(.numeric(17)).foregroundStyle(Palette.friendly) }
         }
         .accessibilityElement()
@@ -166,8 +190,8 @@ struct AmmoView: View {
                 else if display.isLow { Text("LOW").font(.label(12, weight: .bold)).foregroundStyle(Palette.amber) }
             }
             HStack(alignment: .firstTextBaseline, spacing: ui(5)) {
-                Text("\(display.ammo.magazine)").font(.numeric(38)).foregroundStyle(tint).contentTransition(.numericText())
-                    .accessibilityIdentifier("AMMO")
+                Text("\(display.ammo.magazine)").font(.numeric(38)).foregroundStyle(tint).contentTransition(.numericText(countsDown: true))
+                    .animation(.easeOut(duration: 0.1), value: display.ammo.magazine).accessibilityIdentifier("AMMO")
                 Text(display.isOvercharged ? "FREE" : "/ \(display.weapon.infiniteReserve ? "∞" : String(display.ammo.reserve))").font(.numeric(18)).foregroundStyle(Palette.muted)
             }
             if let heat = display.heat {
@@ -175,7 +199,7 @@ struct AmmoView: View {
                     Text("HEAT").font(.label(10, weight: .bold)).foregroundStyle(Palette.muted)
                     ZStack(alignment: .leading) {
                         Rectangle().fill(Palette.obsidian.opacity(0.6))
-                        Rectangle().fill(heat > 0.75 ? Palette.damage : Palette.amber).frame(width: ui(96 * heat))
+                        Rectangle().fill(heat > 0.75 ? Palette.damage : Palette.amber).frame(width: ui(96 * heat)).animation(.linear(duration: 0.08), value: heat)
                     }
                     .frame(width: ui(96), height: ui(5))
                 }
@@ -197,10 +221,12 @@ struct TriggerButton: View {
         ZStack {
             Circle().fill(Palette.damage.opacity(isPressed ? 0.75 : 0.42))
             Circle().strokeBorder(Palette.warmWhite.opacity(0.85), lineWidth: ui(2))
-            GameIconView(icon: .fire).padding(ui(20))
+            GameIconView(icon: .fire).padding(ui(20)).scaleEffect(isPressed ? 0.86 : 1)
         }
         .frame(width: ui(84), height: ui(84))
-        .scaleEffect(isPressed ? 0.94 : 1)
+        .scaleEffect(isPressed ? 0.92 : 1)
+        // Down at once, back with a little spring.
+        .animation(isPressed ? .easeOut(duration: 0.04) : .snap, value: isPressed)
         // Larger than the button, so a thumb that slips a little still fires.
         .overlay {
             PressArea(label: "Fire") {
@@ -212,6 +238,13 @@ struct TriggerButton: View {
             }
             .padding(ui(-16))
         }
+    }
+}
+
+private struct RoundButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.scaleEffect(configuration.isPressed ? 0.88 : 1)
+            .animation(configuration.isPressed ? .easeOut(duration: 0.04) : .snap, value: configuration.isPressed)
     }
 }
 
@@ -230,13 +263,15 @@ struct HUDButton: View {
                 Circle().strokeBorder(Palette.warmWhite.opacity(0.6), lineWidth: ui(1.5))
                 if let progress {
                     Circle().trim(from: 0, to: progress).stroke(Palette.amber, lineWidth: ui(4)).rotationEffect(.degrees(-90)).padding(ui(2))
+                        .animation(.linear(duration: 0.06), value: progress)
                 }
                 GameIconView(icon: icon).padding(ui(15)).foregroundStyle(isActive ? Palette.obsidian : Palette.warmWhite)
             }
             .frame(width: ui(58), height: ui(58))
             .contentShape(Circle())
+            .animation(.easeOut(duration: 0.12), value: isActive)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RoundButtonStyle())
         .accessibilityLabel(label)
         .accessibilityIdentifier(label.uppercased())
     }
@@ -263,8 +298,11 @@ struct SkillButton: View {
                 GameIconView(icon: skill.icon).padding(ui(18)).foregroundStyle(isReady ? Palette.obsidian : Palette.warmWhite.opacity(active == nil ? 0.55 : 1))
             }
             .frame(width: ui(66), height: ui(66)).contentShape(Circle())
+            .background { ReadyPulse(trigger: isReady, color: Palette.friendly) }
+            .pops(isReady)
+            .animation(.easeOut(duration: 0.15), value: isReady)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RoundButtonStyle())
         .accessibilityLabel(skill.name)
         .accessibilityValue(isReady ? "Ready" : active == nil ? "\(Int(charge * 100)) percent" : "In use")
         .accessibilityIdentifier("SKILL")

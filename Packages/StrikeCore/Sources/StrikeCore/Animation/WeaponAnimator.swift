@@ -88,7 +88,13 @@ public struct WeaponAnimator: Sendable {
     private var yaw: DampedSpring
     private var swayX = DampedSpring(stiffness: 90, damping: 15)
     private var swayY = DampedSpring(stiffness: 90, damping: 15)
-    private var lowered = DampedSpring(value: 1, target: 1, stiffness: 130, damping: 21)
+    /// Comes up a touch too far and settles.
+    private var lowered = DampedSpring(value: 1, target: 1, stiffness: 150, damping: 17)
+    /// Short knocks: parts locking into place, hits, blasts nearby.
+    private var jolt = DampedSpring(stiffness: 420, damping: 20)
+    private var joltTurn = DampedSpring(stiffness: 260, damping: 15)
+    private var kickRoll = DampedSpring(stiffness: 240, damping: 16)
+    private var reloadProgress = 0.0
     /// Tilted for loading round by round, and pushed by every round.
     private var loading = DampedSpring(stiffness: 120, damping: 20)
     private var sinceShot = Double.infinity
@@ -118,11 +124,19 @@ public struct WeaponAnimator: Sendable {
         kickUp.velocity += r.kickUp * gain
         pitch.velocity += r.pitch * .pi / 180 * gain
         yaw.velocity += r.yawJitter * .pi / 180 * gain * jitterSign
+        kickRoll.velocity += r.yawJitter * .pi / 180 * 26 * jitterSign * scale
         jitterSign = -jitterSign
         // Worked by hand a moment later instead.
         if definition.isManuallyCycled != true { bolt = 1 }
         glow = 1
         sinceShot = 0
+    }
+
+    /// Shakes the weapon once. `strength` 1 is a solid hit; the sign picks the side.
+    public mutating func knock(_ strength: Double, reducedMotion: Bool) {
+        let scale = reducedMotion ? 0.25 : 1
+        jolt.velocity -= min(1.5, abs(strength)) * 0.55 * scale
+        joltTurn.velocity += min(1.5, max(-1.5, strength)) * 2.4 * scale
     }
 
     public mutating func update(_ input: Input, now: TimeInterval, dt: Double) -> ViewModelPose {
@@ -148,7 +162,7 @@ public struct WeaponAnimator: Sendable {
         let motion = input.reducedMotion ? 0.25 : input.swayScale
         swayX.target = clamp(-input.cameraYawRate * 0.012, 0.03) * motion
         swayY.target = clamp(-input.cameraPitchRate * 0.010, 0.025) * motion
-        for path in [\WeaponAnimator.kickBack, \.kickUp, \.pitch, \.yaw, \.swayX, \.swayY, \.lowered, \.loading] {
+        for path in [\WeaponAnimator.kickBack, \.kickUp, \.pitch, \.yaw, \.swayX, \.swayY, \.lowered, \.loading, \.jolt, \.joltTurn, \.kickRoll] {
             self[keyPath: path].step(dt)
         }
 
@@ -162,11 +176,12 @@ public struct WeaponAnimator: Sendable {
         // slightly low, so the reticle area stays clear.
         pose.position = hip + (aimPosition - hip) * aimed
         pose.position = pose.position + Vec3(swayX.value + breathX,
-                                             swayY.value + breathY + kickUp.value - lowered.value * Self.loweredDrop,
+                                             swayY.value + breathY + kickUp.value + jolt.value - lowered.value * Self.loweredDrop,
                                              kickBack.value)
         pose.pitch = Self.hipPitch * (1 - aimed) + pitch.value * (1 - aimed * 0.4) - lowered.value * 0.7 + swayY.value * 1.5
         pose.yaw = Self.hipYaw * (1 - aimed) + yaw.value + swayX.value * 1.5
-        pose.roll = -swayX.value * 2.5
+        // Turned on its side on the way up, and tipped a little while moving to the eye.
+        pose.roll = -swayX.value * 2.5 + kickRoll.value + joltTurn.value + lowered.value * 0.35 + sin(aimed * .pi) * 0.07 * (input.reducedMotion ? 0 : 1)
         pose.boltTravel = sin(bolt * .pi)
         pose.muzzleGlow = glow
         pose.aim = aimed
@@ -184,7 +199,7 @@ public struct WeaponAnimator: Sendable {
         if definition.loadsSingly == true {
             applyLoading(to: &pose, state: input.state)
         } else {
-            applyReload(to: &pose, state: input.state, now: now)
+            applyReload(to: &pose, state: input.state, now: now, reducedMotion: input.reducedMotion)
         }
         return pose
     }
@@ -207,28 +222,34 @@ public struct WeaponAnimator: Sendable {
     }
 
     /// 0-25% magazine out, 25-55% hidden, 55-80% new magazine in, 80-100% bolt and settle.
-    private func applyReload(to pose: inout ViewModelPose, state: WeaponState, now: TimeInterval) {
-        guard case .reloading(let started, let until) = state, until > started else { return }
+    private mutating func applyReload(to pose: inout ViewModelPose, state: WeaponState, now: TimeInterval, reducedMotion: Bool) {
+        guard case .reloading(let started, let until) = state, until > started else {
+            reloadProgress = 0
+            return
+        }
         let t = min(1, max(0, (now - started) / (until - started)))
+        // The hand is felt when the magazine comes free, locks in, and when the bolt runs home.
+        for (moment, strength) in [(0.10, 0.35), (0.76, -0.9), (0.93, 0.55)] where reloadProgress < moment && t >= moment {
+            knock(strength, reducedMotion: reducedMotion)
+        }
+        reloadProgress = t
         let tilt = smooth(t, 0, 0.18) * (1 - smooth(t, 0.8, 1))
         pose.roll += tilt * 0.42
         pose.pitch += tilt * 0.22
         pose.position = pose.position + Vec3(-0.02, 0.025, 0.02) * tilt
         if t < 0.25 {
-            pose.magazineDrop = smooth(t, 0.08, 0.25)
+            // Falls out instead of being carried.
+            pose.magazineDrop = Ease.into(smooth(t, 0.08, 0.25))
         } else if t < 0.55 {
             pose.magazineDrop = 1
             pose.isMagazineVisible = false
         } else {
-            pose.magazineDrop = 1 - smooth(t, 0.55, 0.78)
+            pose.magazineDrop = 1 - Ease.out((t - 0.55) / 0.21)
         }
         if t > 0.82 { pose.boltTravel = max(pose.boltTravel, sin(smooth(t, 0.82, 0.98) * .pi)) }
     }
 
-    private func smooth(_ x: Double, _ a: Double, _ b: Double) -> Double {
-        let t = min(1, max(0, (x - a) / (b - a)))
-        return t * t * (3 - 2 * t)
-    }
+    private func smooth(_ x: Double, _ a: Double, _ b: Double) -> Double { Ease.smooth(x, a, b) }
 
     private func clamp(_ v: Double, _ limit: Double) -> Double { min(limit, max(-limit, v)) }
 }

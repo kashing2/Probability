@@ -112,6 +112,9 @@ final class WeaponController {
 
     func refill() { machine.refill() }
 
+    /// Hits and blasts nearby shake the weapon. Never the aim.
+    func knock(_ strength: Double) { animator.knock(strength, reducedMotion: settings.reducedMotion) }
+
     // MARK: Frame
 
     func update(_ frame: GameScene.Frame) {

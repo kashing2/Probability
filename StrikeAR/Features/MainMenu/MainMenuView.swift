@@ -34,18 +34,20 @@ struct MainMenuView: View {
                 LogoMark().fill(Palette.warmWhite).frame(width: ui(34), height: ui(34))
                 Text("STRIKE \(Text("AR").foregroundStyle(Palette.amber))").font(.display(30, weight: .black)).tracking(ui(2))
             }
-            .padding(.bottom, ui(4))
+            .padding(.bottom, ui(4)).entrance(0, x: -26)
             TacticalButton("CREATE ROOM", icon: .host, role: .primary, height: 56) {
                 app.enter(.hosting(profile: app.profile))
             }
-            TacticalButton("JOIN ROOM", icon: .join, height: 46) { app.route = .join }
-            TacticalButton("SOLO RAID", icon: .raid, height: 46) { app.route = .raid }
-            TacticalButton("TRAINING", icon: .target, height: 46) { app.route = .training }
+            .entrance(1, x: -26)
+            TacticalButton("JOIN ROOM", icon: .join, height: 46) { app.route = .join }.entrance(2, x: -26)
+            TacticalButton("SOLO RAID", icon: .raid, height: 46) { app.route = .raid }.entrance(3, x: -26)
+            TacticalButton("TRAINING", icon: .target, height: 46) { app.route = .training }.entrance(4, x: -26)
             Spacer(minLength: 0)
             HStack(spacing: ui(9)) {
                 TacticalButton("LOADOUT", icon: .loadout, role: .quiet) { app.route = .loadout }
                 TacticalButton("SETTINGS", icon: .settings, role: .quiet) { app.route = .settings }
             }
+            .entrance(5, x: -26)
         }
     }
 
@@ -62,7 +64,7 @@ struct MainMenuView: View {
                 LevelBadge(level: career.level).padding(.vertical, ui(4))
                 TacticalButton("CAREER", icon: .star, role: .quiet, height: 40) { app.route = .career }
             }
-            .padding(ui(14)).panel(opacity: 0.7)
+            .padding(ui(14)).panel(opacity: 0.7).entrance(2, x: 26)
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: ui(2)) {
                 Text(weapon.name).font(.display(34, weight: .black))
@@ -71,6 +73,7 @@ struct MainMenuView: View {
                     .contentShape(Rectangle()).onTapGesture(perform: revealDeveloperMenu)
                     .accessibilityIdentifier("VERSION")
             }
+            .entrance(4, x: 26)
         }
     }
 

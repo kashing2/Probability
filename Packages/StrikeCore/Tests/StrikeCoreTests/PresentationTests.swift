@@ -238,3 +238,48 @@ final class WeaponCharacterAnimationTests: XCTestCase {
         XCTAssertLessThan(abs(breach.last?.roll ?? 1), 0.05)
     }
 }
+
+final class MotionTests: XCTestCase {
+    func testCurvesStartAtZeroAndEndAtOne() {
+        for curve in [Ease.smooth(_:), Ease.out, Ease.into, Ease.overshoot] {
+            XCTAssertEqual(curve(-1), 0, accuracy: 1e-9)
+            XCTAssertEqual(curve(0), 0, accuracy: 1e-9)
+            XCTAssertEqual(curve(1), 1, accuracy: 1e-9)
+            XCTAssertEqual(curve(2), 1, accuracy: 1e-9)
+        }
+        let peak = stride(from: 0, through: 1, by: 0.01).map { Ease.overshoot($0) }.max() ?? 0
+        XCTAssertTrue((1.03...1.2).contains(peak), "\(peak)")
+        XCTAssertEqual(Ease.openAndClose(0), 0, accuracy: 1e-9)
+        XCTAssertEqual(Ease.openAndClose(0.5), 1, accuracy: 1e-9)
+        XCTAssertEqual(Ease.openAndClose(1), 0, accuracy: 1e-9)
+    }
+
+    func testSpritesHaveNoVisibleBorder() {
+        for shape in SpriteShape.allCases {
+            var peak = 0.0
+            for i in 0...64 {
+                let a = Double(i) / 32 - 1
+                for (x, y) in [(a, 1.0), (a, -1), (1, a), (-1, a)] { XCTAssertLessThan(shape.opacity(x: x, y: y), 0.01, "\(shape)") }
+                for j in 0...64 {
+                    let value = shape.opacity(x: a, y: Double(j) / 32 - 1)
+                    XCTAssertTrue((0...1).contains(value), "\(shape)")
+                    peak = max(peak, value)
+                }
+            }
+            XCTAssertGreaterThan(peak, 0.55, "\(shape) is too faint")
+        }
+    }
+
+    func testReloadIsFeltAndEverythingComesToRest() {
+        func rolls(reducedMotion: Bool) -> [Double] {
+            var animator = WeaponAnimator(definition: WeaponCatalog.standard[.vx4])
+            for _ in 0..<180 { _ = animator.update(.init(state: .idle, reducedMotion: reducedMotion), now: 0, dt: 1.0 / 60) }
+            animator.knock(1, reducedMotion: reducedMotion)
+            return (0..<120).map { _ in animator.update(.init(state: .idle, reducedMotion: reducedMotion), now: 0, dt: 1.0 / 60).roll }
+        }
+        let full = rolls(reducedMotion: false), calm = rolls(reducedMotion: true)
+        XCTAssertGreaterThan(full.max() ?? 0, 0.05)
+        XCTAssertLessThan(calm.max() ?? 1, (full.max() ?? 0) * 0.4)
+        XCTAssertEqual(full.last ?? 1, 0, accuracy: 0.002)
+    }
+}

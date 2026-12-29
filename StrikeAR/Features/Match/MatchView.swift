@@ -45,7 +45,7 @@ struct MatchView: View {
         if let me = room.localState, me.shield > 0 {
             Rectangle().strokeBorder(Palette.friendly.opacity(0.55), lineWidth: ui(7)).blur(radius: ui(6)).ignoresSafeArea().allowsHitTesting(false)
         }
-        HitMarkerView(feedback: c.feedback).ignoresSafeArea()
+        HitMarkerView(feedback: c.feedback, count: c.feedbackCount).ignoresSafeArea()
         if let target = c.targetLabel, c.feedback == nil {
             Text(target.name).font(.label(13, weight: .bold)).foregroundStyle(target.isFriendly ? Palette.friendly : Palette.warmWhite)
                 .shadow(color: .black, radius: ui(2)).offset(y: ui(34)).ignoresSafeArea().allowsHitTesting(false)
@@ -64,7 +64,7 @@ struct MatchView: View {
             }
             if let announcement = c.announcement {
                 Text(announcement).font(.display(20, weight: .black)).foregroundStyle(Palette.amber)
-                    .id(announcement).transition(.opacity.combined(with: .scale(scale: 1.15)))
+                    .id(announcement).transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 1.4)), removal: .opacity))
                     .accessibilityAddTraits(.updatesFrequently)
             }
             Spacer()
@@ -76,7 +76,7 @@ struct MatchView: View {
                 Spacer()
             }
         }
-        .animation(app.settings.reducedMotion ? nil : .easeOut(duration: 0.15), value: c.announcement)
+        .animation(app.settings.reducedMotion ? nil : .snap, value: c.announcement)
         .padding(.horizontal, ui(20)).padding(.vertical, ui(10))
         .shadow(color: .black.opacity(0.6), radius: ui(2))
 
