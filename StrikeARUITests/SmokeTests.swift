@@ -318,6 +318,21 @@ final class SmokeTests: XCTestCase {
         }
     }
 
+    /// Every kind of sight, seen through.
+    func testSights() {
+        tap("TRAINING")
+        tap("START", timeout: 40)
+        XCTAssertTrue(app.staticTexts["AMMO"].waitForExistence(timeout: 10))
+        for weapon in ["primary", "secondary"] {
+            tap("AIM")
+            Thread.sleep(forTimeInterval: 1)
+            capture("Sight \(weapon)")
+            tap("AIM")
+            app.buttons["SWITCH"].firstMatch.tap()
+            Thread.sleep(forTimeInterval: 1.2)
+        }
+    }
+
     func testArmoryModsSkillsAndPaint() {
         tap("LOADOUT")
         tap("MODS")
