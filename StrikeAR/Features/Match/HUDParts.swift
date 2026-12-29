@@ -365,7 +365,8 @@ struct GadgetControl: View {
             Circle().fill(isPressed ? Palette.amber.opacity(0.85) : Palette.gunmetal.opacity(0.6))
             Circle().strokeBorder(Palette.warmWhite.opacity(count > 0 ? 0.6 : 0.25), lineWidth: ui(1.5))
             GameIconView(icon: gadget.icon).padding(ui(15)).foregroundStyle(isPressed ? Palette.obsidian : Palette.warmWhite.opacity(count > 0 ? 1 : 0.35))
-            Text("\(count)").font(.numeric(13)).foregroundStyle(count > 0 ? Palette.amber : Palette.muted).pops(count).offset(x: ui(21), y: ui(-21))
+            Text("\(count)").font(.numeric(13)).foregroundStyle(Palette.obsidian).frame(width: ui(19), height: ui(19))
+                .background(Circle().fill(count > 0 ? Palette.amber : Palette.muted)).pops(count).offset(x: ui(21), y: ui(-21))
         }
         .frame(width: ui(58), height: ui(58)).scaleEffect(isPressed ? 0.9 : 1)
         .animation(isPressed ? .easeOut(duration: 0.04) : .snap, value: isPressed)

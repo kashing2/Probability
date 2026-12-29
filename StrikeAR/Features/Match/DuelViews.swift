@@ -74,15 +74,15 @@ struct ShopView: View {
             VStack(spacing: ui(9)) {
                 header(me, snapshot)
                 HStack(alignment: .top, spacing: ui(10)) {
-                    ScrollView {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: ui(6)), count: 3), spacing: ui(6)) {
-                            ForEach(Self.weapons) { weaponCard($0, me) }
+                    Grid(horizontalSpacing: ui(6), verticalSpacing: ui(6)) {
+                        ForEach(0..<3, id: \.self) { row in
+                            GridRow { ForEach(Self.weapons.dropFirst(row * 3).prefix(3)) { weaponCard($0, me) } }
                         }
                     }
-                    .scrollIndicators(.hidden)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     ScrollView {
                         VStack(alignment: .leading, spacing: ui(5)) {
-                            gearRow("ARMOUR", "Takes \(DuelRule.armor) damage", .armor, .armor, me, isOwned: me.armor >= DuelRule.armor)
+                            gearRow("ARMOUR", "+\(DuelRule.armor)", .armor, .armor, me, isOwned: me.armor >= DuelRule.armor)
                             if snapshot.config.allowsGadgets {
                                 ForEach(GadgetID.allCases, id: \.self) { gadget in
                                     gearRow(gadget.count > 1 ? "\(gadget.name) ×\(gadget.count)" : gadget.name, nil, gadget.icon, .gadget(gadget), me,
@@ -90,8 +90,10 @@ struct ShopView: View {
                                 }
                             }
                             Text("SKILL · FREE").font(.label(11, weight: .bold)).foregroundStyle(Palette.muted).padding(.top, ui(2))
-                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: ui(5)), count: 3), spacing: ui(5)) {
-                                ForEach(SkillID.allCases, id: \.self) { skillButton($0, me) }
+                            Grid(horizontalSpacing: ui(5), verticalSpacing: ui(5)) {
+                                ForEach(0..<2, id: \.self) { row in
+                                    GridRow { ForEach(SkillID.allCases.dropFirst(row * 3).prefix(3), id: \.self) { skillButton($0, me) } }
+                                }
                             }
                         }
                     }
@@ -101,7 +103,7 @@ struct ShopView: View {
                     room.setDoneShopping(!me.isDoneShopping)
                 }
             }
-            .padding(ui(14)).frame(maxWidth: ui(700), maxHeight: ui(370)).panel(opacity: 0.93, cut: 16)
+            .padding(ui(14)).frame(maxWidth: ui(700), maxHeight: ui(420)).panel(opacity: 0.93, cut: 16)
             .padding(.vertical, ui(6))
             .entrance(0, y: 26)
         }
@@ -112,11 +114,15 @@ struct ShopView: View {
             Text("ROUND \(snapshot.round)").font(.display(24, weight: .black)).foregroundStyle(Palette.amber)
             RoundScore(room: room).font(.numeric(15))
             Spacer()
+            if room.isSimulation { SimulationBadge() }
+            Spacer()
             Text("$\(me.cash)").font(.numeric(24)).foregroundStyle(Palette.success).contentTransition(.numericText())
                 .animation(.easeOut(duration: 0.25), value: me.cash).accessibilityLabel("Cash \(me.cash)").accessibilityIdentifier("CASH")
             Text("\(controller.secondsLeft)").font(.numeric(24)).foregroundStyle(controller.secondsLeft <= 5 ? Palette.damage : Palette.warmWhite)
                 .contentTransition(.numericText(countsDown: true)).pops(controller.secondsLeft <= 5 ? controller.secondsLeft : 99)
                 .frame(width: ui(36), alignment: .trailing).accessibilityLabel("\(controller.secondsLeft) seconds left")
+            // The panel covers the one at the top of the screen.
+            HUDButton(icon: .pause, label: "Pause") { room.requestPause() }.scaleEffect(0.7).frame(width: ui(42), height: ui(36))
         }
     }
 
@@ -141,15 +147,15 @@ struct ShopView: View {
     private func weaponCard(_ weapon: WeaponDefinition, _ me: PlayerState) -> some View {
         let item = ShopItem.weapon(weapon.id), isOwned = me.loadout.weapons.contains(weapon.id)
         return Button { controller.buy(item) } label: {
-            VStack(spacing: 0) {
-                WeaponThumbnail(id: weapon.id).frame(height: ui(34))
+            VStack(spacing: ui(4)) {
+                WeaponThumbnail(id: weapon.id).frame(maxHeight: ui(50))
                 HStack(spacing: ui(4)) {
                     Text(weapon.name).font(.label(13, weight: .bold)).lineLimit(1)
                     Spacer(minLength: 0)
                     price(item, me, isOwned: isOwned)
                 }
             }
-            .padding(.horizontal, ui(8)).padding(.vertical, ui(5)).frame(maxWidth: .infinity).contentShape(Rectangle())
+            .padding(.horizontal, ui(8)).padding(.vertical, ui(5)).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
         }
         .buttonStyle(TacticalButtonStyle(role: isBought(item, me) ? .primary : .quiet))
         .disabled(isOwned && !isBought(item, me) || !isOwned && !canAfford(item, me))

@@ -80,6 +80,8 @@ struct MatchView: View {
         .animation(app.settings.reducedMotion ? nil : .snap, value: c.announcement)
         .padding(.horizontal, ui(20)).padding(.vertical, ui(10))
         .shadow(color: .black.opacity(0.6), radius: ui(2))
+        // The shop fills the screen and has its own clock and pause button.
+        .opacity(isShopping ? 0 : 1).allowsHitTesting(!isShopping).accessibilityHidden(isShopping)
 
         if let me = room.localState, me.isAlive, !isShopping {
             // Under the buttons, so nobody loses the controls.

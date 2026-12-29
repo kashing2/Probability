@@ -101,10 +101,8 @@ final class GadgetStage {
         flying.append(Flying(thrown: thrown, owner: owner, flight: thrown.flight, startedAt: startedAt, model: model, lastHeight: thrown.origin.y))
     }
 
-    /// Frags that have not gone off yet.
-    func frags(at now: TimeInterval) -> [Vec3] {
-        flying.filter { $0.thrown.gadget == .frag }.map { $0.flight.position(after: now - $0.startedAt) }
-    }
+    /// Where the frags in the air will go off. One that only flies past is no danger.
+    var fragTargets: [Vec3] { flying.filter { $0.thrown.gadget == .frag }.map(\.flight.end) }
 
     func isHidden(_ target: Vec3, now: TimeInterval) -> Bool {
         let eye = Vec3(scene.cameraTransform.translation)
@@ -147,7 +145,6 @@ final class GadgetStage {
         switch landing.thrown.gadget {
         case .frag:
             effects.explosion(at: point + [0, 0.12, 0], radius: 0.9, .ember, scraps: 10)
-            effects.ring(at: point + [0, 0.12, 0], .hot, size: Float(GadgetID.blastRadius) * 2, life: 0.35)
         case .flash:
             effects.explosion(at: point + [0, 0.2, 0], radius: 0.5, .hot, isLiving: true)
         case .smoke:

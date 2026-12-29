@@ -82,7 +82,8 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["CREATE ROOM"].waitForExistence(timeout: 10))
     }
 
-    func testDuelShopThrowAndReload() {
+    /// Against one bot, up to the first shop.
+    private func startDuel() {
         let version = app.staticTexts["VERSION"]
         XCTAssertTrue(version.waitForExistence(timeout: 20))
         for _ in 0..<5 { version.tap() }
@@ -92,6 +93,29 @@ final class SmokeTests: XCTestCase {
         let start = app.buttons["START MATCH"]
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: start)], timeout: 10), .completed)
         start.tap()
+    }
+
+    func testSmokeAndFlashInADuel() {
+        for item in ["SMOKE", "FLASH ×2"] {
+            app.terminate()
+            app.launchArguments = ["-uiTest", "-showMotion"]
+            app.launch()
+            startDuel()
+            tap("SHOP \(item)", timeout: 30)
+            tap("READY")
+            // The countdown takes four seconds.
+            Thread.sleep(forTimeInterval: 6)
+            capture("Throw preview \(item)")
+            tap("THROW")
+            for i in 10..<20 {
+                capture("Thrown \(item) \(i)")
+                Thread.sleep(forTimeInterval: 0.2)
+            }
+        }
+    }
+
+    func testDuelShopThrowAndReload() {
+        startDuel()
         tap("SHOP FRAG", timeout: 30)
         tap("SHOP ARMOUR")
         Thread.sleep(forTimeInterval: 1)
@@ -114,8 +138,9 @@ final class SmokeTests: XCTestCase {
             capture("Duel frag \(i)")
             Thread.sleep(forTimeInterval: 0.2)
         }
+        if app.staticTexts["ROUND OVER"].firstMatch.waitForExistence(timeout: 100) { capture("Duel round over") }
         // Against a bot that shoots, the round ends by itself sooner or later. Chance decides, so it is not required.
-        if app.buttons["READY"].waitForExistence(timeout: 100) { capture("Duel shop after a round") }
+        if app.buttons["READY"].waitForExistence(timeout: 10) { capture("Duel shop after a round") }
         tap("PAUSE")
         tap("END MATCH")
         XCTAssertTrue(app.buttons["PLAY AGAIN"].waitForExistence(timeout: 10))
@@ -180,7 +205,9 @@ final class SmokeTests: XCTestCase {
             tap("SOLO RAID")
             tap("START RAID")
             tap("BEGIN", timeout: 60)
-            for i in 10..<30 {
+            // Until the first enemy is out of its rift.
+            Thread.sleep(forTimeInterval: extra.isEmpty ? 4.5 : 3)
+            for i in 10..<(extra.isEmpty ? 38 : 28) {
                 capture("\(name) \(i)")
                 Thread.sleep(forTimeInterval: 0.35)
             }

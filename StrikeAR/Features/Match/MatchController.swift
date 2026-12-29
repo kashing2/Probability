@@ -372,6 +372,10 @@ final class MatchController {
 
     private func updateGadgets(_ frame: GameScene.Frame) {
         let now = frame.now, isActive = room.snapshot?.phase.isActive == true
+        #if targetEnvironment(simulator)
+        // A UI test cannot take pictures while it holds a button.
+        if RuntimeEnvironment.isShowingMotion, canThrow, !isAimingThrow { beginThrow() }
+        #endif
         if isAimingThrow {
             if canThrow, let start = throwStart, let gadget = room.localState?.loadout.gadget {
                 let flight = GadgetFlight(origin: start.origin, velocity: start.velocity, floor: start.floor, duration: gadget.fuse)
@@ -386,7 +390,7 @@ final class MatchController {
         let hidden = Set(scene.tracking.snapshot.phones.filter { phone in phone.world.map { gadgets.isHidden($0, now: now) } ?? false }.map(\.player))
         if hidden != scene.hiddenPlayers { scene.hiddenPlayers = hidden }
         // A step beyond the blast, so there is still time to stay out of it.
-        let warnings = room.localState?.isAlive != true ? [] : gadgets.frags(at: now)
+        let warnings = room.localState?.isAlive != true ? [] : gadgets.fragTargets
             .filter { GadgetID.distance(from: $0, toBodyBelow: viewpoint.position) < GadgetID.blastRadius + 0.8 }
             .map { (DamageDirections.clockwiseAngle(from: viewpoint.position, yaw: viewpoint.yaw, to: $0) * 24).rounded() / 24 }
         if warnings != fragWarnings { fragWarnings = warnings }
@@ -557,6 +561,7 @@ final class MatchController {
                 countdown = left
                 app.audio.play(.countdownTick)
             }
+            setSeconds(Int(snapshot.config.mode == .duel ? snapshot.config.roundDuration : snapshot.config.duration))
         case .active(let endsAt):
             if countdown != nil { countdown = nil }
             setSeconds(Int(max(0, endsAt - hostNow).rounded(.up)))

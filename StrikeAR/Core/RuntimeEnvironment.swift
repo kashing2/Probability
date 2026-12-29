@@ -21,6 +21,6 @@ enum RuntimeEnvironment {
     /// UI tests start on the menu with a ready-made profile.
     static var isUITest: Bool { ProcessInfo.processInfo.arguments.contains("-uiTest") }
 
-    /// UI tests in the Simulator only: raids run in slow motion and play themselves, so screenshots can show how things move.
+    /// UI tests in the Simulator only: raids run in slow motion and play themselves, and matches show where a throw would land, so screenshots can show how things move.
     static let isShowingMotion = isSimulator && isUITest && ProcessInfo.processInfo.arguments.contains("-showMotion")
 }
