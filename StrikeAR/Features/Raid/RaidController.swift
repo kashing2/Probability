@@ -13,8 +13,7 @@ struct RaidDisplay: Equatable {
 
     struct Threat: Equatable, Identifiable {
         let id: Int
-        /// Clockwise from straight ahead, radians.
-        var angle: Double
+        var bearing: Bearing
         var isWindingUp: Bool
     }
 
@@ -83,7 +82,7 @@ final class RaidController {
     @ObservationIgnored private var finishAt: TimeInterval?
     @ObservationIgnored private var lastLowHealthAt: TimeInterval = 0
     @ObservationIgnored private var wasCharged = false
-    @ObservationIgnored private var viewpoint = (position: Vec3.zero, yaw: 0.0)
+    @ObservationIgnored private var viewpoint = Viewpoint()
     private static let hurtDuration: TimeInterval = 1.2
 
     init(app: AppModel, map: RaidMap, difficulty: RaidDifficulty) {
@@ -194,7 +193,7 @@ final class RaidController {
     // MARK: Frame
 
     private func update(_ frame: GameScene.Frame) {
-        viewpoint = (frame.cameraPosition, frame.cameraYaw)
+        viewpoint = frame.viewpoint
         weapon.update(frame)
         if feedback != nil, frame.now > feedbackUntil { feedback = nil }
         if isFiring, frame.now > firingUntil { isFiring = false }
@@ -244,14 +243,14 @@ final class RaidController {
         if let boss = session.boss {
             new.boss = .init(name: boss.kind.traits.name, fraction: (boss.fraction * 200).rounded(.up) / 200, isShielded: session.isBossShielded)
         }
-        new.threats = session.bearings(yaw: viewpoint.yaw).filter { abs($0.angle) > 0.5 }
-            .map { .init(id: $0.id, angle: (-$0.angle * 60).rounded() / 60, isWindingUp: $0.isWindingUp) }
+        new.threats = session.bearings(from: viewpoint).filter { !$0.bearing.isInView }
+            .map { .init(id: $0.id, bearing: $0.bearing.rounded, isWindingUp: $0.isWindingUp) }
         if session.isUsing(.radar) { new.marks = session.monsters.compactMap { scene.screenPoint(of: $0.position) } }
         if new != display { display = new }
 
         hits.removeAll { now - $0.at > Self.hurtDuration }
         let directions = hits.enumerated().map { index, hit in
-            DamageDirections.Hint(id: PlayerID(UInt8(index % 250)), angle: DamageDirections.clockwiseAngle(from: viewpoint.position, yaw: viewpoint.yaw, to: hit.from),
+            DamageDirections.Hint(id: PlayerID(UInt8(index % 250)), bearing: viewpoint.bearing(to: hit.from).rounded,
                                   strength: 1 - (now - hit.at) / Self.hurtDuration)
         }
         if directions != hurtFrom { hurtFrom = directions }

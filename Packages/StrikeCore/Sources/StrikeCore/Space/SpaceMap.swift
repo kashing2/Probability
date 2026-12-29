@@ -241,3 +241,81 @@ extension SpaceMap {
         return map
     }
 }
+
+extension SpaceMap {
+    /// Something solid, as an upright box on the floor.
+    public struct Block: Equatable, Sendable {
+        /// In the middle of its bottom.
+        public var position: Vec3
+        public var size: Vec3
+        public var kind: SurfaceKind
+    }
+
+    /// Everything that stands in the room as few boxes, to hide virtual things behind.
+    public func blocks(atLeast height: Double = 0.3) -> [Block] {
+        // Same band of height and same kind may be joined.
+        func band(_ i: Int) -> Int? {
+            guard heights[i] != Self.unknown, heights[i] > 0 else { return nil }
+            let h = self.height(i)
+            return h < height ? nil : Int((h / 0.2).rounded(.down)) * 16 + Int(kinds[i])
+        }
+        var used = [Bool](repeating: false, count: heights.count), list: [Block] = []
+        for i in heights.indices where !used[i] {
+            guard let own = band(i) else { continue }
+            let x = i % width, z = i / width
+            var w = 1, d = 1
+            while x + w < width, !used[i + w], band(i + w) == own { w += 1 }
+            grow: while z + d < depth {
+                for k in 0..<w where used[i + d * width + k] || band(i + d * width + k) != own { break grow }
+                d += 1
+            }
+            var top = Double.infinity
+            for row in 0..<d {
+                for k in 0..<w {
+                    used[i + row * width + k] = true
+                    top = min(top, self.height(i + row * width + k))
+                }
+            }
+            let corner = cell(i), size = Self.cellSize
+            list.append(Block(position: Vec3((Double(corner.x) + Double(w) / 2) * size, floor, (Double(corner.z) + Double(d) / 2) * size),
+                              size: Vec3(Double(w) * size, top, Double(d) * size), kind: SurfaceKind(rawValue: kinds[i]) ?? .other))
+        }
+        return list
+    }
+
+    /// A made-up flat for the Simulator, which has no camera: two rooms, furniture, a door and a window.
+    public static let practice: SpaceMap = {
+        let rows = ["###############WWW#######",
+                    "#...........#...........#",
+                    "#...........#...........#",
+                    "#...........#......tt...#",
+                    "#..tt.......#......tt...#",
+                    "#..tt...................#",
+                    "#.......................#",
+                    "#...........#...........#",
+                    "#...........#...........D",
+                    "#........s..#...........D",
+                    "#........s..#..ss.......#",
+                    "#...........#..ss.......#",
+                    "#...........#...........#",
+                    "######DD#################"]
+        let square = 4, left = -24, ahead = -34
+        var map = SpaceMap(floor: 0, from: Cell(left, ahead), to: Cell(left + 25 * square - 1, ahead + rows.count * square - 1))
+        for (z, row) in rows.enumerated() {
+            for (x, letter) in row.enumerated() {
+                for i in 0..<(square * square) {
+                    let c = Cell(left + x * square + i % square, ahead + z * square + i / square)
+                    switch letter {
+                    case "#": map.set(c, .blocked(height: 2.4), .wall)
+                    case "D": map.set(c, .blocked(height: 2.1), .door)
+                    case "W": map.set(c, .blocked(height: 2.2), .window)
+                    case "t": map.set(c, .blocked(height: 0.76), .table)
+                    case "s": map.set(c, .blocked(height: 0.88), .seat)
+                    default: map.set(c, .free, .floor)
+                    }
+                }
+            }
+        }
+        return map
+    }()
+}

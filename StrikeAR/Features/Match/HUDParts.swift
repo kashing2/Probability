@@ -4,6 +4,8 @@ import SwiftUI
 struct ReticleView: View {
     let style: ReticleStyle
     let color: Color
+    /// While aiming, the weapon's own sight takes over.
+    var sight = SightKind.iron
     /// Spreads the lines while firing. Cosmetic: shots always go to the exact centre.
     var isActive = false
     /// 0...1
@@ -26,10 +28,37 @@ struct ReticleView: View {
                 }
                 .transition(.scale(scale: 1.5).combined(with: .opacity))
             }
+            if sight == .reflex, aim > 0 {
+                // The light dot floats in the window of the sight. It lies exactly where shots go.
+                ZStack {
+                    Circle().fill(color).frame(width: ui(15), height: ui(15)).blur(radius: ui(6)).opacity(0.7)
+                    Circle().strokeBorder(color, lineWidth: ui(1.2)).frame(width: ui(28), height: ui(28)).opacity(0.75)
+                    Circle().fill(color).frame(width: ui(4.5), height: ui(4.5))
+                }
+                .opacity(Ease.smooth(aim, 0.6, 0.95))
+            }
+            hipReticle.opacity(1 - Ease.smooth(aim, 0.15, 0.6))
+            if let steadiness {
+                Circle().trim(from: 0, to: steadiness).stroke(steadiness >= 1 ? Palette.amber : color.opacity(0.7), lineWidth: ui(steadiness >= 1 ? 3 : 1.5))
+                    .rotationEffect(.degrees(-90)).frame(width: ui(54), height: ui(54))
+            }
+        }
+        .foregroundStyle(target ?? color)
+        .shadow(color: .black.opacity(0.8), radius: ui(1))
+        // Opens at once and closes a little slower.
+        .animation(isActive ? .easeOut(duration: 0.05) : .spring(duration: 0.3, bounce: 0.25), value: isActive)
+        .animation(.easeOut(duration: 0.12), value: spread)
+        .animation(.easeOut(duration: 0.1), value: target != nil)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var hipReticle: some View {
+        ZStack {
             switch style {
             case .cross:
                 ForEach(0..<4, id: \.self) { i in
-                    Rectangle().frame(width: ui(2), height: ui(9)).offset(y: ui(-(isActive ? 13 : 10) - spread * 16 + aim * 4)).rotationEffect(.degrees(Double(i) * 90))
+                    Rectangle().frame(width: ui(2), height: ui(9)).offset(y: ui(-(isActive ? 13 : 10) - spread * 16)).rotationEffect(.degrees(Double(i) * 90))
                 }
                 Circle().frame(width: ui(2.5), height: ui(2.5))
             case .circleDot:
@@ -47,19 +76,7 @@ struct ReticleView: View {
                 Circle().frame(width: ui(5), height: ui(5))
                 Circle().stroke(lineWidth: ui(1)).frame(width: ui(13), height: ui(13)).opacity(0.5)
             }
-            if let steadiness {
-                Circle().trim(from: 0, to: steadiness).stroke(steadiness >= 1 ? Palette.amber : color.opacity(0.7), lineWidth: ui(steadiness >= 1 ? 3 : 1.5))
-                    .rotationEffect(.degrees(-90)).frame(width: ui(54), height: ui(54))
-            }
         }
-        .foregroundStyle(target ?? color)
-        .shadow(color: .black.opacity(0.8), radius: ui(1))
-        // Opens at once and closes a little slower.
-        .animation(isActive ? .easeOut(duration: 0.05) : .spring(duration: 0.3, bounce: 0.25), value: isActive)
-        .animation(.easeOut(duration: 0.12), value: spread)
-        .animation(.easeOut(duration: 0.1), value: target != nil)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 
@@ -414,12 +431,14 @@ struct ReloadMeter: View {
 
 /// Points at a frag that is too close.
 struct FragWarning: View {
-    let angle: Double
+    let bearing: Bearing
+
+    private var angle: Double { bearing.screenAngle }
 
     var body: some View {
         VStack(spacing: ui(2)) {
             GameIconView(icon: .frag).frame(width: ui(24), height: ui(24))
-            Text("FRAG").font(.label(11, weight: .heavy))
+            Text(bearing.level == .below ? "FRAG BELOW" : "FRAG").font(.label(11, weight: .heavy))
         }
         .foregroundStyle(Palette.amber).shadow(color: .black, radius: ui(2))
         .rotationEffect(.radians(-angle)).offset(y: ui(-112)).rotationEffect(.radians(angle))
@@ -427,7 +446,8 @@ struct FragWarning: View {
     }
 }
 
-/// Camera picture plus reticle, magnified together while aiming.
+/// Camera picture plus sight. The picture is never enlarged as a whole: the weapon comes up to the eye, and a
+/// scope magnifies inside its lens only.
 struct SightView<Overlay: View>: View {
     let scene: GameScene
     let weapon: WeaponController
@@ -437,17 +457,59 @@ struct SightView<Overlay: View>: View {
     @ViewBuilder var overlay: Overlay
 
     var body: some View {
+        let sight = weapon.display.weapon.sight
         ZStack {
-            ZStack {
-                SceneView(scene: scene)
-                overlay.allowsHitTesting(false)
-            }
-            .scaleEffect(1 + (weapon.display.weapon.aimZoom - 1) * weapon.aim)
-            ReticleView(style: settings.reticleStyle ?? weapon.display.weapon.reticle, color: settings.reticleColor.color,
+            SceneView(scene: scene)
+            // Drawn for the plain picture, so it does not fit inside a lens.
+            overlay.allowsHitTesting(false).opacity(sight == .scope ? 1 - weapon.aim : 1)
+            ReticleView(style: settings.reticleStyle ?? weapon.display.weapon.reticle, color: settings.reticleColor.color, sight: sight,
                         isActive: isActive, aim: weapon.aim, spread: weapon.spread, steadiness: weapon.steadiness, target: target)
             ReloadMeter(display: weapon.display, result: weapon.quickResult)
         }
         .ignoresSafeArea()
+    }
+}
+
+/// Points at an enemy that is out of view; red while it is about to attack.
+struct ThreatView: View {
+    let bearing: Bearing
+    var isWindingUp = false
+    var tint = Palette.warmWhite
+
+    var body: some View {
+        let angle = bearing.screenAngle
+        ZStack {
+            Path { p in
+                p.move(to: CGPoint(x: ui(9), y: 0))
+                p.addLine(to: CGPoint(x: ui(18), y: ui(13)))
+                p.addLine(to: CGPoint(x: ui(9), y: ui(9)))
+                p.addLine(to: CGPoint(x: 0, y: ui(13)))
+                p.closeSubpath()
+            }
+            .fill(isWindingUp ? Palette.damage : tint.opacity(0.75))
+            .frame(width: ui(18), height: ui(13)).scaleEffect(isWindingUp ? 1.5 : 1).animation(.snap, value: isWindingUp)
+            LevelMark(bearing: bearing, tint: isWindingUp ? Palette.damage : tint).rotationEffect(.radians(-angle)).offset(y: ui(20))
+        }
+        .offset(y: ui(-128)).rotationEffect(.radians(angle))
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+/// Distance, and whether to look up or down.
+private struct LevelMark: View {
+    let bearing: Bearing
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: ui(2)) {
+            switch bearing.level {
+            case .above: Image(systemName: "chevron.up.2").font(.system(size: ui(9), weight: .black))
+            case .below: Image(systemName: "chevron.down.2").font(.system(size: ui(9), weight: .black))
+            case .level: EmptyView()
+            }
+            Text("\(bearing.distance.formatted(.number.precision(.fractionLength(0))))M").font(.numeric(11))
+        }
+        .fixedSize().foregroundStyle(tint.opacity(0.85)).shadow(color: .black, radius: ui(2))
     }
 }
 
@@ -462,13 +524,22 @@ struct DamageVignette: View {
     }
 }
 
-/// Points at an attacker around the reticle: up is ahead, down is behind. Turns with the player.
+/// Points at an attacker around the reticle: follow it with the phone, sideways, up or down.
 struct DamageDirectionView: View {
-    /// Clockwise from straight ahead, radians.
-    let angle: Double
+    let bearing: Bearing
     let strength: Double
 
     var body: some View {
+        if bearing.isInView {
+            // The attacker can be seen, so an arrow would point at nothing.
+            Circle().stroke(Palette.damage.opacity(0.8), style: StrokeStyle(lineWidth: ui(4), dash: [ui(26), ui(20)])).frame(width: ui(150), height: ui(150))
+                .opacity(min(1, strength * 2)).allowsHitTesting(false).accessibilityHidden(true)
+        } else {
+            arrow
+        }
+    }
+
+    private var arrow: some View {
         ZStack {
             // The arc is centred on the left; a quarter turn puts it at the top.
             Circle().trim(from: 0.43, to: 0.57).stroke(Palette.damage, style: StrokeStyle(lineWidth: ui(8), lineCap: .butt))
@@ -479,7 +550,7 @@ struct DamageDirectionView: View {
             }
             .fill(Palette.damage).frame(width: ui(22), height: ui(14)).offset(y: ui(-110))
         }
-        .frame(width: ui(190), height: ui(190)).rotationEffect(.radians(angle))
+        .frame(width: ui(190), height: ui(190)).rotationEffect(.radians(bearing.screenAngle))
         .shadow(color: .black.opacity(0.6), radius: ui(2))
         .opacity(min(1, strength * 2))
         .allowsHitTesting(false).accessibilityHidden(true)

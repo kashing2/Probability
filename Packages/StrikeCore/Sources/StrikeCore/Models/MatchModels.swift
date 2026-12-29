@@ -2,6 +2,8 @@ import Foundation
 
 public enum GameMode: String, Codable, CaseIterable, Sendable {
     case freeForAll, teamDeathmatch, gunGame, lastPlayerStanding, duel
+    /// Everyone together against the game, see `MatchConfig.operation`.
+    case coop
 
     public var displayName: String {
         switch self {
@@ -10,6 +12,7 @@ public enum GameMode: String, Codable, CaseIterable, Sendable {
         case .gunGame: "GUN GAME"
         case .lastPlayerStanding: "LAST PLAYER STANDING"
         case .duel: "DUEL"
+        case .coop: "CO-OP"
         }
     }
 
@@ -20,6 +23,7 @@ public enum GameMode: String, Codable, CaseIterable, Sendable {
         case .gunGame: "Every elimination hands you the next weapon. Finish them all to win."
         case .lastPlayerStanding: "One life each. The last one in play wins."
         case .duel: "Short rounds with one life each. Earn cash, buy better gear, win the most rounds."
+        case .coop: "Together against zombies or on a mission. The game uses your real rooms."
         }
     }
 
@@ -32,7 +36,9 @@ public enum GameMode: String, Codable, CaseIterable, Sendable {
     public static let ladder: [WeaponID] = [.k9, .vx4, .triad, .breach, .atlas, .lynx, .wasp, .raptor, .magnus, .p12]
 
     public var isTeamBased: Bool { self == .teamDeathmatch }
-    public var allowsRespawn: Bool { self != .lastPlayerStanding && self != .duel }
+    public var allowsRespawn: Bool { self != .lastPlayerStanding && self != .duel && self != .coop }
+    /// Played against each other.
+    public static let versus = allCases.filter { $0 != .coop }
 }
 
 public struct MatchConfig: Codable, Equatable, Sendable {
@@ -51,6 +57,12 @@ public struct MatchConfig: Codable, Equatable, Sendable {
     public var roundsToWin = 3
     public var roundDuration: TimeInterval = 90
     public var shopTime: TimeInterval = 15
+    /// What to play together. Only used by `coop`.
+    public var operation = OperationConfig(mode: .survival)
+    /// The operation ends a co-op match, not the clock.
+    static let operationLimit: TimeInterval = 4 * 3600
+    /// How long the match runs without a pause.
+    var runningTime: TimeInterval { mode == .duel ? roundDuration : mode == .coop ? Self.operationLimit : duration }
 
     public init(mode: GameMode = .freeForAll, duration: TimeInterval = 300, scoreLimit: Int = 15) {
         self.mode = mode

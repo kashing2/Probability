@@ -78,8 +78,8 @@ public struct WeaponAnimator: Sendable {
     static let hipYaw = 0.11
     static let loweredDrop = 0.32
 
-    /// Magnification enlarges the weapon too, so strongly magnified weapons sit lower.
-    private var aimPosition: Vec3 { Vec3(0, -0.04 * definition.aimZoom, -0.28) }
+    /// The model's origin lies on its sight line, so this puts the sights exactly in the middle of the screen.
+    private var aimPosition: Vec3 { Vec3(0, 0, -definition.eyeDistance) }
 
     private var definition: WeaponDefinition
     private var kickBack: DampedSpring
@@ -166,22 +166,22 @@ public struct WeaponAnimator: Sendable {
             self[keyPath: path].step(dt)
         }
 
-        let steadiness = (1 - aimed * 0.75) * (input.reducedMotion ? 0.2 : 1)
+        // So close to the eye every movement looks large, and the sights have to stay on the target.
+        let loose = 1 - aimed * 0.72
+        let steadiness = (1 - aimed * 0.9) * (input.reducedMotion ? 0.2 : 1)
         let breathY = sin(clock * 1.7) * 0.0022 * steadiness
         let breathX = sin(clock * 0.85) * 0.0016 * steadiness
 
         var pose = ViewModelPose()
         let hip = Self.hipPosition
-        // The model origin is on its sight line. Aiming centres it horizontally but keeps it
-        // slightly low, so the reticle area stays clear.
         pose.position = hip + (aimPosition - hip) * aimed
-        pose.position = pose.position + Vec3(swayX.value + breathX,
-                                             swayY.value + breathY + kickUp.value + jolt.value - lowered.value * Self.loweredDrop,
-                                             kickBack.value)
-        pose.pitch = Self.hipPitch * (1 - aimed) + pitch.value * (1 - aimed * 0.4) - lowered.value * 0.7 + swayY.value * 1.5
-        pose.yaw = Self.hipYaw * (1 - aimed) + yaw.value + swayX.value * 1.5
+        pose.position = pose.position + Vec3(swayX.value * loose * loose + breathX,
+                                             swayY.value * loose * loose + breathY + kickUp.value * loose + jolt.value * loose - lowered.value * Self.loweredDrop,
+                                             kickBack.value * loose)
+        pose.pitch = Self.hipPitch * (1 - aimed) + pitch.value * loose - lowered.value * 0.7 + swayY.value * 1.5 * loose
+        pose.yaw = Self.hipYaw * (1 - aimed) + yaw.value * loose + swayX.value * 1.5 * loose
         // Turned on its side on the way up, and tipped a little while moving to the eye.
-        pose.roll = -swayX.value * 2.5 + kickRoll.value + joltTurn.value + lowered.value * 0.35 + sin(aimed * .pi) * 0.07 * (input.reducedMotion ? 0 : 1)
+        pose.roll = -swayX.value * 2.5 * loose + kickRoll.value * loose + joltTurn.value * loose + lowered.value * 0.35 + sin(aimed * .pi) * 0.07 * (input.reducedMotion ? 0 : 1)
         pose.boltTravel = sin(bolt * .pi)
         pose.muzzleGlow = glow
         pose.aim = aimed

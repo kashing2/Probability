@@ -4,14 +4,13 @@ import Foundation
 public struct DamageDirections: Sendable {
     public struct Hint: Equatable, Identifiable, Sendable {
         public var id: PlayerID
-        /// Radians clockwise from straight ahead: 0 in front, half a turn behind.
-        public var angle: Double
+        public var bearing: Bearing
         /// 1 when new, fading to 0.
         public var strength: Double
 
-        public init(id: PlayerID, angle: Double, strength: Double) {
+        public init(id: PlayerID, bearing: Bearing, strength: Double) {
             self.id = id
-            self.angle = angle
+            self.bearing = bearing
             self.strength = strength
         }
     }
@@ -26,11 +25,11 @@ public struct DamageDirections: Sendable {
     public mutating func removeAll() { hits = [:] }
 
     /// Attackers whose position is unknown get no hint; no direction is invented.
-    public mutating func hints(phones: [PhoneSighting], from position: Vec3, yaw: Double, now: TimeInterval) -> [Hint] {
+    public mutating func hints(phones: [PhoneSighting], from view: Viewpoint, now: TimeInterval) -> [Hint] {
         hits = hits.filter { now - $0.value < Self.duration }
         return hits.sorted { $0.key < $1.key }.compactMap { id, at in
             guard let target = phones.first(where: { $0.player == id })?.world else { return nil }
-            return Hint(id: id, angle: Self.clockwiseAngle(from: position, yaw: yaw, to: target),
+            return Hint(id: id, bearing: view.bearing(to: target),
                         strength: 1 - max(0, now - at) / Self.duration)
         }
     }

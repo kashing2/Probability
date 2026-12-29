@@ -57,8 +57,8 @@ public enum AttachmentID: String, Codable, CaseIterable, Sendable {
         case .compensator: .init(range: 0.85, spread: 0.7, recoil: 0.6)
         case .longBarrel: .init(equip: 1.2, aim: 1.15, range: 1.4)
         case .suppressor: .init(range: 0.8, recoil: 0.8, isSilent: true)
-        case .quickSight: .init(aim: 0.6, zoom: 0.92)
-        case .scope: .init(aim: 1.35, zoom: 1.5)
+        case .quickSight: .init(aim: 0.6, recoil: 1.12, sight: "OPEN SIGHT, OR LESS ZOOM")
+        case .scope: .init(aim: 1.35, sight: "2.5X SCOPE, OR MORE ZOOM")
         case .extendedMagazine: .init(reload: 1.2, equip: 1.08, magazine: 1.35)
         case .fastMagazine: .init(reload: 0.72, magazine: 0.85)
         case .steadyGrip: .init(aim: 1.15, spread: 0.6, recoil: 0.75)
@@ -76,12 +76,13 @@ public struct AttachmentEffect: Equatable, Sendable {
     public var reload = 1.0
     public var equip = 1.0
     public var aim = 1.0
-    public var zoom = 1.0
     public var range = 1.0
     public var magazine = 1.0
     public var spread = 1.0
     public var recoil = 1.0
     public var heat = 1.0
+    /// What it does to the view while aiming.
+    public var sight: String?
     /// Players who are hit are not told where the shot came from.
     public var isSilent = false
 
@@ -94,7 +95,7 @@ public struct AttachmentEffect: Equatable, Sendable {
         }
         let all = [change(damage, "DAMAGE"), change(1 / fireInterval, "FIRE RATE"), change(magazine, "ROUNDS"),
                    change(reload, "RELOAD TIME", lessIsBetter: true), change(range, "RANGE"),
-                   change(aim, "AIM TIME", lessIsBetter: true), change(zoom, "ZOOM"),
+                   change(aim, "AIM TIME", lessIsBetter: true), sight.map { ($0, true) },
                    change(equip, "DRAW TIME", lessIsBetter: true), change(spread, "SPREAD", lessIsBetter: true),
                    change(recoil, "RECOIL", lessIsBetter: true), change(heat, "HEAT", lessIsBetter: true),
                    isSilent ? ("HIDES YOUR DIRECTION", true) : nil].compactMap { $0 }
@@ -140,7 +141,6 @@ extension WeaponDefinition {
             w.reloadDuration *= e.reload
             w.equipDuration *= e.equip
             w.aimDuration *= e.aim
-            w.aimZoom = max(1, w.aimZoom * e.zoom)
             w.effectiveRange *= e.range
             w.magazineSize = max(1, Int((Double(w.magazineSize) * e.magazine).rounded()))
             w.recoil.kickBack *= e.recoil
@@ -149,6 +149,16 @@ extension WeaponDefinition {
             w.recoil.yawJitter *= e.recoil
             w.spread?.perShot *= e.spread
             w.heat?.perShot *= e.heat
+        }
+        switch fitting[.sight] {
+        case .scope:
+            w.aimZoom = sight == .scope ? min(6, aimZoom * 1.5) : 2.5
+            w.sight = .scope
+            w.mountedSight = .scope
+        case .quickSight:
+            if sight == .scope { w.aimZoom = max(1.5, aimZoom * 0.6) } else { w.sight = .reflex }
+            w.mountedSight = .quickSight
+        default: break
         }
         return w
     }

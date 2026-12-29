@@ -10,6 +10,10 @@ final class WeaponModel {
     let isFallback: Bool
     private let magazine: Entity?
     private let bolt: Entity?
+    /// The factory sight, which makes room for a bought one.
+    private let sight: Entity?
+    /// Tube of a scope in front of the eyepiece. It would stand in the way of the magnified picture.
+    private let optic: Entity?
     private let magazineRest: SIMD3<Float>
     private let boltRest: SIMD3<Float>
     let muzzlePosition: SIMD3<Float>
@@ -21,6 +25,8 @@ final class WeaponModel {
         root.addChild(content)
         magazine = content.findEntity(named: "Magazine")
         bolt = content.findEntity(named: "Bolt")
+        sight = content.findEntity(named: "Sight")
+        optic = content.findEntity(named: "Optic")
         magazineRest = magazine?.position(relativeTo: root) ?? .zero
         boltRest = bolt?.position(relativeTo: root) ?? .zero
         // The parts' own origins are all at the eye point, so use where the bolt is drawn.
@@ -49,7 +55,7 @@ final class WeaponModel {
         if fitting != worn.fitting {
             pieces.forEach { $0.removeFromParent() }
             pieces = fitting.attachments.map { id in
-                let piece = AttachmentPiece.make(id, muzzle: muzzlePosition, port: ejectionPort)
+                let piece = AttachmentPiece.make(id, muzzle: muzzlePosition, port: ejectionPort, hasOptic: optic != nil)
                 if id.slot == .magazine, let magazine {
                     // Moves with the magazine while reloading.
                     let bounds = magazine.visualBounds(relativeTo: root)
@@ -62,6 +68,7 @@ final class WeaponModel {
                 return piece
             }
         }
+        sight?.isEnabled = fitting[.sight] == nil
         if finish != worn.finish, let body = root.findEntity(named: "Body") {
             if factoryPaint.isEmpty { factoryPaint = Self.painted(body) }
             for part in factoryPaint {
@@ -102,6 +109,7 @@ final class WeaponModel {
     }
 
     func applyParts(_ pose: ViewModelPose) {
+        optic?.isEnabled = pose.aim < ScopeLens.startsAt
         let drop = Float(pose.magazineDrop)
         magazine?.setPosition(magazineRest + SIMD3(0, -0.20, 0.03) * drop, relativeTo: root)
         magazine?.isEnabled = pose.isMagazineVisible
@@ -112,7 +120,7 @@ final class WeaponModel {
 /// Simple shapes for bought parts, placed by the weapon's own muzzle and ejection port.
 @MainActor
 enum AttachmentPiece {
-    static func make(_ id: AttachmentID, muzzle: SIMD3<Float>, port: SIMD3<Float>) -> Entity {
+    static func make(_ id: AttachmentID, muzzle: SIMD3<Float>, port: SIMD3<Float>, hasOptic: Bool) -> Entity {
         let piece = Entity()
         piece.name = id.rawValue
         let isShort = muzzle.z > -0.22
@@ -128,10 +136,13 @@ enum AttachmentPiece {
         case .suppressor:
             piece.addChild(tube(0.019, 0.15, at: muzzle + [0, 0, -0.065]))
             piece.addChild(tube(0.0195, 0.005, at: muzzle + [0, 0, 0.004], accent: true))
+        case .quickSight where hasOptic, .scope where hasOptic:
+            // A dial on the scope that is already there.
+            piece.addChild(column(0.0075, id == .scope ? 0.016 : 0.009, at: [0, 0.028, -0.032], accent: true))
         case .quickSight: frame(piece, half: 0.019, at: -0.06, thickness: 0.003)
         case .scope:
-            // Hollow, so the reticle stays free while aiming.
-            for z: Float in [-0.135, -0.115, -0.03, -0.01] { hoop(piece, radius: 0.0215, at: z) }
+            // Hollow, to look through.
+            for z: Float in [-0.135, -0.115, -0.03, -0.01] { hoop(piece, radius: 0.0222, at: z) }
             for x: Float in [-0.0215, 0.0215] { piece.addChild(box([0.005, 0.010, 0.13], at: [x, 0, -0.0725])) }
             piece.addChild(box([0.020, 0.006, 0.13], at: [0, -0.0235, -0.0725]))
         case .extendedMagazine:
@@ -166,8 +177,8 @@ enum AttachmentPiece {
         return entity
     }
 
-    private static func column(_ radius: Float, _ length: Float, at: SIMD3<Float>) -> ModelEntity {
-        let entity = ModelEntity(mesh: .generateCylinder(height: length, radius: radius), materials: [steel])
+    private static func column(_ radius: Float, _ length: Float, at: SIMD3<Float>, accent isAccent: Bool = false) -> ModelEntity {
+        let entity = ModelEntity(mesh: .generateCylinder(height: length, radius: radius), materials: [isAccent ? accent : steel])
         entity.position = at
         return entity
     }
@@ -187,9 +198,9 @@ enum AttachmentPiece {
     }
 
     private static func hoop(_ piece: Entity, radius: Float, at z: Float) {
-        for i in 0..<16 {
-            let angle = Float(i) / 16 * 2 * .pi
-            let part = box([0.0045, radius * 0.42, 0.010], at: [cos(angle) * radius, sin(angle) * radius, z])
+        for i in 0..<32 {
+            let angle = Float(i) / 32 * 2 * .pi
+            let part = box([0.0045, radius * 0.22, 0.010], at: [cos(angle) * radius, sin(angle) * radius, z])
             part.orientation = simd_quatf(angle: angle, axis: [0, 0, 1])
             piece.addChild(part)
         }

@@ -172,6 +172,10 @@ public struct Foe: Equatable, Codable, Identifiable, Sendable {
     /// Seen by the team, or marked. Until when the map shows it.
     public internal(set) var spottedUntil: TimeInterval = -1
 
+    /// What it is winding up for, so it can be told from the way it moves.
+    public internal(set) var attack = Attack.swing
+
+    public enum Attack: String, Codable, Sendable { case swing, throwing, charge }
     public enum Zone: String, Codable, Sendable { case head, body, legs, weakPoint }
 
     public var isAlive: Bool { activity != .dead }
@@ -523,7 +527,7 @@ public enum OperationEvent: Equatable, Codable, Sendable {
     case lost(OperationState.Defeat)
 }
 
-public struct OperationResult: Equatable, Sendable {
+public struct OperationResult: Codable, Equatable, Sendable {
     public var config: OperationConfig
     public var isCleared: Bool
     public var wavesCleared: Int

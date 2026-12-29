@@ -131,7 +131,29 @@ public struct BotClient: Sendable {
                                            loadout: Loadout(primary: .p12, secondary: .vx4, skill: choice), roomCode: roomCode)))
     }
 
-    public mutating func receive(_ envelope: Envelope, now: TimeInterval) { _ = session.receive(envelope, now: now) }
+    private var operation: OperationState?
+    private var lastPose: TimeInterval = 0
+
+    public mutating func receive(_ envelope: Envelope, now: TimeInterval) {
+        for event in session.receive(envelope, now: now) { if case .operation(let update) = event { operation = update.state } }
+    }
+
+    /// Stands beside the first player and shoots at whatever comes near.
+    private mutating func operate(now: TimeInterval) -> [Envelope] {
+        guard let id = session.playerID, let operation, let leader = operation.operatives.first(where: { $0.id != id }) else { return [] }
+        guard now - lastPose > 0.1 else { return [] }
+        lastPose = now
+        let place = leader.position + Vec3(heading: leader.yaw - .pi / 2) * 0.9
+        let foe = operation.foes.filter { $0.isPresent && $0.activity != .arriving }.min { ($0.position - place).length < ($1.position - place).length }
+        let way = (foe?.chest ?? place + leader.position.flat) - place
+        var output = [session.outgoing(.operate(.pose(place, yaw: way.heading, pitch: 0, isLost: false, isHolding: true)))]
+        if operation.operative(id)?.offer.first.map({ output.append(session.outgoing(.operate(.choose($0)))) }) != nil { return output }
+        if foe != nil, now >= nextShot ?? 0 {
+            nextShot = now + Double.random(in: 0.5...1.2, using: &generator)
+            output.append(session.outgoing(.operate(.fire(origin: place, direction: way.normalized, .p12, spread: 0, isSteady: false))))
+        }
+        return output
+    }
 
     public mutating func update(now: TimeInterval) -> [Envelope] {
         var output: [Envelope] = []
@@ -161,6 +183,7 @@ public struct BotClient: Sendable {
             if session.me?.isAlive == false { shotsInMagazine = weapon.magazineSize }
             return output
         }
+        if snapshot.config.mode == .coop { return output + operate(now: now) }
         if me.skillCharge >= 1, Double.random(in: 0...1, using: &generator) < 0.02 { output.append(session.outgoing(.useSkill)) }
         guard let due = nextShot else {
             nextShot = now + Double.random(in: 2...4, using: &generator)

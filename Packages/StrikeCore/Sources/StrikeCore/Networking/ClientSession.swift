@@ -9,6 +9,8 @@ public enum ClientEvent: Equatable, Sendable {
     case snapshotApplied
     case returnedToLobby
     case hostClosed
+    case operation(OperationUpdate)
+    case layout(LayoutPiece)
 }
 
 /// Transport-agnostic client replica of the host's state.
@@ -89,6 +91,10 @@ public struct ClientSession: Sendable {
         case .pong(let sentAt, let hostTime):
             clock.record(sentAt: sentAt, hostTime: hostTime, receivedAt: now)
             return []
+        case .operation(let update):
+            return envelope.matchID == matchID ? [.operation(update)] : []
+        case .layout(let piece):
+            return envelope.matchID == matchID ? [.layout(piece)] : []
         case .hostClosing:
             return [.hostClosed]
         default:

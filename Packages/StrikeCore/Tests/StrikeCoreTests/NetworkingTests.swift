@@ -41,6 +41,7 @@ struct LoopbackRoom {
                 }
             case .disconnect(let peer):
                 dropped.insert(peer.rawValue)
+            case .operate: break
             }
         }
     }
@@ -87,6 +88,8 @@ final class NetworkingTests: XCTestCase {
             .shot(ShotReport(shotID: 1, weapon: .vx4, firedAt: 2, claim: HitClaim(target: PlayerID(2), zone: .arm, identityConfidence: 0.7, snapshotAge: 0.1, distance: 4))),
             .reloadStarted(.k9, at: 1), .reloadCancelled(.k9, at: 2), .pong(sentAt: 1, hostTime: 5),
             .welcome(Welcome(playerID: PlayerID(1), resumeToken: "t", matchID: 9, lobby: lobby, snapshot: engine.snapshot())),
+            .operate(.pose(Vec3(1, 1.5, -2), yaw: 0.5, pitch: -0.1, isLost: false, isHolding: true)), .operate(.fire(origin: .zero, direction: Vec3(0, 0, -1), .vx4, spread: 0.2, isSteady: true)),
+            .operate(.choose(.leech)), .operation(OperationUpdate(state: OperationState(config: .init(mode: .mission(.campaign))), events: [.waveStarted(2, boss: .goliath), .hurt(PlayerID(1), amount: 4, from: .zero)])),
             .rejected(.roomFull), .lobby(lobby), .snapshot(engine.snapshot()), .hostClosing,
             .events([.respawn(PlayerID(1)), .phaseChanged(.active(endsAt: 3)), .phaseChanged(.linking([PlayerID(1)])), .elimination(shooter: PlayerID(1), target: PlayerID(2), weapon: .p12, assists: [PlayerID(3)])])
         ]

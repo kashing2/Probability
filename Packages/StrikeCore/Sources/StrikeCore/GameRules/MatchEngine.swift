@@ -93,7 +93,7 @@ public struct MatchEngine: Sendable {
             events += forfeitExpiredDisconnects(now: now)
             events += updateLinking(now: now)
         case .countdown(let startsAt) where now >= startsAt:
-            phase = .active(endsAt: now + (config.mode == .duel ? config.roundDuration : config.duration))
+            phase = .active(endsAt: now + (config.runningTime))
             // Everyone starts a round at the same moment, so there is nobody to protect.
             if config.mode != .duel { for id in states.keys { states[id]?.protectedUntil = now + config.spawnProtection } }
             events.append(.phaseChanged(phase))
@@ -171,7 +171,7 @@ public struct MatchEngine: Sendable {
     // MARK: Skills
 
     public mutating func useSkill(_ id: PlayerID, now: TimeInterval) -> [MatchEvent] {
-        guard phase.isActive, var user = states[id], user.isAlive, user.skillCharge >= 1, now >= user.skillUntil else { return [] }
+        guard phase.isActive, config.mode != .coop, var user = states[id], user.isAlive, user.skillCharge >= 1, now >= user.skillUntil else { return [] }
         let skill = user.loadout.skill
         user.skillCharge = 0
         user.skillUntil = now + skill.duration
@@ -237,7 +237,7 @@ public struct MatchEngine: Sendable {
         let interrupted = phase
         switch phase {
         case .active(let endsAt), .shopping(let endsAt), .roundOver(let endsAt, _): phase = .paused(remaining: max(0, endsAt - now))
-        case .countdown: phase = .paused(remaining: config.mode == .duel ? config.roundDuration : config.duration)
+        case .countdown: phase = .paused(remaining: config.runningTime)
         default: return []
         }
         pausedPhase = interrupted
@@ -299,7 +299,7 @@ public struct MatchEngine: Sendable {
         var events: [MatchEvent] = [.forfeit(id)]
         let remaining = states.values.filter { !$0.hasForfeited }
         let sidesLeft = config.mode.isTeamBased ? Set(remaining.map(\.team)).count : remaining.count
-        if sidesLeft <= 1 {
+        if sidesLeft <= 1, config.mode != .coop || remaining.isEmpty {
             events += finish()
         } else {
             events += checkVictory()
@@ -330,7 +330,7 @@ public struct MatchEngine: Sendable {
         }
         guard let shooter = states[shooterID], !shooter.hasForfeited else { return [reject(.unknownShooter)] }
         guard seenShots[shooterID, default: []].insert(shot.shotID).inserted else { return [reject(.duplicate)] }
-        guard phase.isActive else { return [reject(.matchNotActive)] }
+        guard phase.isActive, config.mode != .coop else { return [reject(.matchNotActive)] }
         guard shooter.isAlive else { return [reject(.shooterEliminated)] }
         guard isPlausible(shot.firedAt, now: now) else { return [reject(.badTimestamp)] }
 
@@ -449,7 +449,7 @@ public struct MatchEngine: Sendable {
     // MARK: Gadgets
 
     public mutating func throwGadget(_ thrown: GadgetThrow, from id: PlayerID, now: TimeInterval) -> [MatchEvent] {
-        guard phase.isActive, let state = states[id], state.isAlive, state.gadgets > 0, thrown.gadget == state.loadout.gadget,
+        guard phase.isActive, config.mode != .coop, let state = states[id], state.isAlive, state.gadgets > 0, thrown.gadget == state.loadout.gadget,
               thrown.isPlausible, isPlausible(thrown.at, now: now), seenThrows[id, default: []].insert(thrown.id).inserted else { return [] }
         states[id]?.gadgets -= 1
         if thrown.gadget == .frag { frags[id, default: [:]][thrown.id] = thrown.at }
@@ -592,6 +592,8 @@ public struct MatchEngine: Sendable {
         case .duel:
             let left = states.values.filter(\.isAlive)
             return phase.isActive && left.count <= 1 ? endRound(winner: left.first?.id) : []
+        case .coop:
+            return []
         }
     }
 
@@ -618,6 +620,8 @@ public struct MatchEngine: Sendable {
         let remaining = ranking.filter { !$0.hasForfeited }
         guard let first = remaining.first else { return .draw }
         switch config.mode {
+        case .coop:
+            return .draw
         case .teamDeathmatch:
             let sides = Set(remaining.map(\.team))
             if sides.count == 1, let side = sides.first { return .team(side) }

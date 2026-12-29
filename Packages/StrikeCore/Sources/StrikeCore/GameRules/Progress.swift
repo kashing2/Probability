@@ -108,5 +108,23 @@ public struct PlayerProgress: Codable, Equatable, Sendable {
         return true
     }
 
+    // MARK: Operations
+
+    public func bestScore(_ config: OperationConfig) -> Int? { bestScores[Self.key(config)] }
+    /// Longest survival, over all difficulties.
+    public var bestWave: Int { bestScores["survival.wave"] ?? 0 }
+
+    public mutating func record(_ result: OperationResult) -> Bool {
+        earn(result.coins)
+        raidExperience += result.experience
+        if result.isCleared { raidsCleared += 1 }
+        if result.config.mode.isSurvival { bestScores["survival.wave"] = max(bestWave, result.wavesCleared) }
+        let key = Self.key(result.config)
+        guard result.score > bestScores[key] ?? 0 else { return false }
+        bestScores[key] = result.score
+        return true
+    }
+
+    private static func key(_ config: OperationConfig) -> String { "\(config.mode.key).\(config.difficulty.rawValue)" }
     private static func key(_ map: RaidMap, _ difficulty: RaidDifficulty) -> String { "\(map.rawValue).\(difficulty.rawValue)" }
 }

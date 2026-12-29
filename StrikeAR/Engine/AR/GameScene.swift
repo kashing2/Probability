@@ -13,8 +13,12 @@ final class GameScene {
         var cameraPosition: Vec3
         /// Radians, 0 = -Z.
         var cameraYaw: Double
+        /// Radians, positive up.
+        var cameraPitch: Double
         var yawRate: Double
         var pitchRate: Double
+
+        var viewpoint: Viewpoint { Viewpoint(position: cameraPosition, yaw: cameraYaw, pitch: cameraPitch) }
     }
 
     let view: ARView
@@ -44,6 +48,7 @@ final class GameScene {
     private var simulatedCamera = SimulatedCamera()
     private var simulatedCameraEntity: PerspectiveCamera?
     private var weapon: WeaponModel?
+    private lazy var lens = ScopeLens(view: view)
     private var models: [WeaponID: WeaponModel] = [:]
     /// The weapon that should be in hand, even if its model is still loading.
     private var shownWeapon: WeaponID?
@@ -256,13 +261,22 @@ final class GameScene {
 
     func hideWeapon() {
         shownWeapon = nil
+        lens?.stop()
         weapon?.root.removeFromParent()
         weapon = nil
     }
 
-    func applyWeaponPose(_ pose: ViewModelPose, dt: Double) {
+    func applyWeaponPose(_ pose: ViewModelPose, of definition: WeaponDefinition, reticle: UIColor, dt: Double) {
         weapon?.apply(pose)
         if let weapon {
+            if let lens = definition.lens {
+                let middle = weapon.root.convert(position: [0, 0, Float(lens.offset)], to: nil)
+                let edge = weapon.root.convert(position: [0, Float(lens.radius), Float(lens.offset)], to: nil)
+                let points = pose.aim > ScopeLens.startsAt ? (view.project(middle), view.project(edge)) : (nil, nil)
+                if let center = points.0, let rim = points.1 {
+                    self.lens?.update(lens: (center, hypot(rim.x - center.x, rim.y - center.y)), zoom: definition.aimZoom, aim: pose.aim, tint: reticle)
+                } else { self.lens?.stop() }
+            } else { self.lens?.stop() }
             let muzzle = weapon.root.convert(position: weapon.muzzlePosition, to: weaponAnchor)
             effects.muzzleLight.position = muzzle
             effects.muzzleFlash.position = muzzle
@@ -443,7 +457,7 @@ final class GameScene {
         } else {
             updateOrientation()
         }
-        onFrame?(Frame(now: now, dt: dt, cameraPosition: Vec3(transform.translation), cameraYaw: yaw,
+        onFrame?(Frame(now: now, dt: dt, cameraPosition: Vec3(transform.translation), cameraYaw: yaw, cameraPitch: pitch,
                        yawRate: yawRate, pitchRate: pitchRate))
     }
 

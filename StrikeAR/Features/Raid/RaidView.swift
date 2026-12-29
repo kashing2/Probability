@@ -199,8 +199,8 @@ private struct RaidPlayView: View {
         DamageVignette(intensity: max(app.settings.reducedFlash ? c.damageFlash * 0.4 : c.damageFlash,
                                       d.health > 0 && d.health * 10 < d.maximumHealth * 3 ? 0.35 : 0))
         Group {
-            ForEach(d.threats) { ThreatView(threat: $0) }
-            ForEach(c.hurtFrom.indices, id: \.self) { DamageDirectionView(angle: c.hurtFrom[$0].angle, strength: c.hurtFrom[$0].strength) }
+            ForEach(d.threats) { ThreatView(bearing: $0.bearing, isWindingUp: $0.isWindingUp) }
+            ForEach(c.hurtFrom.indices, id: \.self) { DamageDirectionView(bearing: c.hurtFrom[$0].bearing, strength: c.hurtFrom[$0].strength) }
             HitMarkerView(feedback: c.feedback, count: c.feedbackCount)
         }
         .ignoresSafeArea()
@@ -404,25 +404,6 @@ private struct RaidPlayView: View {
             }
             .padding(ui(22)).frame(maxWidth: ui(600)).panel(opacity: 0.94, cut: 16).entrance(0, y: 26)
         }
-    }
-}
-
-/// Points at an enemy that is out of view; red while it is about to attack.
-private struct ThreatView: View {
-    let threat: RaidDisplay.Threat
-
-    var body: some View {
-        Path { p in
-            p.move(to: CGPoint(x: ui(9), y: 0))
-            p.addLine(to: CGPoint(x: ui(18), y: ui(13)))
-            p.addLine(to: CGPoint(x: ui(9), y: ui(9)))
-            p.addLine(to: CGPoint(x: 0, y: ui(13)))
-            p.closeSubpath()
-        }
-        .fill(threat.isWindingUp ? Palette.damage : Palette.warmWhite.opacity(0.7))
-        .frame(width: ui(18), height: ui(13)).scaleEffect(threat.isWindingUp ? 1.5 : 1).animation(.snap, value: threat.isWindingUp)
-        .offset(y: ui(-128)).rotationEffect(.radians(threat.angle))
-        .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 

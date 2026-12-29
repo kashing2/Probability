@@ -9,6 +9,8 @@ public struct PeerID: Hashable, Sendable {
 public enum HostOutput: Equatable, Sendable {
     case send(PeerID, Envelope)
     case disconnect(PeerID)
+    /// Something a player does in a co-op operation. The host's phone runs its rules, because it knows the room.
+    case operate(PlayerID, OperatorInput)
 }
 
 /// Transport-agnostic host: admits players, owns the lobby and drives `MatchEngine`.
@@ -17,6 +19,7 @@ public struct HostCoordinator: Sendable {
         case needMorePlayers = "At least two connected players are required."
         case notEveryoneReady = "Every player must be ready."
         case needBothTeams = "Both teams need at least one player."
+        case tooManyPlayers = "Co-op is for up to four players."
         case alreadyRunning = "A match is already running."
     }
 
@@ -92,7 +95,10 @@ public struct HostCoordinator: Sendable {
         case .shot, .reloadStarted, .reloadCancelled, .reloadPerfected, .useSkill, .throwGadget, .blast, .buy, .setDoneShopping, .requestPause, .linked:
             guard envelope.matchID == matchID else { return [] }
             return handleGameplay(envelope.message, from: id, now: now)
-        case .join, .pong, .welcome, .rejected, .lobby, .events, .snapshot, .hostClosing:
+        case .operate(let input):
+            guard envelope.matchID == matchID, config.mode == .coop, engine?.phase.isActive == true else { return [] }
+            return [.operate(id, input)]
+        case .join, .pong, .welcome, .rejected, .lobby, .events, .snapshot, .operation, .layout, .hostClosing:
             return []
         }
     }
@@ -166,6 +172,7 @@ public struct HostCoordinator: Sendable {
         if isMatchRunning { return .alreadyRunning }
         let present = roster.values.filter(\.isConnected)
         if present.count < 2 { return .needMorePlayers }
+        if config.mode == .coop, present.count > OperationConfig.maximumTeam { return .tooManyPlayers }
         if present.contains(where: { !$0.isReady && !$0.isHost }) { return .notEveryoneReady }
         if config.mode.isTeamBased, Set(present.map(\.team)).count < 2 { return .needBothTeams }
         return nil
@@ -254,6 +261,18 @@ public struct HostCoordinator: Sendable {
 
     public mutating func close() -> [HostOutput] {
         broadcast(.hostClosing)
+    }
+
+    // MARK: Co-op
+
+    /// To everyone but the host, whose phone already knows.
+    public mutating func broadcast(_ update: OperationUpdate) -> [HostOutput] { broadcastToGuests(.operation(update)) }
+
+    public mutating func broadcast(_ pieces: [LayoutPiece]) -> [HostOutput] { pieces.flatMap { broadcastToGuests(.layout($0)) } }
+
+    private mutating func broadcastToGuests(_ message: Message) -> [HostOutput] {
+        guard config.mode == .coop, isMatchRunning else { return [] }
+        return members.sorted { $0.key < $1.key }.compactMap { roster[$0.key]?.isHost == false ? $0.value.peer : nil }.map { send(message, to: $0) }
     }
 
     // MARK: Shared space

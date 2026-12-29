@@ -2,7 +2,7 @@ import Foundation
 
 public enum StrikeProtocol {
     /// Bump on any incompatible wire change.
-    public static let version: UInt8 = 6
+    public static let version: UInt8 = 7
     public static let bonjourType = "_strikear._tcp"
     public static let maximumFrameSize = 64 * 1024
     public static let maximumPlayers = 6
@@ -72,6 +72,8 @@ public enum Message: Codable, Equatable, Sendable {
     case setSpace(UUID)
     /// Players whose phones this player can locate.
     case linked([PlayerID])
+    /// Co-op: what this player does.
+    case operate(OperatorInput)
     case leave
     case ping(sentAt: TimeInterval)
     // Host to client
@@ -81,6 +83,9 @@ public enum Message: Codable, Equatable, Sendable {
     case lobby(LobbyState)
     case events([MatchEvent])
     case snapshot(MatchSnapshot)
+    /// Co-op: the state of the operation.
+    case operation(OperationUpdate)
+    case layout(LayoutPiece)
     case hostClosing
 }
 

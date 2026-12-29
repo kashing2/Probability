@@ -36,6 +36,12 @@ final class RoomSession {
     private(set) var isSimulation = false
 
     @ObservationIgnored var onMatchEvent: ((MatchEvent) -> Void)?
+    /// Co-op, on the host: what the others do.
+    @ObservationIgnored var onOperatorInput: ((PlayerID, OperatorInput) -> Void)?
+    /// Co-op, on the other phones: what the host's rules say.
+    @ObservationIgnored var onOperation: ((OperationUpdate) -> Void)?
+    @ObservationIgnored var onLayout: ((SpaceMap, [SpaceFeature]) -> Void)?
+    @ObservationIgnored private var layoutAssembler = LayoutPiece.Assembler()
     /// Shared-space updates from other phones. Kept until the scene is ready for them.
     @ObservationIgnored var onSpaceData: ((Data) -> Void)? {
         didSet {
@@ -224,6 +230,12 @@ final class RoomSession {
         if isHost { deliverToHost(envelope, from: Self.localPeer) } else { connection?.send(envelope) }
     }
 
+    // MARK: Co-op
+
+    func operate(_ input: OperatorInput) { send(.operate(input)) }
+    func broadcast(_ update: OperationUpdate) { runHost { $0.broadcast(update) } }
+    func broadcast(_ map: SpaceMap, marks: [SpaceFeature], revision: Int) { runHost { $0.broadcast(LayoutPiece.split(map, marks: marks, revision: revision)) } }
+
     // MARK: Host actions
 
     func setConfig(_ config: MatchConfig) { runHost { $0.setConfig(config) } }
@@ -279,6 +291,8 @@ final class RoomSession {
             case .disconnect(let peer):
                 peers.removeValue(forKey: peer)?.close()
                 bots[peer] = nil
+            case .operate(let player, let input):
+                onOperatorInput?(player, input)
             }
         }
     }
@@ -297,6 +311,10 @@ final class RoomSession {
             case .match(let matchEvent):
                 log.add(matchEvent)
                 onMatchEvent?(matchEvent)
+            case .operation(let update):
+                onOperation?(update)
+            case .layout(let piece):
+                if let plan = layoutAssembler.add(piece) { onLayout?(plan.map, plan.marks) }
             case .lobbyChanged, .matchStarted, .snapshotApplied, .returnedToLobby:
                 break
             }
@@ -320,7 +338,10 @@ final class RoomSession {
             waitingSpaceData = []
             assembler = SpaceAssembler()
         }
-        if matchID != client.matchID { matchID = client.matchID }
+        if matchID != client.matchID {
+            matchID = client.matchID
+            layoutAssembler = LayoutPiece.Assembler()
+        }
     }
 
     private static func explain(_ reason: JoinRejection) -> String {

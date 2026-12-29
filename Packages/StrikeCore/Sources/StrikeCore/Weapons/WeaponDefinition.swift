@@ -23,6 +23,16 @@ public enum ReticleStyle: String, Codable, CaseIterable, Sendable {
     case cross, circleDot, chevron, dot
 }
 
+/// What the player looks over or through while aiming.
+public enum SightKind: String, Codable, Sendable {
+    /// Notch and post. They are lined up with the middle of the screen; nothing is drawn over them.
+    case iron
+    /// Open frame with a light dot.
+    case reflex
+    /// Magnifies, but only inside its lens.
+    case scope
+}
+
 /// Cosmetic view-model motion. Units: metres and degrees.
 public struct RecoilProfile: Codable, Equatable, Sendable {
     public var kickBack: Double
@@ -85,8 +95,11 @@ public struct WeaponDefinition: Codable, Equatable, Identifiable, Sendable {
     public var reloadDuration: TimeInterval
     public var equipDuration: TimeInterval
     public var aimDuration: TimeInterval
-    /// Visual magnification of the sight picture while aiming.
+    public var sight: SightKind
+    /// Magnification inside the lens of a scope, 1 for every other sight.
     public var aimZoom: Double
+    /// Set when a bought sight replaces the one the weapon came with.
+    public var mountedSight: AttachmentID?
     /// Damage is full up to this distance (metres) when distance is known.
     public var effectiveRange: Double
     /// Multiplier at twice the effective range and beyond.
@@ -117,6 +130,41 @@ public struct WeaponDefinition: Codable, Equatable, Identifiable, Sendable {
         let bonus = isSteady ? steady?.multiplier ?? 1 : 1
         return max(1, Int((Double(damage) * bonus * zone.damageMultiplier * rangeMultiplier(distance: distance)).rounded()))
     }
+
+    /// Metres between the eye and the point on the sight line that the model is built around, while aiming.
+    /// Chosen per sight, so frames and lenses all appear about the same size.
+    public var eyeDistance: Double {
+        // Pistols are held at arm's length.
+        let isPistol = id == .p12 || id == .magnus
+        switch mountedSight {
+        case .scope where !Self.hasOwnScope(id): return isPistol ? 0.115 : 0.082
+        case .quickSight where !Self.hasOwnScope(id): return isPistol ? 0.140 : 0.064
+        default: break
+        }
+        return switch id {
+        case .p12: 0.17
+        case .magnus: 0.175
+        case .k9, .wasp: 0.125
+        case .triad, .breach: 0.115
+        case .atlas: 0.105
+        case .vx4: 0.095
+        case .lynx: 0.141
+        case .raptor: 0.183
+        }
+    }
+
+    /// Centre and radius of the lens, on the same scale. Nil without a scope.
+    public var lens: (offset: Double, radius: Double)? {
+        guard sight == .scope else { return nil }
+        return switch id {
+        case .raptor: (0.106, 0.0172)
+        case .lynx: (0.075, 0.0147)
+        default: (-0.008, 0.0200)
+        }
+    }
+
+    /// Weapons that come with a scope keep it: a bought sight only changes its magnification.
+    public static func hasOwnScope(_ id: WeaponID) -> Bool { id == .lynx || id == .raptor }
 
     /// Seconds from an empty magazine to a full one.
     public var fullReloadDuration: TimeInterval { loadsSingly == true ? reloadDuration * Double(magazineSize) : reloadDuration }
@@ -150,6 +198,7 @@ public struct WeaponCatalog: Sendable {
             if w.magazineSize <= 0 { throw LoadError.invalidValue(w.id, "magazineSize") }
             if w.fireInterval <= 0 { throw LoadError.invalidValue(w.id, "fireInterval") }
             if let burst = w.burst, burst.count < 2 || burst.pause < w.fireInterval { throw LoadError.invalidValue(w.id, "burst") }
+            if (w.sight == .scope) != (w.aimZoom > 1) { throw LoadError.invalidValue(w.id, "aimZoom") }
             if !(0...0.5).contains(w.aimTolerance) { throw LoadError.invalidValue(w.id, "aimTolerance") }
             if let spin = w.spinUp, spin.duration <= 0 || spin.slowest < 1 { throw LoadError.invalidValue(w.id, "spinUp") }
             if let heat = w.heat, !(0..<1).contains(heat.perShot) || heat.coolingPerSecond <= 0 { throw LoadError.invalidValue(w.id, "heat") }

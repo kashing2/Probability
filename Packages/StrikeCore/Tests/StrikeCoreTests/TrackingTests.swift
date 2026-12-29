@@ -502,15 +502,37 @@ final class DamageDirectionTests: XCTestCase {
         XCTAssertEqual(angle(-3, 0, yaw: .pi / 2), 0, accuracy: 1e-9)
     }
 
+    func testHintsPointUpAndDownAsWell() {
+        let eye = Vec3(0, 1.5, 0)
+        func degrees(_ target: Vec3, yaw: Double = 0, pitch: Double = 0) -> Double {
+            Viewpoint(position: eye, yaw: yaw, pitch: pitch).bearing(to: target).screenAngle * 180 / .pi
+        }
+        // On the ceiling and on the floor, straight ahead.
+        XCTAssertEqual(degrees(Vec3(0, 3, -1)), 0, accuracy: 1e-9)
+        XCTAssertEqual(abs(degrees(Vec3(0, 0, -1))), 180, accuracy: 1e-9)
+        // Level with a phone that points at the floor: up.
+        XCTAssertEqual(degrees(Vec3(0, 1.5, -2), pitch: -1), 0, accuracy: 1e-9)
+        // To the right and higher: between up and right.
+        XCTAssert((1.0...89.0).contains(degrees(Vec3(2, 3, -2))))
+        XCTAssert((-179.0 ... -91.0).contains(degrees(Vec3(-2, 0, -2))))
+        // Behind and lower: still turn round, not look at the feet.
+        XCTAssertEqual(abs(degrees(Vec3(0.2, 1.0, 3))), 90, accuracy: 12)
+        let bearing = Viewpoint(position: eye).bearing(to: Vec3(0, 0, -1))
+        XCTAssertEqual(bearing.level, .below)
+        XCTAssertFalse(bearing.isInView)
+        XCTAssertTrue(Viewpoint(position: eye).bearing(to: Vec3(0.2, 1.4, -2)).isInView)
+        XCTAssertEqual(bearing.distance, 3.25.squareRoot(), accuracy: 1e-9)
+    }
+
     func testHintsNeedAPositionAndFade() {
         var directions = DamageDirections()
         directions.add(PlayerID(2), at: 10)
         directions.add(PlayerID(3), at: 10)
         // Behind the camera, so it has no place in the picture.
         let phones = [PhoneSighting(player: PlayerID(2), point: nil, distance: -3, focal: 1, world: Vec3(0, 1, 3))]
-        let hints = directions.hints(phones: phones, from: Vec3(0, 1.5, 0), yaw: 0, now: 11)
+        let hints = directions.hints(phones: phones, from: Viewpoint(position: Vec3(0, 1.5, 0)), now: 11)
         XCTAssertEqual(hints.map(\.id), [PlayerID(2)])
         XCTAssertEqual(hints[0].strength, 0.5, accuracy: 1e-9)
-        XCTAssertTrue(directions.hints(phones: phones, from: .zero, yaw: 0, now: 12.1).isEmpty)
+        XCTAssertTrue(directions.hints(phones: phones, from: Viewpoint(), now: 12.1).isEmpty)
     }
 }

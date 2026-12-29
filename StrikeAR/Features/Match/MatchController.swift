@@ -42,14 +42,14 @@ final class MatchController {
     private(set) var announcement: String?
     /// Who took the player out, until they are back.
     private(set) var eliminatedBy: EliminationInfo?
-    /// Everyone in the room while the radar runs, clockwise from straight ahead.
+    /// Everyone in the room while the radar runs.
     private(set) var radar: [DamageDirections.Hint] = []
     /// The finger is on the throw button.
     private(set) var isAimingThrow = false
     /// 0...1 while blinded by a flash.
     private(set) var blindness = 0.0
     /// Frags close enough to hurt, clockwise from straight ahead.
-    private(set) var fragWarnings: [Double] = []
+    private(set) var fragWarnings: [Bearing] = []
     /// Cash at the start of the last round, to show what it brought.
     private(set) var cashBefore = 0
     let scene: GameScene
@@ -65,7 +65,7 @@ final class MatchController {
     @ObservationIgnored private var announcements: [String] = []
     @ObservationIgnored private var announcementUntil: TimeInterval = 0
     @ObservationIgnored private var damageDirections = DamageDirections()
-    @ObservationIgnored private var viewpoint = (position: Vec3.zero, yaw: 0.0)
+    @ObservationIgnored private var viewpoint = Viewpoint()
     @ObservationIgnored private var shotID: UInt32
     @ObservationIgnored private var feedbackUntil: TimeInterval = 0
     @ObservationIgnored private var firingUntil: TimeInterval = 0
@@ -254,7 +254,7 @@ final class MatchController {
                 if !isSilent { damageDirections.add(shooter, at: now) }
                 updateDamageHints(now: now)
                 // Heard from where the shot came, quieter than the player's own weapon.
-                let pan = damageHints.first { $0.id == shooter }.map { sin($0.angle) } ?? 0
+                let pan = damageHints.first { $0.id == shooter }.map { sin($0.bearing.turn) } ?? 0
                 app.audio.play(.shot(weaponID), gain: isSilent ? 0.2 : 0.55, pan: pan)
                 app.audio.play(.damageTaken, pan: pan)
                 app.haptics.play(remaining > 0 && isLow(remaining) ? .lowHealth : .damage)
@@ -392,7 +392,7 @@ final class MatchController {
         // A step beyond the blast, so there is still time to stay out of it.
         let warnings = room.localState?.isAlive != true ? [] : gadgets.fragTargets
             .filter { GadgetID.distance(from: $0, toBodyBelow: viewpoint.position) < GadgetID.blastRadius + 0.8 }
-            .map { (DamageDirections.clockwiseAngle(from: viewpoint.position, yaw: viewpoint.yaw, to: $0) * 24).rounded() / 24 }
+            .map { viewpoint.bearing(to: $0).rounded }
         if warnings != fragWarnings { fragWarnings = warnings }
         let age = now - blindedAt.time
         let blind = blindedAt.strength * (1 - Ease.smooth(age, 0.5, 2.2))
@@ -475,7 +475,7 @@ final class MatchController {
             for phone in scene.tracking.snapshot.phones {
                 guard phone.player != me.id, let other = room.snapshot?.player(phone.player), other.isAlive, !isTeam || other.team != me.team,
                       !isCloaked(other.id), !scene.hiddenPlayers.contains(other.id), let at = phone.world else { continue }
-                new.append(.init(id: other.id, angle: DamageDirections.clockwiseAngle(from: viewpoint.position, yaw: viewpoint.yaw, to: at), strength: 1))
+                new.append(.init(id: other.id, bearing: viewpoint.bearing(to: at).rounded, strength: 1))
             }
         }
         if new != radar { radar = new }
@@ -522,7 +522,7 @@ final class MatchController {
 
     /// Follows the attackers while the player turns towards them.
     private func updateDamageHints(now: TimeInterval) {
-        let hints = isJammed ? [] : damageDirections.hints(phones: scene.tracking.snapshot.phones, from: viewpoint.position, yaw: viewpoint.yaw, now: now)
+        let hints = isJammed ? [] : damageDirections.hints(phones: scene.tracking.snapshot.phones, from: viewpoint, now: now)
         if hints != damageHints { damageHints = hints }
     }
 
@@ -539,7 +539,7 @@ final class MatchController {
         if damageFlash > 0 {
             damageFlash = max(0, damageFlash - frame.dt * 1.4)
         }
-        viewpoint = (frame.cameraPosition, frame.cameraYaw)
+        viewpoint = frame.viewpoint
         updateDamageHints(now: frame.now)
         updateRadar(now: frame.now)
         updateGadgets(frame)

@@ -40,9 +40,9 @@ struct MatchView: View {
             if app.settings.showsSkeleton { SkeletonOverlay(scene: c.scene) }
         }
         DamageVignette(intensity: max(app.settings.reducedFlash ? c.damageFlash * 0.4 : c.damageFlash, lowHealthGlow))
-        ForEach(c.damageHints) { DamageDirectionView(angle: $0.angle, strength: $0.strength) }.ignoresSafeArea()
-        ForEach(c.radar) { RadarMark(angle: $0.angle, name: c.names[$0.id] ?? "") }.ignoresSafeArea()
-        ForEach(Array(c.fragWarnings.enumerated()), id: \.offset) { FragWarning(angle: $0.element) }.ignoresSafeArea()
+        ForEach(c.damageHints) { DamageDirectionView(bearing: $0.bearing, strength: $0.strength) }.ignoresSafeArea()
+        ForEach(c.radar) { RadarMark(bearing: $0.bearing, name: c.names[$0.id] ?? "") }.ignoresSafeArea()
+        ForEach(Array(c.fragWarnings.enumerated()), id: \.offset) { FragWarning(bearing: $0.element) }.ignoresSafeArea()
         if let me = room.localState, me.shield > 0 {
             Rectangle().strokeBorder(Palette.friendly.opacity(0.55), lineWidth: ui(7)).blur(radius: ui(6)).ignoresSafeArea().allowsHitTesting(false)
         }
@@ -211,12 +211,14 @@ struct MatchView: View {
 
 /// An opponent found by the radar.
 private struct RadarMark: View {
-    let angle: Double
+    let bearing: Bearing
     let name: String
+
+    private var angle: Double { bearing.screenAngle }
 
     var body: some View {
         VStack(spacing: ui(2)) {
-            Text(name).font(.label(11, weight: .bold)).lineLimit(1).fixedSize()
+            Text("\(name) \(bearing.distance.formatted(.number.precision(.fractionLength(0)))) M").font(.label(11, weight: .bold)).lineLimit(1).fixedSize()
             Circle().fill(Palette.damage).frame(width: ui(9), height: ui(9))
         }
         .foregroundStyle(Palette.damage).shadow(color: .black, radius: ui(2))

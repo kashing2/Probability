@@ -465,7 +465,11 @@ final class OperationTests: XCTestCase {
         XCTAssertGreaterThan(s.state.foes.count, 8)
         let data = try JSONEncoder().encode(s.state)
         XCTAssertLessThan(data.count, 40_000)
-        XCTAssertEqual(try JSONDecoder().decode(OperationState.self, from: data), s.state)
+        // Positions lose digits nobody can see, but only once.
+        let received = try JSONDecoder().decode(OperationState.self, from: data)
+        XCTAssertEqual(try JSONDecoder().decode(OperationState.self, from: JSONEncoder().encode(received)), received)
+        XCTAssertEqual(received.foes.map(\.id), s.state.foes.map(\.id))
+        for (a, b) in zip(received.foes, s.state.foes) { XCTAssertLessThan((a.position - b.position).length, 0.0001) }
     }
 
     func testAllKindsAreReachableByTheRules() {

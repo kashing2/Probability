@@ -79,12 +79,9 @@ public struct RaidSession: Sendable {
                           duration: fightTime)
     }
 
-    /// Where enemies are relative to the view: 0 ahead, positive to the left, radians.
-    public func bearings(yaw: Double) -> [(id: Int, angle: Double, isWindingUp: Bool)] {
-        monsters.map { m in
-            let d = m.position - player
-            return (m.id, remainder(atan2(-d.x, -d.z) - yaw, 2 * .pi), m.activity == .windingUp || m.activity == .lunging)
-        }
+    /// Where enemies are relative to the view.
+    public func bearings(from view: Viewpoint) -> [(id: Int, bearing: Bearing, isWindingUp: Bool)] {
+        monsters.map { ($0.id, view.bearing(to: $0.position), $0.activity == .windingUp || $0.activity == .lunging) }
     }
 
     static let comboWindow: TimeInterval = 4

@@ -277,6 +277,7 @@ extension OperationSession {
         // What it feels like doing now.
         if away < t.reach, time >= mind.nextAttack, tokens > 0, layout.map.isClear(from: f.position + Vec3(0, 1, 0), to: prey.position) {
             tokens -= 1
+            state.foes[i].attack = .swing
             begin(i, .windingUp, for: t.windUp * (f.isFrenzied ? 0.8 : 1))
             events.append(.windUp(id: f.id, kind: f.kind, at: f.head))
             return events
@@ -284,6 +285,7 @@ extension OperationSession {
         if f.kind == .bloater, away > 1.6, away < 5, time >= mind.nextAttack, tokens > 0, layout.map.isClear(from: f.head, to: prey.position) {
             tokens -= 1
             mind.plan = 1
+            state.foes[i].attack = .throwing
             begin(i, .windingUp, for: t.windUp)
             events.append(.windUp(id: f.id, kind: f.kind, at: f.head))
             return events
@@ -399,6 +401,7 @@ extension OperationSession {
                     mind.plan = -1
                 }
                 if mind.plan >= 0 {
+                    state.foes[i].attack = mind.plan == 1 ? .charge : mind.plan == 2 ? .throwing : .swing
                     begin(i, .windingUp, for: t.windUp + (mind.plan == 1 ? 0.35 : 0))
                     events.append(.windUp(id: f.id, kind: f.kind, at: f.head))
                     return events
@@ -475,12 +478,14 @@ extension OperationSession {
             if time >= mind.nextAttack {
                 if away < t.reach {
                     mind.plan = 0
+                    state.foes[i].attack = .swing
                     begin(i, .windingUp, for: t.windUp)
                 } else if f.attacks % 5 == 4, state.foes.count(where: { $0.isAlive }) < 5 {
                     state.foes[i].attacks += 1
                     begin(i, .screaming, for: 1.3)
                 } else if away > 1.8, layout.map.isClear(from: f.head, to: prey.position) {
                     mind.plan = 1
+                    state.foes[i].attack = .throwing
                     begin(i, .windingUp, for: t.windUp)
                 }
                 if state.foes[i].activity != .walking {

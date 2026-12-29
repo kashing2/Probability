@@ -35,6 +35,7 @@ SURFACES = {
     "olive": ((0.068, 0.076, 0.046), 0.64, 0.0, 650, 0.20, (0.17, 0.18, 0.13), 0.5),
     "brass": ((0.55, 0.36, 0.12), 0.30, 1.0, 200, 0.03, (0.75, 0.55, 0.25), 0.3),
     "dot": ((0.62, 0.64, 0.58), 0.50, 0.0, 50, 0.0, (0.5, 0.5, 0.5), 0.0),
+    "amber": ((0.95, 0.38, 0.04), 0.45, 0.0, 50, 0.0, (0.95, 0.38, 0.04), 0.0),
     "glass": ((0.010, 0.025, 0.045), 0.06, 0.6, 50, 0.0, (0.01, 0.02, 0.04), 0.0),
 }
 
@@ -213,6 +214,19 @@ class Builder:
         bm.faces.new(rings[-1])
         self._add(part, bm, surface, bevel, 1)
 
+    def ring(self, part, y0, y1, z, outer, inner, surface, sides=56):
+        """Tube that is open at both ends, to look through."""
+        bm = bmesh.new()
+
+        def loop(y, r):
+            return [bm.verts.new((math.cos(a) * r, y, z + math.sin(a) * r)) for a in (2 * math.pi * i / sides for i in range(sides))]
+        loops = [loop(y0, outer), loop(y1, outer), loop(y1, inner), loop(y0, inner)]
+        for a, b in zip(loops, loops[1:] + loops[:1]):
+            for i in range(sides):
+                j = (i + 1) % sides
+                bm.faces.new((a[i], a[j], b[j], b[i]))
+        self._add(part, bm, surface, 0.0008, 2)
+
     def pin(self, part, y, z, width, radius, surface):
         """Short cylinder along X: screws and pivots."""
         bm = bmesh.new()
@@ -261,15 +275,17 @@ class Builder:
 
 
 def reflex_sight(b, y, z, rail_top):
-    """Open frame sight. Its window is centred on the sight line (z = 0)."""
-    b.box("Body", y - 0.026, y + 0.030, rail_top, rail_top + 0.012, 0.030, "polymer")
-    b.pin("Body", y + 0.015, rail_top + 0.006, 0.036, 0.0045, "brushed")
-    b.pin("Body", y - 0.014, rail_top + 0.006, 0.036, 0.0045, "brushed")
+    """Open frame sight. Its window is centred on the sight line (z = 0).
+
+    A part of its own: the app takes it off when the player mounts another sight."""
+    b.box("Sight", y - 0.026, y + 0.030, rail_top, rail_top + 0.012, 0.030, "polymer")
+    b.pin("Sight", y + 0.015, rail_top + 0.006, 0.036, 0.0045, "brushed")
+    b.pin("Sight", y - 0.014, rail_top + 0.006, 0.036, 0.0045, "brushed")
     for side in (-1, 1):
-        b.prism("Body", [(y - 0.012, rail_top + 0.010), (y + 0.022, rail_top + 0.010), (y + 0.026, z + 0.019),
+        b.prism("Sight", [(y - 0.012, rail_top + 0.010), (y + 0.022, rail_top + 0.010), (y + 0.026, z + 0.019),
                          (y + 0.004, z + 0.019)], 0.0032, "steel", x=side * 0.0165)
-    b.box("Body", y + 0.002, y + 0.027, z + 0.0165, z + 0.0205, 0.036, "steel")
-    b.box("Body", y - 0.020, y - 0.012, rail_top + 0.012, rail_top + 0.015, 0.010, "rubber")
+    b.box("Sight", y + 0.002, y + 0.027, z + 0.0165, z + 0.0205, 0.036, "steel")
+    b.box("Sight", y - 0.020, y - 0.012, rail_top + 0.012, rail_top + 0.015, 0.010, "rubber")
 
 
 def ejection_port(b, y0, y1, z0, z1, x, part="Body"):
@@ -432,20 +448,20 @@ def build_raptor(b):
                 "rubber", bevel=0.0005)
     b.tube("Body", 0.612, 0.6195, top - 0.020, 0.0098, "rubber", bore=0.0085)
     b.rail("Body", -0.100, 0.150, top + 0.001)
-    # Large optic. The tube is hollow at the eye end so the picture stays dark and clean.
-    b.tube("Body", -0.060, 0.120, -0.004, 0.0150, "polymer")
-    b.tube("Body", 0.110, 0.150, -0.004, 0.0150, "polymer", radius_end=0.0235)
-    b.tube("Body", 0.150, 0.196, -0.004, 0.0235, "polymer", bore=0.0210)
-    b.tube("Body", 0.166, 0.170, -0.004, 0.0212, "glass")
-    b.tube("Body", -0.104, -0.058, -0.004, 0.0195, "polymer")
-    b.tube("Body", -0.106, -0.103, -0.004, 0.0165, "glass")
-    b.tube("Body", -0.074, -0.064, -0.004, 0.0208, "rubber")
-    b.tube("Body", 0.186, 0.192, -0.004, 0.0243, "rubber")
-    b.box("Body", 0.018, 0.042, 0.010, 0.022, 0.016, "brushed", bevel=0.003)
-    b.box("Body", 0.022, 0.038, -0.012, 0.004, 0.046, "brushed", bevel=0.003)
+    # Large optic with a hollow eyepiece, see optic().
+    b.ring("Body", -0.106, -0.062, 0, 0.0208, 0.0172, "rubber")
+    b.tube("Optic", -0.100, -0.097, 0, 0.0170, "glass")
+    b.tube("Optic", -0.092, 0.120, 0, 0.0150, "polymer")
+    b.tube("Optic", 0.110, 0.150, 0, 0.0150, "polymer", radius_end=0.0235)
+    b.tube("Optic", 0.150, 0.196, 0, 0.0235, "polymer", bore=0.0210)
+    b.tube("Optic", 0.166, 0.170, 0, 0.0212, "glass")
+    b.tube("Optic", 0.186, 0.192, 0, 0.0243, "rubber")
+    b.box("Optic", 0.018, 0.042, 0.014, 0.026, 0.016, "brushed", bevel=0.003)
+    b.box("Optic", 0.022, 0.038, -0.008, 0.008, 0.046, "brushed", bevel=0.003)
     for y in (-0.040, 0.078):
-        b.box("Body", y, y + 0.018, top + 0.002, -0.014, 0.024, "steel")
-        b.tube("Body", y, y + 0.018, -0.004, 0.0172, "steel")
+        b.box("Body", y, y + 0.018, top + 0.002, -0.020, 0.024, "steel")
+        b.box("Optic", y, y + 0.018, -0.020, -0.010, 0.024, "steel")
+        b.tube("Optic", y, y + 0.018, 0, 0.0172, "steel")
     grip(b, -0.070, top - 0.064, 0.090, 0.016)
     trigger_guard(b, -0.070, -0.008, top - 0.070)
     # Folded bipod under the fore-end.
@@ -483,8 +499,8 @@ def build_p12(b):
     for x in (-0.0065, 0.0065):
         b.box("Bolt", -0.078, -0.070, top - 0.001, 0.000, 0.0058, "steel", x=x, bevel=0.0006)
         b.box("Bolt", -0.0788, -0.0778, -0.0062, -0.0036, 0.0024, "dot", x=x, bevel=0.0)
-    b.box("Bolt", 0.110, 0.116, top - 0.001, -0.001, 0.0040, "steel", bevel=0.0005)
-    b.box("Bolt", 0.1093, 0.1102, -0.0054, -0.0028, 0.0024, "dot", bevel=0.0)
+    b.box("Bolt", 0.110, 0.116, top - 0.001, 0.0, 0.0096, "steel", bevel=0.0005)
+    b.box("Bolt", 0.1093, 0.1102, -0.0066, -0.0022, 0.0044, "amber", bevel=0.0)
     b.prism("Magazine", [(-0.040, top - 0.132), (-0.080, top - 0.132), (-0.084, top - 0.148), (-0.038, top - 0.146)], 0.032, "rubber",
             bevel=0.002)
     b.prism("Magazine", [(-0.036, top - 0.070), (-0.066, top - 0.070), (-0.078, top - 0.140), (-0.048, top - 0.140)], 0.021, "steel")
@@ -492,18 +508,22 @@ def build_p12(b):
 
 
 def optic(b, y0, y1, z, rail_top, radius=0.0135, front=0.0190):
-    """Tube sight on two rings. Its axis is just below the sight line."""
-    b.tube("Body", y0 + 0.030, y1 - 0.040, z, radius, "polymer")
-    b.tube("Body", y1 - 0.050, y1 - 0.024, z, radius, "polymer", radius_end=front)
-    b.tube("Body", y1 - 0.024, y1, z, front, "polymer", bore=front - 0.0024)
-    b.tube("Body", y1 - 0.016, y1 - 0.013, z, front - 0.0022, "glass")
-    b.tube("Body", y0, y0 + 0.032, z, radius + 0.0038, "polymer")
-    b.tube("Body", y0 - 0.002, y0 + 0.001, z, radius + 0.0012, "glass")
+    """Tube sight on two rings, centred on the sight line.
+
+    The eyepiece is a hollow ring of the body. Everything in front of it is the part "Optic", which the app
+    hides while the player looks through the ring."""
+    b.ring("Body", y0, y0 + 0.032, z, radius + 0.0042, radius + 0.0012, "rubber")
+    b.tube("Optic", y0 + 0.004, y0 + 0.007, z, radius + 0.0011, "glass")
+    b.tube("Optic", y0 + 0.012, y1 - 0.040, z, radius, "polymer")
+    b.tube("Optic", y1 - 0.050, y1 - 0.024, z, radius, "polymer", radius_end=front)
+    b.tube("Optic", y1 - 0.024, y1, z, front, "polymer", bore=front - 0.0024)
+    b.tube("Optic", y1 - 0.016, y1 - 0.013, z, front - 0.0022, "glass")
     middle = (y0 + y1) / 2
-    b.box("Body", middle - 0.010, middle + 0.010, z + radius - 0.002, z + radius + 0.009, 0.014, "brushed", bevel=0.003)
+    b.box("Optic", middle - 0.010, middle + 0.010, z + radius - 0.002, z + radius + 0.009, 0.014, "brushed", bevel=0.003)
     for y in (y0 + 0.036, y1 - 0.066):
-        b.box("Body", y, y + 0.015, rail_top + 0.002, z - radius + 0.004, 0.022, "steel")
-        b.tube("Body", y, y + 0.015, z, radius + 0.0022, "steel")
+        b.box("Body", y, y + 0.015, rail_top + 0.002, z - radius - 0.004, 0.022, "steel")
+        b.box("Optic", y, y + 0.015, z - radius - 0.004, z - radius + 0.004, 0.022, "steel")
+        b.tube("Optic", y, y + 0.015, z, radius + 0.0022, "steel")
 
 
 def build_triad(b):
@@ -654,7 +674,7 @@ def build_lynx(b):
     b.box("Body", -0.288, -0.273, top - 0.106, top - 0.002, 0.033, "rubber", bevel=0.003)
     grip(b, -0.054, top - 0.074, 0.090, 0.026)
     trigger_guard(b, -0.054, 0.006, top - 0.076)
-    optic(b, -0.075, 0.130, -0.003, top + 0.004)
+    optic(b, -0.075, 0.130, 0, top + 0.004)
     b.prism("Magazine", [(0.014, top - 0.070), (0.074, top - 0.070), (0.082, top - 0.148), (0.022, top - 0.154)], 0.025, "steel", bevel=0.0025)
     b.ribs("Magazine", 0.030, 0.060, top - 0.138, top - 0.090, 0.0266, 3, "rubber", lean=-0.005, thickness=0.006)
     b.prism("Magazine", [(0.016, top - 0.146), (0.086, top - 0.140), (0.087, top - 0.152), (0.017, top - 0.160)], 0.029, "rubber")
@@ -688,7 +708,7 @@ def build_magnus(b):
     for x in (-0.0072, 0.0072):
         b.box("Bolt", -0.084, -0.074, top - 0.001, 0.000, 0.0064, "steel", x=x, bevel=0.0006)
         b.box("Bolt", -0.0848, -0.0838, -0.0066, -0.0038, 0.0026, "dot", x=x, bevel=0.0)
-    b.box("Bolt", 0.140, 0.148, top - 0.001, -0.001, 0.0044, "steel", bevel=0.0005)
+    b.box("Bolt", 0.140, 0.148, top - 0.001, 0.0, 0.0108, "steel", bevel=0.0005)
     b.box("Bolt", 0.1393, 0.1402, -0.0058, -0.0030, 0.0026, "dot", bevel=0.0)
     b.prism("Magazine", [(-0.044, top - 0.148), (-0.090, top - 0.148), (-0.094, top - 0.166), (-0.042, top - 0.164)], 0.037, "rubber", bevel=0.003)
     b.prism("Magazine", [(-0.040, top - 0.080), (-0.074, top - 0.080), (-0.088, top - 0.156), (-0.054, top - 0.156)], 0.024, "steel")

@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import StrikeCore
+import SwiftUI
 
 /// What the HUD needs to know about the weapon. Published only when it changes.
 struct WeaponDisplay: Equatable {
@@ -36,7 +37,7 @@ struct FiredShot {
 @Observable
 final class WeaponController {
     private(set) var display: WeaponDisplay
-    /// 0 = hip, 1 = aimed. Drives the zoom.
+    /// 0 = hip, 1 = aimed. Drives the sights.
     private(set) var aim = 0.0
     private(set) var spread = 0.0
     private(set) var steadiness: Double?
@@ -138,7 +139,7 @@ final class WeaponController {
         let pose = animator.update(.init(state: machine.state, isAiming: isAiming, cameraYawRate: frame.yawRate,
                                          cameraPitchRate: frame.pitchRate, reducedMotion: settings.reducedMotion,
                                          swayScale: settings.swaySensitivity), now: frame.now, dt: frame.dt)
-        scene.applyWeaponPose(pose, dt: frame.dt)
+        scene.applyWeaponPose(pose, of: machine.definition, reticle: UIColor(settings.reticleColor.color), dt: frame.dt)
         if case .overheated = machine.state { scene.smokeFromMuzzle() }
         if abs(pose.aim - aim) > 0.001 { aim = pose.aim }
         let newSpread = (machine.spreadLevel(now: frame.now) * 12).rounded() / 12
