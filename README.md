@@ -27,8 +27,8 @@ between an iPhone and an iPad worked, but accuracy and performance have not been
 ## How a match works
 
 1. One player taps CREATE ROOM. The others tap JOIN ROOM and type the room code or scan the invite.
-2. The host picks the mode and starts: Free For All, Team Deathmatch, Gun Game or Last Player
-   Standing. Everyone picks two of ten weapons in the lobby.
+2. The host picks the mode and starts: Duel, Free For All, Team Deathmatch, Gun Game or
+   Last Player Standing. Except in a duel and a gun game, everyone picks two of ten weapons in the lobby.
 3. Everyone stands side by side and points their phone at the same spot until all names turn green.
    A rematch keeps this link; it is only needed again when someone new joins or the host taps SCAN AGAIN.
 
@@ -42,6 +42,20 @@ The skeleton button at the top right draws the bones of everyone in view, live.
 
 Only the torso, arms and legs can be hit. Heads are never a target, and people without a linked
 phone can never be hit.
+
+## Duel
+
+Short rounds without respawns. Everyone starts with a P12 and a little cash. Hits, eliminations and rounds bring more,
+also lost ones. Between rounds there is a shop for weapons, armour, throwables and a skill. Survivors keep
+their gear. The first to win the chosen number of rounds wins the match. Two players are ideal, more are possible.
+
+## Throwables and the timed reload
+
+Everyone carries one frag, one smoke or two flashes. Hold the button to see where it lands, let go to throw. The host can
+switch throwables off.
+
+Press RELOAD once to reload. Press it again while the marker is in the green part and the weapon is ready at once. Outside
+the green part it jams for a moment. This works in every mode, raids and training included.
 
 ## Solo raids
 

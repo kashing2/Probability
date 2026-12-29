@@ -20,6 +20,7 @@ For numbers, tap the version on the main menu five times in a Debug build and sw
       also while turning and while tapping other buttons with the other hand.
 - [ ] Each weapon feels different: ATLAS speeds up and overheats, BREACH loads shell by shell, RAPTOR has a bolt and a
       ring that closes while aiming.
+- [ ] Timed reload: the green part is easy to see and to hit, but not every time. A missed one jams for a moment.
 - [ ] Every attachment sits on the weapon and does not cover the reticle, above all SCOPE while aiming.
 - [ ] Buttons are reachable; left-handed layout and layout editor work.
 - [ ] Ten minutes of training: note frame rate, inference time, temperature and battery use.
@@ -66,6 +67,14 @@ For numbers, tap the version on the main menu five times in a Debug build and sw
 - [ ] Lock one phone: the match pauses. Take a call during a match: the camera and the link come back afterwards.
 - [ ] Skeleton button: the bones stay on the body while it moves. Note frame rate and heat with it on.
 - [ ] Each skill does what it says on both phones: shield, heal, overcharge, radar, jammer, cloak.
+- [ ] Frag at 2, 4 and 6 m: the preview, the landing point and the blast agree. Film both screens and note how far the
+      two phones disagree about the place.
+- [ ] Frag damage: next to it, one step away and three metres away. The thrower can hurt themself.
+- [ ] The frag warning appears in time and points to the right side.
+- [ ] Smoke stands in the same place on both phones and hides name, radar mark and skeleton.
+- [ ] A flash blinds only those who look towards it. The room stays visible enough to stand safely. Check "Reduced flashes" in the settings.
+- [ ] One duel to three rounds: shop, cash, armour, ammunition full at each start, score equal on both phones.
+- [ ] Nobody feels rushed to run during the four seconds before a round.
 - [ ] SUPPRESSOR: the player who is hit sees no arrow.
 - [ ] Get hit from the left, the right and behind: the arrow points there and turns with the player.
 - [ ] Results agree on both phones. PLAY AGAIN and LOBBY & LOADOUT work.
@@ -73,6 +82,7 @@ For numbers, tap the version on the main menu five times in a Debug build and sw
 ## Three or more phones
 
 - [ ] With two people close together, hits go to the one under the reticle or to nobody.
+- [ ] A duel with three players: eliminated players watch, the last one standing wins the round.
 - [ ] Free For All, Team Deathmatch, Gun Game and Last Player Standing each finish correctly.
 - [ ] Weapons chosen on the ELIMINATED screen are in hand after the respawn.
 - [ ] A 10-minute match completes without disconnects; note temperature on every phone.

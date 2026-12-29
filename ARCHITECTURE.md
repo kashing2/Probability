@@ -79,6 +79,29 @@ the finger lifts.
 
 `PlayerProgress` holds coins, purchases and raid records. It is stored as JSON in the player's profile.
 
+## Duels
+
+`MatchEngine` runs the rounds: `.shopping`, `.countdown`, `.active`, `.roundOver`, and again. `DuelRule` holds the prices and
+payouts. The phones send `.buy`; the host checks the money and answers with the snapshot.
+
+## Throwables
+
+A throw is described once, in the thrower's coordinates: start, velocity, floor height and the positions of all phones that
+the thrower can locate. `GadgetFlight` computes the same path from it on every phone. Each phone has its own coordinates, so
+`SharedFrame` lines them up using two points both phones know: the thrower and the receiver. Gravity gives the vertical
+axis, the line between the two gives the direction.
+
+The thrower's phone measures how far each player is from the blast and reports it. The host checks the throw,
+the fuse and the distance, and applies the damage. Smoke and flashes only change what is shown: smoke hides names, radar
+marks and skeletons of the players behind it, and does not stop shots.
+
+`GadgetStage` draws all of it. The floor comes from ARKit's plane detection, now in matches too.
+
+## Timed reload
+
+`WeaponStateMachine` decides if the second press was inside the window. The host accepts the early magazine only if the
+reload it knows of has run long enough.
+
 ## Solo raids
 
 `RaidSession` in StrikeCore contains all rules: waves, movement, attacks, shots, upgrades and score. It runs on its
@@ -87,7 +110,7 @@ happened as `RaidEvent`s.
 
 `RaidController` turns events into sound, touch and HUD. `RaidStage` and `MonsterEntity` draw them. Enemies
 have no animation files: their named parts are moved in code. `GameScene` looks for the floor with ARKit's
-plane detection in raids only, and assumes 1.4 m below the camera until it has found it.
+plane detection, and assumes 1.4 m below the camera until it has found it.
 
 Nobody else takes part, so nothing is sent and body detection is off.
 
@@ -107,7 +130,7 @@ Nobody else takes part, so nothing is sent and body detection is off.
 
 ## Trust model
 
-The host checks weapon, fire rate, ammunition, timing, protection, team and duplicate shots. It
+The host checks weapon, fire rate, ammunition, timing, protection, team, duplicate shots, purchases and throws. It
 cannot check what a guest's camera saw: camera images never leave the phone. A modified app could
 therefore claim false hits. This is acceptable for a private game among friends, not for strangers.
 

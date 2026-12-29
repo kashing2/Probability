@@ -7,6 +7,12 @@ In order:
 3. Tune tracking and performance values from those measurements.
 4. Four or more phones, all modes, 10-minute matches.
 
+Next ideas for matches between players:
+
+- Supply drops in the middle of the room.
+- A zone to hold, and virtual cover.
+- With four or more players: a bounty on the leader, and an infection mode.
+
 Later, if play shows they are needed:
 
 - Host migration when the host leaves.

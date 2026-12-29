@@ -12,6 +12,8 @@
   can show that it is gone.
 - Raids, monsters, effects, skills and attachments have not been tried on a device. Difficulty was tuned with a
   simulated player. Frame rate and heat with many effects are unknown.
+- Duels, throwables and the timed reload have not been tried on a device. Prices, payouts and damage are a first guess.
+- How well two phones agree on where a frag or smoke is depends on the link between them and was not measured.
 - In raids, enemies are not hidden by real furniture or people.
 - The six newer weapons and their balance have not been played.
 - The iPad layout, skeletons, kept links, damage arrows and new weapon sounds have not been tried on
@@ -20,6 +22,10 @@
 
 ## Limits by design
 
+- Version 0.4 cannot play with older versions. Everyone has to update.
+- Throwables fly through real walls and furniture, and walls do not stop a blast. They bounce off the floor only.
+- A frag cannot hurt a player whose phone the thrower cannot locate, and that player does not see it.
+- Smoke is only in the picture. Shots pass through it, and the people behind it are really still there.
 - The match ends if the host leaves. There is no host migration.
 - The host cannot verify a guest's camera claims. See "Trust model" in
   [ARCHITECTURE.md](ARCHITECTURE.md).
