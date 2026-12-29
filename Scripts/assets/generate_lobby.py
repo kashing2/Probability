@@ -40,7 +40,8 @@ MATERIALS = {
     "rubber": ((0.014, 0.014, 0.015), (0.040, 0.036, 0.032), 0.85, 0.0, 9.0, 0.10),
     "glass": ((0.010, 0.014, 0.020), (0.020, 0.024, 0.028), 0.08, 0.0, 2.0, 0.0),
 }
-LIGHTS = {"lamp": ((1.0, 0.86, 0.66), 26), "amber": ((1.0, 0.42, 0.06), 9), "screen": ((0.18, 0.55, 1.0), 5), "red": ((1.0, 0.05, 0.02), 6)}
+LIGHTS = {"lamp": ((1.0, 0.86, 0.66), 26), "amber": ((1.0, 0.42, 0.06), 9), "screen": ((0.18, 0.55, 1.0), 5), "red": ((1.0, 0.05, 0.02), 6),
+          "sign": ((1.0, 0.80, 0.58), 1.1)}
 
 
 def ramp(nodes, links, source, stops):
@@ -264,7 +265,7 @@ def hangar(s):
     for k in range(5):
         s.box("walls", (0, BACK - 0.08, DOOR_HEIGHT - 0.24 - k * 0.27), (DOOR_HALF * 2, 0.07, 0.25), "steel", bevel=0.03)
     s.box("walls", (0, BACK - 0.10, DOOR_HEIGHT - 1.50), (DOOR_HALF * 2, 0.12, 0.10), "orange")
-    s.text("walls", "HANGAR 07", (0, BACK - 0.19, 5.42), 0.78, "white")
+    s.text("walls", "HANGAR 07", (0, BACK - 0.19, 5.42), 0.78, "sign")
     for x in (-3.0, 3.0):
         s.cylinder("walls", (x, BACK - 0.28, 5.42), 0.10, 0.12, "red", "Y", bevel=0)
 
@@ -560,21 +561,11 @@ def bake(obj, path, size, samples):
     bpy.ops.object.bake(type="COMBINED")
     print("baked", obj.name, flush=True)
     # The film look belongs into the picture, because the phone shows it as it is.
-    image.filepath_raw = path + ".exr"
-    image.file_format = "OPEN_EXR"
-    image.save()
-    return path + ".exr"
-
-
-def develop(source, path):
-    """Removes grain and applies the film look."""
     scene = bpy.data.scenes.new("develop")
-    image = bpy.data.images.load(source)
-    image.colorspace_settings.name = "Linear Rec.709"
     scene.view_settings.view_transform, scene.view_settings.look = "AgX", "AgX - Medium High Contrast"
+    scene.view_settings.exposure = -0.25
     scene.render.image_settings.file_format, scene.render.image_settings.quality = "JPEG", 88
     scene.render.image_settings.color_mode = "RGB"
-    scene.view_settings.exposure = -0.25
     image.save_render(path, scene=scene)
 
 
@@ -583,7 +574,7 @@ def main():
     parser.add_argument("--out", default="StrikeAR/Resources/Lobby")
     parser.add_argument("--draft", help="only render this picture")
     parser.add_argument("--only", nargs="+", help="bake only these groups; the geometry is always written")
-    parser.add_argument("--samples", type=int, default=64)
+    parser.add_argument("--samples", type=int, default=32)
     parser.add_argument("--size", type=int, default=2048)
     options = parser.parse_args()
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -614,11 +605,9 @@ def main():
         spread(obj)
     for obj in objects:
         if not options.only or obj.name in options.only:
-            path = os.path.abspath(os.path.join(options.out, f"hangar_{obj.name}"))
+            path = os.path.abspath(os.path.join(options.out, f"hangar_{obj.name}.jpg"))
             is_sky = obj.name == "sky"
-            source = bake(obj, path, options.size // 2 if is_sky else options.size, 4 if is_sky else options.samples)
-            develop(source, path + ".jpg")
-            os.remove(source)
+            bake(obj, path, options.size // 2 if is_sky else options.size, 4 if is_sky else options.samples)
     for obj in objects:
         obj.data.materials.clear()
         print(obj.name, sum(len(p.vertices) - 2 for p in obj.data.polygons), "triangles")

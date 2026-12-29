@@ -279,6 +279,24 @@ final class GameScene {
         scanner.note(position: Vec3(eye), floor: hasSeenFloor ? floorHeight : nil)
     }
 
+    private var relocalizingSince: TimeInterval?
+
+    /// Raids and training use no floor plan, so after an interruption any new start is better than a long wait.
+    private func giveUpRelocalizing(now: TimeInterval) {
+        guard detail == .surfaces, !isShared, status.warning == .relocalizing else {
+            relocalizingSince = nil
+            return
+        }
+        guard let since = relocalizingSince else {
+            relocalizingSince = now
+            return
+        }
+        if now - since > 6 {
+            relocalizingSince = nil
+            scanAgain()
+        }
+    }
+
     private var safety = SafetyMonitor()
 
     private func watchSteps(from eye: SIMD3<Float>, now: TimeInterval, dt: Double) {
@@ -663,6 +681,7 @@ final class GameScene {
             lastRestartAt = now
             startCamera()
         }
+        giveUpRelocalizing(now: now)
 
         if isSimulatedWorld {
             weaponAnchor.position = SIMD3(simulatedCamera.position)
