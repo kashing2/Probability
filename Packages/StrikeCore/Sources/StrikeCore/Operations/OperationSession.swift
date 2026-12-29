@@ -195,6 +195,19 @@ public struct OperationSession: Sendable {
         return events
     }
 
+    /// Ends the current wave or stage at once. For UI tests, which cannot aim.
+    public mutating func skip() {
+        guard state.phase == .fighting else { return }
+        queue = []
+        reinforceAt = nil
+        state.foes = []
+        state.shots = []
+        guard var mission = state.mission else { return }
+        if mission.hostage != nil { mission.hostage?.isFree = true }
+        for i in mission.objectives.indices { mission.objectives[i].isDone = true }
+        state.mission = mission
+    }
+
     // MARK: Survival
 
     private mutating func beginWave() -> [OperationEvent] {

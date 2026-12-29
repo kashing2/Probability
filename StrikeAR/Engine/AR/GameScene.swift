@@ -39,7 +39,21 @@ final class GameScene {
     /// Paint of the player's own weapons.
     var finish: (WeaponID) -> WeaponFinish = { _ in .standard }
     private var loadout = Loadout()
-    private let findsFloor: Bool
+    /// How closely the phone looks at the room.
+    enum SpaceDetail { case none, surfaces, mesh }
+
+    private var detail: SpaceDetail
+    private let scanner: SpaceScanner
+    /// The room as a floor plan. Nil until something has been found.
+    private(set) var scan: SpaceScan?
+    var onScan: ((SpaceScan) -> Void)?
+    /// Hides virtual things behind furniture on phones that cannot do it by themselves.
+    private let occluders = AnchorEntity(world: SIMD3<Float>.zero)
+    private var occludedMap: SpaceMap?
+    private var occludedAt: TimeInterval = 0
+    /// Real people stand in front of virtual ones.
+    var showsPeopleInFront = false
+    private var lastNoteAt: TimeInterval = 0
     private var lastFloorAt: TimeInterval = 0
     private var hasSeenFloor = false
     private var lastSmokeAt: TimeInterval = 0
@@ -65,10 +79,12 @@ final class GameScene {
 
     /// - Parameters:
     ///   - simulatedPlayers: replaces camera detections with synthetic people. Always on in the Simulator.
-    ///   - findsFloor: looks for the ground, for enemies that walk on it.
+    ///   - detail: how closely to look at the room. `mesh` is for games that take place in it.
     ///   - onSpaceData: receives map updates to send to the other phones, on the camera queue.
-    init(simulatedPlayers: Bool, findsFloor: Bool = false, onSpaceData: (@Sendable (Data, Bool) -> Void)? = nil) {
-        self.findsFloor = findsFloor
+    init(simulatedPlayers: Bool, detail: SpaceDetail = .surfaces, onSpaceData: (@Sendable (Data, Bool) -> Void)? = nil) {
+        self.detail = detail
+        let relay = ScanRelay()
+        scanner = SpaceScanner { scan in Task { @MainActor in relay.scene?.receive(scan) } }
         #if targetEnvironment(simulator)
         view = ARView(frame: .zero)
         isSimulatedWorld = true
@@ -90,7 +106,7 @@ final class GameScene {
             cameraTracking = nil
             tracking = simulated
         } else {
-            let camera = CameraTracking(session: view.session, status: status, onSpaceData: onSpaceData)
+            let camera = CameraTracking(session: view.session, status: status, scanner: scanner, onSpaceData: onSpaceData)
             simulatedTracking = nil
             cameraTracking = camera
             tracking = camera
@@ -102,7 +118,14 @@ final class GameScene {
         weaponAnchor.addChild(effects.muzzleLight)
         weaponAnchor.addChild(effects.muzzleFlash)
         weaponAnchor.addChild(Self.makeKeyLight())
+        view.scene.addAnchor(occluders)
+        relay.scene = self
         if isSimulatedWorld { buildSimulatedWorld() }
+    }
+
+    private final class ScanRelay: @unchecked Sendable {
+        /// Written once during setup and only read on the main actor.
+        weak var scene: GameScene?
     }
 
     /// Lights virtual things from the player's side, so dark enemies stand out in a dim room.
@@ -167,8 +190,22 @@ final class GameScene {
         let configuration = ARWorldTrackingConfiguration()
         configuration.environmentTexturing = .automatic
         configuration.isCollaborationEnabled = isShared
-        if findsFloor { configuration.planeDetection = .horizontal }
-        if profile.usesDepth, ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
+        if detail != .none { configuration.planeDetection = [.horizontal, .vertical] }
+        if usesMesh { configuration.sceneReconstruction = .meshWithClassification }
+        if showsPeopleInFront, profile.particleBudget >= 14, ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
+            configuration.frameSemantics.insert(.personSegmentationWithDepth)
+            view.renderOptions.remove(.disablePersonOcclusion)
+        } else {
+            view.renderOptions.insert(.disablePersonOcclusion)
+        }
+        if usesMesh { view.environment.sceneUnderstanding.options.insert(.occlusion) } else { view.environment.sceneUnderstanding.options.remove(.occlusion) }
+        if let map = pendingWorldMap {
+            configuration.initialWorldMap = map
+            pendingWorldMap = nil
+        }
+        let options = runOptions
+        runOptions = []
+        if !showsPeopleInFront, profile.usesDepth, ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
             configuration.frameSemantics.insert(.sceneDepth)
         }
         if profile.targetFrameRate <= 30,
@@ -176,7 +213,7 @@ final class GameScene {
             configuration.videoFormat = format
         }
         status.diagnostics.hasDepth = configuration.frameSemantics.contains(.sceneDepth)
-        view.session.run(configuration)
+        view.session.run(configuration, options: options)
         #endif
     }
 
@@ -200,6 +237,192 @@ final class GameScene {
     var space: UUID? { cameraTracking?.space }
 
     func receiveSpaceData(_ data: Data) { cameraTracking?.receiveSpaceData(data) }
+
+    // MARK: Room
+
+    /// LiDAR phones and tablets measure the room; the others find flat surfaces.
+    var usesMesh: Bool {
+        #if targetEnvironment(simulator)
+        false
+        #else
+        detail == .mesh && ARWorldTrackingConfiguration.supportsSceneReconstruction(.meshWithClassification)
+        #endif
+    }
+
+    #if !targetEnvironment(simulator)
+    private var pendingWorldMap: ARWorldMap?
+    private var runOptions: ARSession.RunOptions = []
+    #endif
+
+    func setDetail(_ new: SpaceDetail, showsPeopleInFront: Bool = false) {
+        guard new != detail || showsPeopleInFront != self.showsPeopleInFront else { return }
+        detail = new
+        self.showsPeopleInFront = showsPeopleInFront
+        if new != .mesh {
+            occluders.children.removeAll()
+            occludedMap = nil
+        }
+        if isSimulatedWorld { buildBackdrop() }
+        if isRunning { startCamera() }
+    }
+
+    private func receive(_ new: SpaceScan) {
+        scan = new
+        onScan?(new)
+    }
+
+    /// Feeds the floor plan with where the player walks.
+    private func noteSpace(from eye: SIMD3<Float>, now: TimeInterval) {
+        guard detail != .none, now - lastNoteAt > 0.2, status.warning?.isLost != true else { return }
+        lastNoteAt = now
+        guard !isSimulatedWorld else { return }
+        scanner.note(position: Vec3(eye), floor: hasSeenFloor ? floorHeight : nil)
+    }
+
+    private var safety = SafetyMonitor()
+
+    private func watchSteps(from eye: SIMD3<Float>, now: TimeInterval, dt: Double) {
+        guard !isSimulatedWorld, status.warning?.isLost != true else {
+            if status.hazard != nil { status.hazard = nil }
+            safety = SafetyMonitor()
+            return
+        }
+        _ = safety.update(position: Vec3(eye), map: scan?.layout.map, now: now, dt: dt)
+        if safety.warning != status.hazard { status.hazard = safety.warning }
+    }
+
+    /// Forgets the room and starts over.
+    func scanAgain() {
+        scan = nil
+        hasSeenFloor = false
+        floorHeight = nil
+        floorIsFixed = false
+        scanner.reset()
+        #if targetEnvironment(simulator)
+        scanner.restore(.practice, marks: [])
+        #else
+        runOptions = [.resetTracking, .removeExistingAnchors, .resetSceneReconstruction]
+        if isRunning { startCamera() }
+        #endif
+    }
+
+    /// Moves the floor by hand when the phone has got it wrong.
+    func adjustFloor(by metres: Double) {
+        let height = (floorHeight ?? Double(cameraTransform.translation.y) - 1.4) + metres
+        floorHeight = height
+        hasSeenFloor = true
+        floorIsFixed = true
+        scanner.setFloor(height)
+    }
+
+    /// The door or window the player points at.
+    func markEntry(_ kind: SpaceFeature.Kind) -> Vec3? {
+        guard let ray = aimRay, let scan else { return nil }
+        let level = Ray(origin: ray.origin, direction: ray.direction.flat.normalized)
+        // Without a wall in the plan, a door is about as far away as people point at things.
+        let reach = scan.layout.map.distance(along: level, limit: 8) ?? 2.5
+        var point = level.origin + level.direction * reach
+        point.y = scan.layout.map.floor
+        scanner.mark(kind, at: point, facing: level.direction * -1)
+        return point
+    }
+
+    /// What is needed to find this room again. Nil when the phone has not seen enough.
+    func worldMap() async -> Data? {
+        #if targetEnvironment(simulator)
+        nil
+        #else
+        await withCheckedContinuation { result in
+            view.session.getCurrentWorldMap { map, _ in
+                result.resume(returning: map.flatMap { try? NSKeyedArchiver.archivedData(withRootObject: $0, requiringSecureCoding: true) })
+            }
+        }
+        #endif
+    }
+
+    /// Looks for a room scanned earlier. `status.warning` is `relocalizing` until it is found.
+    func restore(_ space: SavedSpace) -> Bool {
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        guard let map = try? NSKeyedUnarchiver.unarchivedObject(ofClass: ARWorldMap.self, from: space.worldMap) else { return false }
+        scan = nil
+        scanner.reset()
+        scanner.restore(space.map, marks: space.marks)
+        floorHeight = space.map.floor
+        hasSeenFloor = true
+        floorIsFixed = true
+        pendingWorldMap = map
+        runOptions = [.resetTracking, .removeExistingAnchors]
+        startCamera()
+        return true
+        #endif
+    }
+
+    /// Virtual things disappear behind what stands in the room. Phones with LiDAR do this by themselves.
+    func occlude(_ map: SpaceMap) {
+        guard !usesMesh, !isSimulatedWorld, map != occludedMap, GameClock.now - occludedAt > 3 else { return }
+        occludedMap = map
+        occludedAt = GameClock.now
+        occluders.children.removeAll()
+        guard let mesh = Self.boxes(map.blocks()) else { return }
+        occluders.addChild(ModelEntity(mesh: mesh, materials: [OcclusionMaterial()]))
+    }
+
+    /// One mesh for all of them, because hundreds of entities would be slow.
+    static func boxes(_ blocks: [SpaceMap.Block]) -> MeshResource? {
+        guard !blocks.isEmpty else { return nil }
+        var points: [SIMD3<Float>] = [], indices: [UInt32] = []
+        for block in blocks {
+            // A little smaller than measured: hiding something that is in plain view is worse than the opposite.
+            let low = SIMD3<Float>(block.position), half = SIMD3<Float>(Float(block.size.x) * 0.48, Float(block.size.y) * 0.97, Float(block.size.z) * 0.48)
+            let first = UInt32(points.count)
+            for i in 0..<8 {
+                points.append(low + SIMD3<Float>(i & 1 == 0 ? -half.x : half.x, i & 2 == 0 ? 0 : half.y, i & 4 == 0 ? -half.z : half.z))
+            }
+            for face in [[0, 2, 3, 1], [4, 5, 7, 6], [0, 4, 6, 2], [1, 3, 7, 5], [2, 6, 7, 3], [0, 1, 5, 4]] as [[UInt32]] {
+                for corner in [0, 1, 2, 0, 2, 3] { indices.append(first + face[corner]) }
+            }
+        }
+        var descriptor = MeshDescriptor()
+        descriptor.positions = MeshBuffers.Positions(points)
+        descriptor.primitives = .triangles(indices)
+        return try? MeshResource.generate(from: [descriptor])
+    }
+
+    // MARK: One space for all phones
+
+    private static let originName = "strike.origin"
+
+    /// The host's phone: marks where its coordinates begin. ARKit passes the mark on to the others.
+    func shareOrigin() {
+        #if !targetEnvironment(simulator)
+        guard !hasSharedOrigin else { return }
+        hasSharedOrigin = true
+        view.session.add(anchor: ARAnchor(name: Self.originName, transform: matrix_identity_float4x4))
+        #endif
+    }
+    private var hasSharedOrigin = false
+
+    /// How the host's coordinates lie in this phone's own.
+    /// - Parameter hostView: where the host says it is, in its own coordinates. Used until the mark has arrived.
+    func frame(ofHost space: UUID?, hostView: Viewpoint?) -> SpaceFrame? {
+        #if targetEnvironment(simulator)
+        return .identity
+        #else
+        guard cameraTracking != nil else { return .identity }
+        guard let space, let anchors = view.session.currentFrame?.anchors else { return nil }
+        func place(_ m: simd_float4x4) -> (position: Vec3, yaw: Double) {
+            (Vec3(SIMD3(m.columns.3.x, m.columns.3.y, m.columns.3.z)), Double(atan2(m.columns.2.x, m.columns.2.z)))
+        }
+        if let origin = anchors.first(where: { $0.name == Self.originName && $0.sessionIdentifier == space }) {
+            let at = place(origin.transform)
+            return SpaceFrame(yaw: at.yaw, offset: at.position)
+        }
+        guard let hostView, let phone = anchors.lazy.compactMap({ $0 as? ARParticipantAnchor }).first(where: { $0.sessionIdentifier == space }) else { return nil }
+        return SpaceFrame(from: (hostView.position, hostView.yaw), to: place(phone.transform))
+        #endif
+    }
 
     // MARK: Geometry
 
@@ -337,7 +560,7 @@ final class GameScene {
         }
         // Eye height of a phone held for aiming, until the real floor is known.
         if floorHeight == nil { floorHeight = Double(eye.y) - 1.4 }
-        guard findsFloor, now - lastFloorAt > 0.4 else { return }
+        guard detail != .none, !floorIsFixed, now - lastFloorAt > 0.4 else { return }
         lastFloorAt = now
         let down = ARRaycastQuery(origin: eye, direction: [0, -1, 0], allowing: .existingPlaneInfinite, alignment: .horizontal)
         // Tables count as planes as well, so take the lowest one in reach.
@@ -347,6 +570,8 @@ final class GameScene {
         floorHeight = hasSeenFloor ? old + (lowest - old) * 0.3 : lowest
         hasSeenFloor = true
     }
+
+    private var floorIsFixed = false
 
     // MARK: Targets
 
@@ -390,7 +615,8 @@ final class GameScene {
 
     private func buildSimulatedWorld() {
         let world = AnchorEntity(world: SIMD3<Float>.zero)
-        world.addChild(ArmorySet.makeRoom(size: 14))
+        simulatedWorld = world
+        buildBackdrop()
         ArmorySet.makeLights(target: [0, 1.4, -2.5]).forEach { world.addChild($0) }
         let camera = PerspectiveCamera()
         camera.camera.near = 0.01
@@ -402,6 +628,18 @@ final class GameScene {
         Task { [view] in
             if let environment = await ArmorySet.makeEnvironment() { view.environment.lighting.resource = environment }
         }
+    }
+
+    private var simulatedWorld: AnchorEntity?
+    private var backdrop: Entity?
+
+    /// A flat with walls and furniture for games that need a room, an empty hall for the others.
+    private func buildBackdrop() {
+        backdrop?.removeFromParent()
+        let new = detail == .mesh ? ArmorySet.makeFlat(.practice) : ArmorySet.makeRoom(size: 14)
+        simulatedWorld?.addChild(new)
+        backdrop = new
+        if detail == .mesh { scanner.restore(.practice, marks: []) }
     }
 
     private static func makeKeyLight() -> Entity {
@@ -434,6 +672,8 @@ final class GameScene {
         let transform = isSimulatedWorld ? weaponAnchor.transform : view.cameraTransform
         cameraTransform = transform
         findFloor(from: transform.translation, now: now)
+        noteSpace(from: transform.translation, now: now)
+        watchSteps(from: transform.translation, now: now, dt: dt)
         let forward = transform.rotation.act([0, 0, -1])
         let yaw = Double(atan2(-forward.x, -forward.z))
         let pitch = Double(asin(min(1, max(-1, forward.y))))

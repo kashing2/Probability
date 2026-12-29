@@ -75,6 +75,9 @@ public struct GadgetFlight: Equatable, Sendable {
         self.path = path
     }
 
+    /// The same throw in the coordinates of another phone.
+    public func mapped(by frame: SpaceFrame) -> GadgetFlight { GadgetFlight(path: path.map(frame.map)) }
+
     public func position(after time: TimeInterval) -> Vec3 {
         let index = min(Double(path.count - 1), max(0, time / Self.step)), i = Int(index)
         guard i + 1 < path.count else { return end }

@@ -54,6 +54,11 @@ struct TrainingView: View {
         .shadow(color: .black.opacity(0.6), radius: ui(2))
 
         CombatControls(weapon: c.weapon, settings: app.settings) { EmptyView() }
+        if c.phase == .running {
+            RadarCorner(unit: c.radar)
+            if c.radar.isExpanded { RadarMapView(unit: c.radar) }
+        }
+        SafetyBanner(status: c.scene.status)
         if app.showsDebugOverlay {
             DiagnosticsPanel(status: c.scene.status, thermal: app.performance.thermal).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(.leading, ui(20))
         }

@@ -16,6 +16,7 @@ final class TrainingController {
     private(set) var isFiring = false
     let scene = GameScene(simulatedPlayers: false)
     let weapon: WeaponController
+    let radar = RadarUnit(style: .sweep)
 
     @ObservationIgnored private var session: TrainingSession
     @ObservationIgnored private var feedbackUntil: TimeInterval = 0
@@ -91,10 +92,12 @@ final class TrainingController {
             scene.addTarget(target)
         }
         scene.updateTargets(session.targets, now: frame.now, dt: frame.dt)
+        radar.update(session.targets.map { Radar.Contact(RadarBlip(id: "t\($0.id)", kind: .target, position: $0.position(at: frame.now))) }, view: frame.viewpoint, map: scene.scan?.layout.map, now: frame.now)
         let left = Int(session.remaining(now: frame.now).rounded(.up))
         if left != secondsLeft { secondsLeft = left }
         if session.isFinished(now: frame.now) {
             phase = .finished
+            radar.isExpanded = false
             stats = session.stats
             scene.removeAllTargets()
             app.audio.play(.victory)

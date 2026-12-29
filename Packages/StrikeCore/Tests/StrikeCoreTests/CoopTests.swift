@@ -145,6 +145,28 @@ final class CoopTests: XCTestCase {
         XCTAssertEqual(PlayerProgress.decode(try JSONEncoder().encode(progress)).bestWave, 7)
     }
 
+    // MARK: Safety
+
+    func testWarnsBeforeTheWall() {
+        func walk(from: Vec3, velocity: Vec3, seconds: Double) -> (SafetyMonitor.Warning, Vec3)? {
+            var monitor = SafetyMonitor(), p = from, now = 0.0
+            while now < seconds {
+                now += 1 / 60
+                p += velocity * (1 / 60)
+                if let warning = monitor.update(position: p, map: layout.map, now: now, dt: 1 / 60) { return (warning, p) }
+            }
+            return nil
+        }
+        let start = TestRooms.at(2, 7, y: 1.4)
+        // Towards the inner wall, whose near side is at 4.5 m.
+        let wall = walk(from: start, velocity: Vec3(1, 0, 0), seconds: 4)
+        XCTAssertEqual(wall?.0, .obstacle)
+        XCTAssertGreaterThan(4.5 - (wall?.1.x ?? 9), 0.5)
+        XCTAssertNil(walk(from: start, velocity: Vec3(0.2, 0, 0), seconds: 4), "Standing and leaning is fine")
+        XCTAssertEqual(walk(from: start, velocity: Vec3(2.6, 0, 0), seconds: 1)?.0, .tooFast)
+        XCTAssertNil(walk(from: start, velocity: Vec3(20, 0, 0), seconds: 0.2), "A leap is not a walk")
+    }
+
     // MARK: Radar
 
     func testFogLiftsOnlyWhereSomeoneCanSee() {

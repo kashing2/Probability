@@ -1,4 +1,5 @@
 import RealityKit
+import StrikeCore
 import UIKit
 
 /// Original industrial room used behind the menu weapon and as the Simulator's play space.
@@ -26,6 +27,18 @@ enum ArmorySet {
             room.addChild(wall)
         }
         return room
+    }
+
+    /// Made-up flat that stands in for a real one in the Simulator.
+    static func makeFlat(_ map: SpaceMap) -> Entity {
+        let flat = Entity()
+        flat.addChild(box([26, 0.05, 26], at: [0, -0.025, 0], white: 0.10, roughness: 0.6))
+        for block in map.blocks() {
+            let white: CGFloat = switch block.kind { case .door: 0.20; case .window: 0.42; case .table: 0.24; case .seat: 0.16; default: 0.13 }
+            let at = SIMD3<Float>(block.position) + [0, Float(block.size.y) / 2, 0]
+            flat.addChild(box(SIMD3(block.size), at: at, white: white, roughness: 0.75))
+        }
+        return flat
     }
 
     /// Key, rim and fill lights around a subject at `target`.

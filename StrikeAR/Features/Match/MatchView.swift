@@ -97,6 +97,11 @@ struct MatchView: View {
                 SkillButton(skill: me.loadout.skill, charge: me.skillCharge, active: c.skillLeft, action: c.useSkill)
             }
         }
+        if !isShopping, !isLinking {
+            RadarCorner(unit: c.map, top: 82)
+            if c.map.isExpanded { RadarMapView(unit: c.map) }
+        }
+        SafetyBanner(status: c.scene.status)
         if app.showsDebugOverlay {
             DiagnosticsPanel(status: c.scene.status, thermal: app.performance.thermal, room: room)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(.leading, ui(20))
@@ -265,7 +270,7 @@ private struct EliminatedPanel: View {
 }
 
 /// Shown while the phones work out where they are relative to each other. The camera stays visible.
-private struct LinkingPanel: View {
+struct LinkingPanel: View {
     let room: RoomSession
     let linked: [PlayerID]
     let onLeave: () -> Void

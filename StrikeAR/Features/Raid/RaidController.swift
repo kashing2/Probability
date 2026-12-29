@@ -67,8 +67,9 @@ final class RaidController {
     let map: RaidMap
     let difficulty: RaidDifficulty
     let skill: SkillID
-    let scene = GameScene(simulatedPlayers: false, findsFloor: true)
+    let scene = GameScene(simulatedPlayers: false)
     let weapon: WeaponController
+    let radar = RadarUnit(style: .sweep)
 
     @ObservationIgnored private let app: AppModel
     @ObservationIgnored private let stage: RaidStage
@@ -180,6 +181,7 @@ final class RaidController {
     private func finish() {
         guard finishedOutcome == nil else { return }
         weapon.setEnabled(false)
+        radar.isExpanded = false
         stage.clear()
         let result = session.result, before = app.level
         let isBest = app.recordRaid(result)
@@ -209,6 +211,10 @@ final class RaidController {
         if RuntimeEnvironment.isShowingMotion { showMotion() }
         #endif
         updateDisplay(now: frame.now)
+        radar.update(session.monsters.map { monster in
+            Radar.Contact(RadarBlip(id: "m\(monster.id)", kind: monster.kind.isBoss ? .boss : monster.kind == .pylon || monster.isElite ? .special : .foe, position: monster.position, name: monster.kind.traits.name),
+                          isKnown: session.isUsing(.radar))
+        }, view: viewpoint, map: scene.scan?.layout.map, now: frame.now)
         if session.isOver {
             // The last blast deserves to be seen.
             if finishAt == nil { finishAt = frame.now + (session.phase == .won ? 2.6 : 1) }

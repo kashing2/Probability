@@ -32,6 +32,16 @@ extension Ray {
     }
 }
 
+extension OperationState {
+    /// Where a shot will probably end, for drawing it on a phone that does not decide.
+    public func trace(_ ray: Ray, weapon: WeaponDefinition, map: SpaceMap) -> Vec3? {
+        let wall = map.distance(along: ray, limit: 30), margin = weapon.aimTolerance * 0.16
+        let foe = foes.lazy.filter(\.isPresent).compactMap { OperationSession.strike($0, ray, margin: margin)?.1 }.min()
+        guard let distance = foe.map({ min($0, (wall ?? 30) + 0.18) }) ?? wall else { return nil }
+        return ray.origin + ray.direction * distance
+    }
+}
+
 extension OperationSession {
     // MARK: Shooting
 

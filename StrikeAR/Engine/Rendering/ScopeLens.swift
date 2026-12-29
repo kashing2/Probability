@@ -80,13 +80,18 @@ final class ScopeLens {
             var uniforms = shared.uniforms
             encoder.setComputePipelineState(pipeline)
             encoder.setTexture(context.sourceColorTexture, index: 0)
-            encoder.setTexture(context.compatibleTargetTexture, index: 1)
+            encoder.setTexture(writable(context.targetColorTexture), index: 1)
             encoder.setBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
             let width = pipeline.threadExecutionWidth, height = pipeline.maxTotalThreadsPerThreadgroup / width
             let groups = MTLSize(width: (context.sourceColorTexture.width + width - 1) / width, height: (context.sourceColorTexture.height + height - 1) / height, depth: 1)
             encoder.dispatchThreadgroups(groups, threadsPerThreadgroup: MTLSize(width: width, height: height, depth: 1))
             encoder.endEncoding()
         }
+    }
+
+    /// Older GPUs cannot write to sRGB textures from a kernel.
+    private nonisolated static func writable(_ texture: any MTLTexture) -> any MTLTexture {
+        texture.device.supportsFamily(.apple2) ? texture : texture.makeTextureView(pixelFormat: .bgra8Unorm) ?? texture
     }
 
     private static let source = """

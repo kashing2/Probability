@@ -20,12 +20,12 @@ final class CameraTracking: TrackingProvider {
     var linkedPlayers: Set<PlayerID> { snapshot.linkedPlayers }
 
     /// - Parameter onSpaceData: called on the camera queue with map updates for the other phones. Nil when playing alone.
-    init(session: ARSession, status: CameraStatus, onSpaceData: (@Sendable (Data, Bool) -> Void)?) {
+    init(session: ARSession, status: CameraStatus, scanner: SpaceScanner, onSpaceData: (@Sendable (Data, Bool) -> Void)?) {
         self.session = session
         self.status = status
         let relay = OutputRelay()
         pipeline = VisionPipeline { output in relay.deliver(output) }
-        feed = CameraFeed(pipeline: pipeline, status: status, onSpaceData: onSpaceData)
+        feed = CameraFeed(pipeline: pipeline, status: status, scanner: scanner, onSpaceData: onSpaceData)
         session.delegateQueue = feed.queue
         session.delegate = feed
         relay.receiver = self
@@ -103,9 +103,12 @@ final class CameraFeed: NSObject, ARSessionDelegate, @unchecked Sendable {
     private var lastWarning: CameraWarning?
     private let onSpaceData: (@Sendable (Data, Bool) -> Void)?
 
-    init(pipeline: VisionPipeline, status: CameraStatus, onSpaceData: (@Sendable (Data, Bool) -> Void)?) {
+    private let scanner: SpaceScanner
+
+    init(pipeline: VisionPipeline, status: CameraStatus, scanner: SpaceScanner, onSpaceData: (@Sendable (Data, Bool) -> Void)?) {
         self.pipeline = pipeline
         self.status = status
+        self.scanner = scanner
         self.onSpaceData = onSpaceData
     }
 
@@ -162,8 +165,14 @@ final class CameraFeed: NSObject, ARSessionDelegate, @unchecked Sendable {
         }
     }
 
-    /// After an interruption the shared map must be found again, not replaced.
-    func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { onSpaceData != nil }
+    /// After an interruption the map must be found again, not replaced: walls and other phones depend on it.
+    func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { true }
+
+    // MARK: Room
+
+    func session(_ session: ARSession, didAdd anchors: [ARAnchor]) { scanner.receive(anchors) }
+    func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) { scanner.receive(anchors) }
+    func session(_ session: ARSession, didRemove anchors: [ARAnchor]) { scanner.remove(anchors) }
 
     func sessionWasInterrupted(_ session: ARSession) {
         isInterrupted = true
@@ -180,6 +189,7 @@ final class CameraFeed: NSObject, ARSessionDelegate, @unchecked Sendable {
     private func warning(for frame: ARFrame) -> CameraWarning? {
         if isInterrupted { return .interrupted }
         // About 1000 lumens is a well-lit room; 250 is where people become hard to detect.
+        if case .limited(.relocalizing) = frame.camera.trackingState { return .relocalizing }
         if let light = frame.lightEstimate?.ambientIntensity, light < 250 { return .lowLight }
         switch frame.camera.trackingState {
         case .normal: return nil
@@ -188,6 +198,7 @@ final class CameraFeed: NSObject, ARSessionDelegate, @unchecked Sendable {
             switch reason {
             case .excessiveMotion: return .movingTooFast
             case .insufficientFeatures: return .lowDetail
+            case .relocalizing: return .relocalizing
             default: return .initializing
             }
         }

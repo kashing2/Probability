@@ -80,6 +80,7 @@ final class AppModel {
 
     /// Returns whether the score is a new best.
     func recordRaid(_ result: RaidResult) -> Bool { changeProgress { $0.record(result) } }
+    func recordOperation(_ result: OperationResult) -> Bool { changeProgress { $0.record(result) } }
 
     /// Books the pay for a match and returns what was credited.
     func earn(_ amount: Int, isAgainstBots: Bool) -> Int {
@@ -113,7 +114,7 @@ final class AppModel {
         let generation = room.spaceGeneration
         if let sharedScene, sharedScene.generation == generation { return sharedScene.scene }
         sharedScene?.scene.stop()
-        let scene = GameScene(simulatedPlayers: room.isSimulation, findsFloor: true, onSpaceData: { [weak room] data, isCritical in
+        let scene = GameScene(simulatedPlayers: room.isSimulation, onSpaceData: { [weak room] data, isCritical in
             Task { @MainActor in room?.sendSpaceData(data, isCritical: isCritical, generation: generation) }
         })
         sharedScene = (scene, generation)

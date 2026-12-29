@@ -8,7 +8,9 @@ struct RoomView: View {
 
     var body: some View {
         Group {
-            if let result = room.snapshot?.result {
+            if let snapshot = room.snapshot, snapshot.config.mode == .coop {
+                OperationView(config: snapshot.config.operation, room: room) { app.leaveRoom() }.id(room.matchID)
+            } else if let result = room.snapshot?.result {
                 ResultsView(room: room, result: result)
             } else if room.snapshot != nil {
                 // A new match gets a fresh controller.
@@ -248,7 +250,7 @@ struct LobbyView: View {
     @ViewBuilder
     private func mainAction(_ lobby: LobbyState) -> some View {
         if room.isHost {
-            TacticalButton("START MATCH", icon: .play, role: .primary, height: 52) { room.startMatch() }.disabled(room.hostProblem != nil)
+            TacticalButton(lobby.config.mode == .coop ? "START OPERATION" : "START MATCH", icon: .play, role: .primary, height: 52) { room.startMatch() }.disabled(room.hostProblem != nil)
             status(hostStatus(lobby), isGood: room.hostProblem == nil)
         } else {
             let isReady = room.localEntry?.isReady ?? false
@@ -294,8 +296,31 @@ private struct MatchConfigEditor: View {
                         }
                     }
                 }
+                GridRow {
+                    TacticalButton("CO-OP", icon: .raid, role: config.mode == .coop ? .primary : .quiet, height: 40) { update { $0.mode = .coop } }
+                        .accessibilityAddTraits(config.mode == .coop ? .isSelected : []).gridCellColumns(2)
+                }
             }
             Text(config.mode.summary).font(.label(13, weight: .medium)).foregroundStyle(Palette.muted)
+            if config.mode == .coop { operation } else { rules }
+        }
+    }
+
+    @ViewBuilder
+    private var operation: some View {
+        SegmentPicker(options: [(true, "ZOMBIE APOCALYPSE"), (false, "TACTICAL MISSION")], selection: Binding(get: { config.operation.mode.isSurvival }, set: { isSurvival in
+            update { $0.operation.mode = isSurvival ? .survival : .mission(.rescue) }
+        }))
+        if case .mission(let kind) = config.operation.mode {
+            MissionPicker(mission: Binding(get: { kind }, set: { new in update { $0.operation.mode = .mission(new) } }))
+        }
+        label("DIFFICULTY")
+        SegmentPicker(options: RaidDifficulty.allCases.map { ($0, $0.name) }, selection: binding(\.operation.difficulty))
+        Text("Up to four players. The host scans the room for everyone.").font(.label(12, weight: .medium)).foregroundStyle(Palette.muted)
+    }
+
+    private var rules: some View {
+        VStack(alignment: .leading, spacing: ui(9)) {
             if config.mode.isTeamBased {
                 TacticalButton("SHUFFLE TEAMS", icon: .swap, role: .quiet, height: 40, action: onShuffle)
             }
@@ -346,6 +371,20 @@ private struct ConfigSummary: View {
             Text(config.mode.displayName).font(.display(22)).foregroundStyle(Palette.amber)
             Text(config.mode.summary).font(.label(14, weight: .medium)).foregroundStyle(Palette.muted)
             Rectangle().fill(Palette.line).frame(height: 1)
+            if config.mode == .coop { operation } else { rules }
+            Text("The host chooses the rules.").font(.label(12)).foregroundStyle(Palette.muted).padding(.top, ui(4))
+        }
+    }
+
+    @ViewBuilder
+    private var operation: some View {
+        StatRow(label: "OPERATION", value: config.operation.mode.name)
+        if case .mission(let kind) = config.operation.mode { Text(kind.summary).font(.label(13, weight: .medium)).foregroundStyle(Palette.muted) }
+        StatRow(label: "DIFFICULTY", value: config.operation.difficulty.name)
+    }
+
+    private var rules: some View {
+        VStack(alignment: .leading, spacing: ui(8)) {
             if config.mode == .duel {
                 StatRow(label: "ROUNDS TO WIN", value: "\(config.roundsToWin)")
                 StatRow(label: "LONGEST ROUND", value: config.roundDuration.clockText)
@@ -357,7 +396,6 @@ private struct ConfigSummary: View {
             StatRow(label: "HEALTH", value: "\(config.maxHealth)")
             if config.mode.allowsRespawn { StatRow(label: "RESPAWN", value: "\(Int(config.respawnDelay)) S") }
             if config.mode.isTeamBased { StatRow(label: "FRIENDLY FIRE", value: config.friendlyFire ? "ON" : "OFF") }
-            Text("The host chooses the rules.").font(.label(12)).foregroundStyle(Palette.muted).padding(.top, ui(4))
         }
     }
 }

@@ -207,7 +207,7 @@ public struct HumanoidAnimator: Sendable {
         public init(manner: Manner) { self.manner = manner }
     }
 
-    let rig: HumanoidRig
+    public let rig: HumanoidRig
 
     public init(rig: HumanoidRig) { self.rig = rig }
 

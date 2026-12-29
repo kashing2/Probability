@@ -6,7 +6,9 @@ import UIKit
 struct RaidView: View {
     @Environment(AppModel.self) private var app
     @State private var controller: RaidController?
-    @State private var map = RaidMap.scrapyard
+    @State private var operation: OperationConfig?
+    @State private var choice = RaidChoice.survival
+    @State private var mission = MissionKind.rescue
     @State private var difficulty = RaidDifficulty.normal
 
     var body: some View {
@@ -16,11 +18,62 @@ struct RaidView: View {
                     controller.stop()
                     self.controller = nil
                 }
+            } else if let operation {
+                OperationView(config: operation) { self.operation = nil }
             } else {
-                RaidSetup(map: $map, difficulty: $difficulty) { controller = RaidController(app: app, map: map, difficulty: difficulty) }
+                RaidSetup(choice: $choice, mission: $mission, difficulty: $difficulty, onStart: start)
             }
         }
         .onDisappear { controller?.stop() }
+    }
+
+    private func start() {
+        switch choice {
+        case .survival: operation = OperationConfig(mode: .survival, difficulty: difficulty)
+        case .mission: operation = OperationConfig(mode: .mission(mission), difficulty: difficulty)
+        case .raid(let map): controller = RaidController(app: app, map: map, difficulty: difficulty)
+        }
+    }
+}
+
+/// Everything that can be played alone.
+enum RaidChoice: Hashable {
+    /// In the scanned room.
+    case survival, mission
+    /// On the spot.
+    case raid(RaidMap)
+
+    var name: String {
+        switch self {
+        case .survival: "ZOMBIE APOCALYPSE"
+        case .mission: "TACTICAL MISSION"
+        case .raid(let map): map.name
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .survival: "Scan your home. The infected climb in through your real doors and windows, wave after wave."
+        case .mission: "A new operation every time, planned for your rooms: hostages, files, patrols, extraction."
+        case .raid(let map): map.summary
+        }
+    }
+
+    var pictures: [String] {
+        switch self {
+        case .survival: ["foe_mourner", "foe_shambler", "foe_screamer"]
+        case .mission: ["foe_vanta", "foe_operator", "foe_vanguard"]
+        case .raid(.endless): ["monster_broodmother", "monster_warden"]
+        case .raid(let map): ["monster_\(map.boss.rawValue)"]
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .survival: Color(hex: 0xC7261B)
+        case .mission: Color(hex: 0x3D7FB8)
+        case .raid(let map): map.tint
+        }
     }
 }
 
@@ -36,7 +89,8 @@ struct MonsterPortrait: View {
 }
 
 private struct RaidSetup: View {
-    @Binding var map: RaidMap
+    @Binding var choice: RaidChoice
+    @Binding var mission: MissionKind
     @Binding var difficulty: RaidDifficulty
     let onStart: () -> Void
     @Environment(AppModel.self) private var app
@@ -48,12 +102,21 @@ private struct RaidSetup: View {
                 CoinLabel(coins: app.progress.coins)
             } content: {
                 HStack(alignment: .top, spacing: ui(14)) {
-                    HStack(spacing: ui(10)) {
-                        ForEach(Array(RaidMap.allCases.enumerated()), id: \.element) { index, map in card(map).entrance(index, y: 22) }
+                    VStack(spacing: ui(10)) {
+                        HStack(spacing: ui(10)) {
+                            card(.survival).entrance(0, y: 22)
+                            card(.mission).entrance(1, y: 22)
+                        }
+                        .frame(maxHeight: .infinity)
+                        HStack(spacing: ui(10)) {
+                            ForEach(Array(RaidMap.allCases.enumerated()), id: \.element) { index, map in card(.raid(map)).entrance(index + 2, y: 22) }
+                        }
+                        .frame(maxHeight: .infinity)
                     }
                     VStack(alignment: .leading, spacing: ui(8)) {
                         ScrollView {
                             VStack(alignment: .leading, spacing: ui(8)) {
+                                if choice == .mission { MissionPicker(mission: $mission) }
                                 Text("DIFFICULTY").font(.label(12)).foregroundStyle(Palette.muted)
                                 SegmentPicker(options: RaidDifficulty.allCases.map { ($0, $0.name) }, selection: $difficulty)
                                 Text(note).font(.label(12, weight: .medium)).foregroundStyle(Palette.muted)
@@ -62,7 +125,7 @@ private struct RaidSetup: View {
                             }
                         }
                         .scrollIndicators(.hidden)
-                        TacticalButton("START RAID", icon: .raid, role: .primary, height: 52, action: onStart)
+                        TacticalButton(startTitle, icon: .raid, role: .primary, height: 52, action: onStart)
                     }
                     .padding(ui(14)).frame(width: ui(300)).frame(maxHeight: .infinity).panel().entrance(3, x: 26)
                 }
@@ -73,9 +136,16 @@ private struct RaidSetup: View {
         }
     }
 
+    private var startTitle: String {
+        switch choice {
+        case .survival, .mission: "SCAN ROOM"
+        case .raid: "START RAID"
+        }
+    }
+
     private var note: String {
         switch difficulty {
-        case .normal: "One second wind. You can play it standing on the spot."
+        case .normal: if case .raid = choice { "One second wind. You can play it standing on the spot." } else { "One second wind. You walk through your real rooms, so clear the floor." }
         case .hard: "Tougher enemies and golden elites. Pays 50% more."
         case .nightmare: "No second wind. Pays double."
         }
@@ -105,40 +175,73 @@ private struct RaidSetup: View {
         .accessibilityLabel("Change loadout").accessibilityIdentifier("RAID LOADOUT")
     }
 
-    private func card(_ m: RaidMap) -> some View {
-        let isSelected = m == map
+    private func card(_ m: RaidChoice) -> some View {
+        let isSelected = m == choice, pictures = m.pictures
         return Button {
             app.audio.play(.menuTap)
-            map = m
+            choice = m
         } label: {
-            VStack(alignment: .leading, spacing: ui(5)) {
-                ZStack {
-                    RadialGradient(colors: [m.tint.opacity(isSelected ? 0.5 : 0.22), .clear], center: .center, startRadius: 0, endRadius: ui(100))
-                    if m == .endless {
-                        HStack(spacing: ui(-34)) {
-                            MonsterPortrait(kind: .broodmother)
-                            MonsterPortrait(kind: .warden)
+            ZStack(alignment: .bottomLeading) {
+                RadialGradient(colors: [m.tint.opacity(isSelected ? 0.6 : 0.28), .clear], center: .init(x: 0.62, y: 0.4), startRadius: 0, endRadius: ui(150))
+                GeometryReader { proxy in
+                    HStack(spacing: -proxy.size.height * 0.28) {
+                        ForEach(pictures, id: \.self) { name in
+                            if let picture = UIImage(named: name) { Image(uiImage: picture).resizable().scaledToFit().accessibilityHidden(true) }
                         }
-                    } else {
-                        MonsterPortrait(kind: m.boss).padding(ui(4))
                     }
+                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .trailing)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Text(m.name).font(.display(19)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(isSelected ? Palette.amber : Palette.warmWhite)
-                Text(m.summary).font(.label(12, weight: .medium)).foregroundStyle(Palette.muted).lineLimit(4).minimumScaleFactor(0.85)
-                    .multilineTextAlignment(.leading).frame(minHeight: ui(48), alignment: .topLeading)
-                Text(app.progress.bestScore(m, difficulty).map { "BEST \($0)" } ?? "NOT PLAYED YET").font(.label(12, weight: .bold))
-                    .foregroundStyle(Palette.muted)
+                LinearGradient(colors: [.clear, Palette.obsidian.opacity(0.92)], startPoint: .init(x: 0.5, y: 0.25), endPoint: .bottom)
+                VStack(alignment: .leading, spacing: ui(2)) {
+                    Text(m.name).font(.display(19)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(isSelected ? Palette.amber : Palette.warmWhite)
+                    Text(m.summary).font(.label(12, weight: .medium)).foregroundStyle(Palette.warmWhite.opacity(0.8)).lineLimit(3).minimumScaleFactor(0.8).multilineTextAlignment(.leading)
+                    Text(best(m)).font(.label(11, weight: .bold)).foregroundStyle(Palette.muted)
+                }
+                .padding(ui(10))
             }
-            .padding(ui(12)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).contentShape(Rectangle())
-            .background(ChamferedRectangle(cut: ui(12)).fill(Palette.gunmetal.opacity(isSelected ? 0.95 : 0.6)))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).contentShape(Rectangle())
+            .background(Palette.gunmetal.opacity(isSelected ? 0.95 : 0.6))
+            .clipShape(ChamferedRectangle(cut: ui(12)))
             .overlay(ChamferedRectangle(cut: ui(12)).strokeBorder(isSelected ? Palette.amber : Palette.line, lineWidth: isSelected ? 2 : 1))
-            .scaleEffect(isSelected || app.settings.reducedMotion ? 1 : 0.97)
+            .scaleEffect(isSelected || app.settings.reducedMotion ? 1 : 0.98)
             .animation(.snap, value: isSelected)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(m.name). \(m.summary)").accessibilityIdentifier(m.name)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func best(_ m: RaidChoice) -> String {
+        switch m {
+        case .survival: app.progress.bestWave > 0 ? "LONGEST RUN: WAVE \(app.progress.bestWave)" : "NOT PLAYED YET"
+        case .mission: app.progress.bestScore(OperationConfig(mode: .mission(mission), difficulty: difficulty)).map { "BEST \($0)" } ?? "NOT PLAYED YET"
+        case .raid(let map): app.progress.bestScore(map, difficulty).map { "BEST \($0)" } ?? "NOT PLAYED YET"
+        }
+    }
+}
+
+/// Which mission to plan for the room.
+struct MissionPicker: View {
+    @Binding var mission: MissionKind
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: ui(6)) {
+            Text("MISSION").font(.label(12)).foregroundStyle(Palette.muted)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: ui(6)), GridItem(.flexible())], spacing: ui(6)) {
+                ForEach(MissionKind.allCases, id: \.self) { kind in
+                    let isSelected = kind == mission
+                    Button {
+                        app.audio.play(.menuTap)
+                        mission = kind
+                    } label: {
+                        Text(kind.name).font(.label(12, weight: .bold)).lineLimit(1).minimumScaleFactor(0.65).padding(.horizontal, ui(6)).frame(maxWidth: .infinity, minHeight: ui(34)).contentShape(Rectangle())
+                    }
+                    .buttonStyle(TacticalButtonStyle(role: isSelected ? .primary : .quiet)).accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+            Text(mission.summary).font(.label(12, weight: .medium)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -210,6 +313,11 @@ private struct RaidPlayView: View {
                 SkillButton(skill: c.skill, charge: d.charge, active: d.skillLeft, action: c.useSkill)
             }
         }
+        if c.phase == .running {
+            RadarCorner(unit: c.radar)
+            if c.radar.isExpanded { RadarMapView(unit: c.radar) }
+        }
+        SafetyBanner(status: c.scene.status)
         if app.showsDebugOverlay {
             DiagnosticsPanel(status: c.scene.status, thermal: app.performance.thermal).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(.leading, ui(20))
         }

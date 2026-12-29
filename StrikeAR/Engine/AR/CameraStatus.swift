@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Observation
+import StrikeCore
 
 /// Something the player should know about the camera. Ordered by urgency.
 enum CameraWarning: Equatable {
@@ -9,6 +10,8 @@ enum CameraWarning: Equatable {
     case failed
     case interrupted
     case initializing
+    /// Looking for a place it knows, after an interruption or in a saved room.
+    case relocalizing
     case lowLight
     case movingTooFast
     case lowDetail
@@ -20,9 +23,18 @@ enum CameraWarning: Equatable {
         case .failed: "CAMERA STOPPED. RESTARTING."
         case .interrupted: "CAMERA INTERRUPTED"
         case .initializing: "STARTING TRACKING: MOVE THE PHONE SLOWLY"
+        case .relocalizing: "FINDING YOUR PLACE: POINT AT SOMETHING YOU SCANNED BEFORE"
         case .lowLight: "TOO DARK FOR RELIABLE TRACKING"
         case .movingTooFast: "MOVE THE PHONE MORE SLOWLY"
         case .lowDetail: "AIM AT AN AREA WITH MORE DETAIL"
+        }
+    }
+
+    /// The phone does not know where in the room it is, so nothing virtual can be in the right place.
+    var isLost: Bool {
+        switch self {
+        case .permissionDenied, .unsupported, .failed, .interrupted, .initializing, .relocalizing: true
+        case .lowLight, .movingTooFast, .lowDetail: false
         }
     }
 
@@ -51,4 +63,6 @@ final class CameraStatus {
     var diagnostics = SceneDiagnostics()
     /// Another phone sent map data this iOS version does not understand.
     var cannotReadSpace = false
+    /// The player is about to walk into something, or is running.
+    var hazard: SafetyMonitor.Warning?
 }

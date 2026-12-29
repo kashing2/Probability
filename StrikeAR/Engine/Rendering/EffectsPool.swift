@@ -226,6 +226,22 @@ final class EffectsPool {
                rollRate: .random(in: -0.7...0.7), fadeIn: 0.12)
     }
 
+    /// A slow cloud that stays for a while.
+    func fog(at point: SIMD3<Float>, _ tint: SpriteAtlas.Tint, size: Float) {
+        sprite(.smoke, tint, at: point, size: (size * 0.6, size * 1.4), life: .random(in: 1.4...2.2), opacity: 0.3, velocity: [0, 0.06, 0], rollRate: .random(in: -0.4...0.4), fadeIn: 0.4)
+    }
+
+    /// Something decayed takes a hit: a burst of dust and glowing specks, no blood.
+    func splash(at point: SIMD3<Float>, _ tint: SpriteAtlas.Tint, size: Float) {
+        let back = Self.direction(camera.translation - point)
+        sprite(.smoke, .smoke, at: point + back * 0.03, size: (size * 0.5, size * 1.6), life: 0.4, opacity: 0.7, velocity: back * 0.5, drag: 3)
+        sprite(.star, .hot, at: point + back * 0.03, size: (size * 0.3, size * 0.8), life: 0.07)
+        for _ in 0..<max(3, budget / 3) {
+            let way = Self.direction(SIMD3<Float>.random(in: -1...1) + back * 0.8 + [0, 0.4, 0])
+            sprite(.glow, tint, at: point, size: (0.035, 0.008), life: .random(in: 0.25...0.6), velocity: way * Float.random(in: 0.8...2.4), drag: 2)
+        }
+    }
+
     func ring(at point: SIMD3<Float>, _ tint: SpriteAtlas.Tint, size: Float, life: Float = 0.35, delay: Float = 0) {
         sprite(.ring, tint, at: point, size: (size * 0.2, size), life: life, delay: delay)
     }

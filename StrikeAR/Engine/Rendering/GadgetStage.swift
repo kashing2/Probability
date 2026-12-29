@@ -96,10 +96,11 @@ final class GadgetStage {
 
     // MARK: Throwing
 
-    func add(_ thrown: GadgetThrow, by owner: PlayerID, startedAt: TimeInterval) {
+    /// - Parameter flight: when it differs from a throw in an empty room.
+    func add(_ thrown: GadgetThrow, by owner: PlayerID, startedAt: TimeInterval, flight: GadgetFlight? = nil) {
         let model = Self.makeModel(thrown.gadget)
         root.addChild(model)
-        flying.append(Flying(thrown: thrown, owner: owner, flight: thrown.flight, startedAt: startedAt, model: model, lastHeight: thrown.origin.y))
+        flying.append(Flying(thrown: thrown, owner: owner, flight: flight ?? thrown.flight, startedAt: startedAt, model: model, lastHeight: thrown.origin.y))
     }
 
     /// Where the frags in the air will go off. One that only flies past is no danger.

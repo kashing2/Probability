@@ -73,8 +73,11 @@ final class MatchController {
     @ObservationIgnored private var wasAlive = true
     @ObservationIgnored private var lastLabelAt: TimeInterval = 0
     @ObservationIgnored private var lastLowHealthAt: TimeInterval = 0
-    @ObservationIgnored private var configuredRoster: [RosterEntry] = []
-    @ObservationIgnored private var lastReport: (links: Set<PlayerID>, at: TimeInterval) = ([], 0)
+    @ObservationIgnored private let linker: PhoneLinker
+    /// Opponents who have just given themselves away, and until when the map shows them.
+    @ObservationIgnored private var exposed: [PlayerID: TimeInterval] = [:]
+    /// Teammates, and opponents who shoot without a suppressor.
+    let map = RadarUnit(style: .versus)
 
     init(app: AppModel, room: RoomSession) {
         self.app = app
@@ -84,13 +87,13 @@ final class MatchController {
         throwID = shotID
         scene = app.scene(for: room)
         gadgets = GadgetStage(scene: scene)
+        linker = PhoneLinker(scene: scene, room: room)
         scene.finish = { [weak app] in app?.progress.finish(of: $0) ?? .standard }
         announcer = Announcer(me: room.playerID, mode: room.snapshot?.config.mode ?? .freeForAll, players: room.snapshot?.players ?? [])
         app.shotLog = ShotLog()
         weapon = WeaponController(loadout: room.localState?.loadout ?? app.profile.loadout, scene: scene,
                                   audio: app.audio, haptics: app.haptics, settings: app.settings)
         scene.apply(app.performance.profile(for: app.settings.quality), settings: app.settings)
-        configureTracking()
         scene.beginMatch { [weak self] in self?.update($0) }
         weapon.onShot = { [weak self] in self?.fire($0) }
         weapon.onEvent = { [weak self] in self?.forward($0, $1) }
@@ -136,25 +139,9 @@ final class MatchController {
 
     // MARK: Linking phones
 
-    private func configureTracking() {
-        guard let roster = room.lobby?.roster, roster != configuredRoster else { return }
-        configuredRoster = roster
-        let spaces = roster.reduce(into: [PlayerID: UUID]()) { $0[$1.id] = $1.space }
-        scene.tracking.configure(players: Set(roster.map(\.id)), spaces: spaces, localPlayer: room.playerID)
-    }
-
-    /// Repeats once a second, because messages are lost while reconnecting.
     private func updateLinks(now: TimeInterval) {
-        configureTracking()
-        let links = scene.tracking.linkedPlayers
-        let missing = (room.snapshot?.players ?? []).filter {
-            $0.id != room.playerID && $0.isConnected && !$0.hasForfeited && !links.contains($0.id)
-        }.map(\.nickname)
+        let missing = linker.update(now: now)
         if missing != unlinked { unlinked = missing }
-        guard room.status == .connected, now - lastReport.at > 1 || links != lastReport.links else { return }
-        lastReport = (links, now)
-        if let space = scene.space, room.localEntry?.space != space { room.announceSpace(space) }
-        if case .linking = room.snapshot?.phase { room.reportLinks(links) }
     }
 
     /// Settings can change while playing, and heat can lower the quality.
@@ -239,6 +226,7 @@ final class MatchController {
     private func handle(_ event: MatchEvent) {
         let now = GameClock.now
         let me = room.playerID
+        expose(event, now: now)
         switch event {
         case .damage(let shooter, let target, let weaponID, let amount, _, let remaining):
             if shooter == me {
@@ -481,6 +469,31 @@ final class MatchController {
         if new != radar { radar = new }
     }
 
+    /// Hitting someone is loud: everybody's map shows from where, unless the weapon has a suppressor.
+    private func expose(_ event: MatchEvent, now: TimeInterval) {
+        switch event {
+        case .damage(let shooter, _, let weaponID, _, _, _):
+            guard room.snapshot?.player(shooter)?.loadout[fitting: weaponID][.muzzle] != .suppressor else { return }
+            exposed[shooter] = now + 2.6
+        case .shieldHit(let shooter, _, _, _): exposed[shooter] = now + 2.6
+        case .gadgetThrown(let id, _): exposed[id] = now + 1.5
+        default: break
+        }
+    }
+
+    private func updateMap(now: TimeInterval) {
+        guard let me = room.localState else { return }
+        let isTeam = room.snapshot?.config.mode.isTeamBased == true
+        let contacts = scene.tracking.snapshot.phones.compactMap { phone -> Radar.Contact? in
+            guard phone.player != me.id, let other = room.snapshot?.player(phone.player), other.isAlive, let at = phone.world else { return nil }
+            let isMate = isTeam && other.team == me.team
+            let isShown = isMate || !isJammed && !isCloaked(other.id) && !scene.hiddenPlayers.contains(other.id) && (now < exposed[other.id] ?? 0 || me.isUsing(.radar, at: room.hostNow))
+            guard isShown else { return nil }
+            return Radar.Contact(RadarBlip(id: "p\(other.id.rawValue)", kind: isMate ? .teammate : .opponent, position: at, name: other.nickname), isKnown: true)
+        }
+        map.update(contacts, view: viewpoint, map: scene.scan?.layout.map, now: now)
+    }
+
     private static func explain(_ reason: ShotRejection) -> String? {
         switch reason {
         case .targetProtected: "PROTECTED"
@@ -542,6 +555,7 @@ final class MatchController {
         viewpoint = frame.viewpoint
         updateDamageHints(now: frame.now)
         updateRadar(now: frame.now)
+        updateMap(now: frame.now)
         updateGadgets(frame)
         if let oldest = feed.first, frame.now > oldest.expiresAt { feed.removeFirst() }
         if frame.now - lastLabelAt > 0.1 {
