@@ -7,7 +7,6 @@ struct RaidView: View {
     @Environment(AppModel.self) private var app
     @State private var controller: RaidController?
     @State private var operation: OperationConfig?
-    @State private var choice = RaidChoice.survival
     @State private var mission = MissionKind.rescue
     @State private var difficulty = RaidDifficulty.normal
 
@@ -21,14 +20,14 @@ struct RaidView: View {
             } else if let operation {
                 OperationView(config: operation) { self.operation = nil }
             } else {
-                RaidSetup(choice: $choice, mission: $mission, difficulty: $difficulty, onStart: start)
+                RaidSetup(choice: Binding(get: { app.raidChoice }, set: { app.raidChoice = $0 }), mission: $mission, difficulty: $difficulty, onStart: start)
             }
         }
         .onDisappear { controller?.stop() }
     }
 
     private func start() {
-        switch choice {
+        switch app.raidChoice {
         case .survival: operation = OperationConfig(mode: .survival, difficulty: difficulty)
         case .mission: operation = OperationConfig(mode: .mission(mission), difficulty: difficulty)
         case .raid(let map): controller = RaidController(app: app, map: map, difficulty: difficulty)

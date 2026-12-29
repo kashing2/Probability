@@ -83,6 +83,8 @@ struct TacticalButton: View {
 struct ScreenScaffold<Content: View, Trailing: View>: View {
     let title: String
     var onBack: (() -> Void)?
+    /// False when the screen has its own background.
+    var hasBackdrop = true
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var content: Content
     @Environment(AppModel.self) private var app
@@ -109,7 +111,7 @@ struct ScreenScaffold<Content: View, Trailing: View>: View {
         }
         .padding(.vertical, ui(14))
         .padding(.horizontal, ui(20))
-        .background(BackdropView().ignoresSafeArea())
+        .background { if hasBackdrop { BackdropView().ignoresSafeArea() } }
     }
 }
 

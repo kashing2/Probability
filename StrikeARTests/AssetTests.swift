@@ -63,13 +63,42 @@ final class AssetTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(warden.findEntity(named: "GlowEye")).position(relativeTo: nil).z, -0.2)
     }
 
+    func testEveryPersonHasASkeletonTheAnimatorKnows() async throws {
+        let models = Set(FoeKind.allCases.map(\.traits.model) + ["hostage", "operator"])
+        await HumanoidEntity.load(models)
+        defer { HumanoidEntity.unload() }
+        for model in models.sorted() {
+            XCTAssertNotNil(Bundle.main.url(forResource: model, withExtension: "usdz"), "\(model) is missing")
+            XCTAssertTrue(HumanoidEntity(model: model).isAnimated, "\(model) cannot move")
+        }
+    }
+
+    func testTheHangarIsComplete() async {
+        let hangar = await Hangar.load()
+        XCTAssertNotNil(hangar)
+        let size = hangar?.visualBounds(relativeTo: nil).extents ?? .zero
+        XCTAssertGreaterThan(size.x, 10)
+        XCTAssertLessThan(size.y, 25)
+    }
+
+    func testMenuPicturesExist() {
+        for choice in [RaidChoice.survival, .mission] + RaidMap.allCases.map({ .raid($0) }) {
+            for name in choice.pictures { XCTAssertNotNil(UIImage(named: name), name) }
+        }
+    }
+
+    func testTheMapCanBeDrawn() {
+        XCTAssertNotNil(MapPicture.draw(SpaceMap.practice, fog: nil, style: .radar))
+        XCTAssertNotNil(MapPicture.draw(SpaceMap.practice, fog: nil, style: .scan))
+    }
+
     func testEffectPicturesCanBeDrawn() {
         for shape in SpriteShape.allCases { XCTAssertNotNil(SpriteAtlas.image(shape), "\(shape)") }
     }
 
     func testEveryAttachmentHasAModel() {
         for id in AttachmentID.allCases {
-            XCTAssertFalse(AttachmentPiece.make(id, muzzle: [0, -0.05, -0.4], port: [0.02, -0.05, -0.05]).children.isEmpty, "\(id) is invisible")
+            XCTAssertFalse(AttachmentPiece.make(id, muzzle: [0, -0.05, -0.4], port: [0.02, -0.05, -0.05], hasOptic: false).children.isEmpty, "\(id) is invisible")
         }
     }
 

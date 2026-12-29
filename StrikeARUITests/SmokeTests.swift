@@ -89,9 +89,7 @@ final class SmokeTests: XCTestCase {
 
     /// Against one bot, up to the first shop.
     private func startDuel() {
-        let version = app.staticTexts["VERSION"]
-        XCTAssertTrue(version.waitForExistence(timeout: 20))
-        for _ in 0..<5 { version.tap() }
+        openDeveloperMenu()
         tap("1 BOT")
         tap("DUEL")
         capture("Duel lobby")
@@ -181,6 +179,107 @@ final class SmokeTests: XCTestCase {
         tap("RAIDS")
         tap("BACK")
         XCTAssertTrue(app.buttons["CREATE ROOM"].waitForExistence(timeout: 10))
+    }
+
+    func testSurvivalFromScanToResults() {
+        tap("ZOMBIE APOCALYPSE")
+        XCTAssertTrue(app.buttons["SCAN ROOM"].waitForExistence(timeout: 20))
+        capture("Survival setup")
+        tap("SCAN ROOM")
+        beginOperation()
+        Thread.sleep(forTimeInterval: 9)
+        capture("Survival first wave")
+        app.buttons["FIRE"].firstMatch.press(forDuration: 1)
+        tap("RADAR")
+        capture("Survival map")
+        tap("CLOSE MAP")
+        for wave in 1...2 {
+            tap("SKIP WAVE")
+            Thread.sleep(forTimeInterval: 2)
+            capture("Survival after wave \(wave)")
+            Thread.sleep(forTimeInterval: 16)
+            capture("Survival wave \(wave + 1)")
+        }
+        endOperation()
+        capture("Survival results")
+        tap("RAIDS")
+        tap("BACK")
+        XCTAssertTrue(app.buttons["CREATE ROOM"].waitForExistence(timeout: 10))
+    }
+
+    func testSurvivalBoss() {
+        relaunch(with: ["-bossWave"])
+        tap("ZOMBIE APOCALYPSE")
+        tap("SCAN ROOM")
+        beginOperation()
+        XCTAssertTrue(app.descendants(matching: .any)["BOSS"].waitForExistence(timeout: 40), "The boss did not arrive")
+        for i in 1...4 {
+            Thread.sleep(forTimeInterval: 2)
+            capture("Survival boss \(i)")
+        }
+    }
+
+    func testMissions() {
+        for mission in ["HOSTAGE RESCUE", "INTEL RECOVERY"] {
+            relaunch()
+            tap("TACTICAL MISSION")
+            tap(mission)
+            capture("Mission setup \(mission)")
+            tap("SCAN ROOM")
+            beginOperation()
+            XCTAssertTrue(app.staticTexts["MISSION"].waitForExistence(timeout: 10))
+            Thread.sleep(forTimeInterval: 5)
+            capture("Mission \(mission)")
+            tap("RADAR")
+            capture("Mission map \(mission)")
+            tap("CLOSE MAP")
+            endOperation()
+            capture("Mission results \(mission)")
+        }
+    }
+
+    func testCoopWithABot() {
+        openDeveloperMenu()
+        tap("1 BOT")
+        tap("CO-OP")
+        capture("Co-op lobby")
+        let start = app.buttons["START OPERATION"]
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: start)], timeout: 10), .completed)
+        start.tap()
+        beginOperation()
+        Thread.sleep(forTimeInterval: 8)
+        capture("Co-op running")
+        tap("PAUSE")
+        tap("BACK TO LOBBY")
+        XCTAssertTrue(app.buttons["START OPERATION"].waitForExistence(timeout: 15))
+    }
+
+    private func openDeveloperMenu() {
+        let version = app.staticTexts["VERSION"]
+        XCTAssertTrue(version.waitForExistence(timeout: 20))
+        for _ in 0..<5 { version.tap() }
+    }
+
+    private func relaunch(with extra: [String] = []) {
+        app.terminate()
+        app.launchArguments = ["-uiTest"] + extra
+        app.launch()
+    }
+
+    /// Waits until the made-up flat has been scanned.
+    private func beginOperation() {
+        let begin = app.buttons["BEGIN"].firstMatch
+        XCTAssertTrue(begin.waitForExistence(timeout: 90), "The scan did not open")
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: begin)], timeout: 60), .completed, "The scan did not finish")
+        capture("Scan")
+        begin.tap()
+        XCTAssertTrue(app.staticTexts["AMMO"].waitForExistence(timeout: 20))
+    }
+
+    private func endOperation() {
+        tap("PAUSE")
+        tap("END OPERATION")
+        XCTAssertTrue(app.buttons["RUN AGAIN"].waitForExistence(timeout: 10))
     }
 
     func testRaidBosses() {

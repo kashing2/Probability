@@ -14,7 +14,7 @@ final class HumanoidEntity {
     private let hands = Entity()
     private var shown: HumanoidPose?
     /// Where the current blend started and how far it has come.
-    private var blend: (from: HumanoidPose, age: Double)?
+    private var blend: (from: HumanoidPose, age: Double, length: Double)?
     private var lastActivity: Foe.Activity?
     private static let blendTime = 0.16
 
@@ -96,12 +96,17 @@ final class HumanoidEntity {
         lastActivity = .stunned
     }
 
+    /// Whatever comes next starts from the pose that is on the screen now.
+    func ease(over length: Double) {
+        if let shown { blend = (shown, 0, length) }
+    }
+
     private func apply(_ target: HumanoidPose, startsBlend: Bool, dt: Double) {
-        if startsBlend, let shown { blend = (shown, 0) }
+        if startsBlend { ease(over: Self.blendTime) }
         var pose = target
         if var running = blend {
             running.age += dt
-            let t = running.age / Self.blendTime
+            let t = running.age / running.length
             pose = running.from.blended(to: target, Ease.smooth(t, 0, 1))
             blend = t < 1 ? running : nil
         }

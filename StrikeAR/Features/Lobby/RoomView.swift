@@ -40,17 +40,20 @@ struct LobbyView: View {
 
     var body: some View {
         ZStack {
-            ScreenScaffold(title: "LOBBY", onBack: { app.leaveRoom() }) {
+            LobbyStage(members: squad, reducedMotion: app.settings.reducedMotion).ignoresSafeArea()
+            ScreenScaffold(title: "LOBBY", onBack: { app.leaveRoom() }, hasBackdrop: false) {
                 if room.isSimulation { SimulationBadge() }
                 Text(room.roomCode).font(.numeric(28)).tracking(ui(3)).foregroundStyle(Palette.amber)
                     .accessibilityLabel("Room code \(room.roomCode)")
             } content: {
                 if let lobby = room.lobby {
-                    HStack(alignment: .top, spacing: ui(14)) {
-                        VStack(spacing: ui(10)) {
-                            roster(lobby).padding(ui(14)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).panel()
+                    HStack(alignment: .top, spacing: ui(12)) {
+                        roster(lobby).padding(ui(12)).frame(maxHeight: .infinity, alignment: .top).panel(opacity: 0.82).frame(width: ui(272))
+                        VStack {
+                            Spacer(minLength: 0)
                             if let me = room.localEntry { equipment(me, lobby.config.mode) }
                         }
+                        .frame(maxWidth: .infinity)
                         VStack(spacing: ui(10)) {
                             ScrollView {
                                 if room.isHost {
@@ -60,10 +63,10 @@ struct LobbyView: View {
                                 }
                             }
                             .scrollIndicators(.hidden)
-                            .frame(maxHeight: .infinity).padding(ui(14)).panel()
+                            .frame(maxHeight: .infinity).padding(ui(12)).panel(opacity: 0.82)
                             mainAction(lobby)
                         }
-                        .frame(width: ui(350))
+                        .frame(width: ui(312))
                     }
                 }
             }
@@ -74,6 +77,17 @@ struct LobbyView: View {
         .sheet(isPresented: $showsInvite) { InviteView(room: room).presentationBackground(Palette.obsidian) }
         .onChange(of: room.lobby?.roster.count) { old, new in
             if let old, let new, new > old { app.audio.play(.menuConfirm) }
+        }
+    }
+
+    /// Everyone in the room, me first.
+    private var squad: [LobbyMember] {
+        guard let lobby = room.lobby else { return [] }
+        let isTeamBased = lobby.config.mode.isTeamBased
+        return lobby.roster.sorted { ($0.id == room.playerID ? 0 : 1, $0.id.rawValue) < ($1.id == room.playerID ? 0 : 1, $1.id.rawValue) }.map { entry in
+            let id = lobby.config.mode == .duel ? WeaponID.p12 : entry.loadout.primary
+            return LobbyMember(id: Int(entry.id.rawValue), weapon: id, fitting: entry.loadout[fitting: id], finish: entry.id == room.playerID ? app.progress.finish(of: id) : .standard,
+                               accent: isTeamBased ? (entry.team == .alpha ? .blue : .amber) : entry.accent, isReady: entry.isReady || entry.isHost)
         }
     }
 
@@ -175,15 +189,14 @@ struct LobbyView: View {
                 skillButton(me.loadout)
             }
         } else if mode == .duel {
-            HStack(spacing: ui(10)) {
-                VStack(alignment: .leading, spacing: ui(2)) {
-                    Text("EVERYONE STARTS WITH A P12").font(.display(16))
-                    Text("Shoot well, win rounds and buy the rest between them.").font(.label(12, weight: .medium)).foregroundStyle(Palette.muted)
+            VStack(alignment: .leading, spacing: ui(6)) {
+                Text("EVERYONE STARTS WITH A P12").font(.display(15)).lineLimit(1).minimumScaleFactor(0.7)
+                Text("Shoot well, win rounds and buy the rest between them.").font(.label(12, weight: .medium)).foregroundStyle(Palette.muted)
+                HStack(spacing: ui(8)) {
+                    // Bought weapons come with the parts fitted here.
+                    TacticalButton("PARTS", icon: .loadout, role: .quiet) { armorySlot = .primary }
+                    skillButton(me.loadout)
                 }
-                Spacer(minLength: 0)
-                // Bought weapons come with the parts fitted here.
-                TacticalButton("PARTS", icon: .loadout, role: .quiet) { armorySlot = .primary }.frame(width: ui(110))
-                skillButton(me.loadout)
             }
             .padding(ui(10)).frame(maxWidth: .infinity).panel()
         } else {
@@ -229,16 +242,12 @@ struct LobbyView: View {
             app.audio.play(.menuTap)
             armorySlot = slot
         } label: {
-            // The picture gives way first, so the name stays whole on narrow screens.
-            HStack(spacing: ui(6)) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title).font(.label(11)).foregroundStyle(Palette.muted).lineLimit(1)
-                    Text(WeaponCatalog.standard[loadout[slot]].name).font(.display(20)).lineLimit(1)
-                }
-                .fixedSize().layoutPriority(1)
-                WeaponThumbnail(id: loadout[slot]).frame(maxWidth: ui(112), maxHeight: ui(45)).frame(maxWidth: .infinity, alignment: .trailing)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.label(10)).foregroundStyle(Palette.muted).lineLimit(1)
+                Text(WeaponCatalog.standard[loadout[slot]].name).font(.display(18)).lineLimit(1).minimumScaleFactor(0.7)
+                WeaponThumbnail(id: loadout[slot]).frame(maxWidth: ui(84), maxHeight: ui(24))
             }
-            .padding(.horizontal, ui(10)).frame(maxWidth: .infinity, minHeight: ui(62)).contentShape(Rectangle())
+            .padding(.horizontal, ui(8)).frame(maxWidth: .infinity, minHeight: ui(66), alignment: .leading).contentShape(Rectangle())
         }
         .buttonStyle(TacticalButtonStyle(role: .standard))
         .accessibilityLabel("\(title), \(WeaponCatalog.standard[loadout[slot]].name)")

@@ -12,6 +12,8 @@ enum Route: Equatable {
 final class AppModel {
     var route = Route.splash
     private(set) var room: RoomSession?
+    /// What the raid screen opens with.
+    var raidChoice = RaidChoice.raid(.scrapyard)
     var settings: GameSettings {
         didSet {
             guard settings != oldValue else { return }
