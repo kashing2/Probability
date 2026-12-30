@@ -24,12 +24,23 @@ services:
       AI_PROVIDER: ${AI_PROVIDER:-}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_PRICE_INPUT_PER_MTOK: ${AI_PRICE_INPUT_PER_MTOK:-}
+      AI_PRICE_OUTPUT_PER_MTOK: ${AI_PRICE_OUTPUT_PER_MTOK:-}
       GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY:-}
+      GOOGLE_PLACES_DAILY_LIMIT: ${GOOGLE_PLACES_DAILY_LIMIT:-}
       OVERPASS_URL: ${OVERPASS_URL:-}
+      MAP_STYLE_URL: ${MAP_STYLE_URL:-}
+      MAP_EXTRA_ORIGINS: ${MAP_EXTRA_ORIGINS:-}
+      KODE_FACTORY_URL: ${KODE_FACTORY_URL:-}
+      KODE_FACTORY_SECRET: ${KODE_FACTORY_SECRET:-}
     depends_on:
       db: { condition: service_healthy }
   web:
-    build: { context: ., target: web }
+    build:
+      context: .
+      target: web
+      args: { MAP_STYLE_URL: '${MAP_STYLE_URL:-}', MAP_EXTRA_ORIGINS: '${MAP_EXTRA_ORIGINS:-}' }
     environment: *env
     ports: ['127.0.0.1:3000:3000']
     volumes: [files:/data]
