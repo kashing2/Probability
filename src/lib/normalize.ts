@@ -44,7 +44,8 @@ export function cleanUrl(input: string | null | undefined): string | null {
   return u.toString();
 }
 
-export const domainOf = (url: string | null | undefined) => (url ? getDomain(url) : null);
+/** The part of an address that belongs to one owner. On shared hosts such as blogspot.com that includes the name in front. */
+export const domainOf = (url: string | null | undefined) => (url ? getDomain(url, { allowPrivateDomains: true }) : null);
 
 /** True for a profile or listing on someone else's platform. Those are not the business's own website. */
 export function isHostedProfile(url: string): boolean {

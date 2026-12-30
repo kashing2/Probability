@@ -17,6 +17,14 @@ describe('tenant isolation', () => {
     // A child row cannot point at another tenant's parent, even with its own org id.
     await expect(withOrg(b, (sql) => sql`insert into activities (org_id, business_id, type) values (${b.orgId}, ${made.id}, 'note')`)).rejects.toThrow(/foreign key/);
   });
+  it('looks up similar names in the caller’s workspace only', async () => {
+    const [a, b] = [await makeOrg(), await makeOrg()];
+    const add = (o: typeof a) => withOrg(o, (sql) => createBusiness(sql, o, { name: 'Klinik Gigi Seri Intan' }, src));
+    const [mine, theirs] = [await add(a), await add(b)];
+    expect(theirs).toMatchObject({ status: 'created', duplicates: [] });
+    const found = await withOrg(a, (sql) => sql`select similar_businesses('klinik gigi seri intan') as id`);
+    expect(found.map((r) => r.id)).toEqual([mine.id]);
+  });
   it('covers every table that has an org_id', async () => {
     const open = await system`select c.relname from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attname = 'org_id' and not a.attisdropped
       where c.relkind = 'r' and c.relnamespace = 'public'::regnamespace and not c.relrowsecurity and c.relname <> 'sessions'`;

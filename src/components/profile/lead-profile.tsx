@@ -100,7 +100,7 @@ function View({ id }: { id: string }) {
           {tab === 'website' && <LatestAnalysis key={checks} businessId={id} canRun={write} />}
           {tab === 'messages' && <MessagesPanel business={b} onChange={refresh} />}
           {tab === 'concepts' && <ConceptsPanel businessId={id} businessName={b.name} />}
-          {tab === 'activity' && <Panel title="Timeline"><Timeline businessId={id} /></Panel>}
+          {tab === 'activity' && <Timeline businessId={id} />}
           {tab === 'sources' && <Sources data={data} />}
         </div>
         <aside className="flex min-w-0 flex-col gap-4 max-xl:contents" aria-label="Business details">

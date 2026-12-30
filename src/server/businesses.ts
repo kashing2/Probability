@@ -209,12 +209,12 @@ export function compareRecords(
 
 export async function findDuplicates(sql: Tx, c: Clean & { lat?: number | null; lng?: number | null }, excludeId?: string): Promise<DuplicateMatch[]> {
   const pt = c.lat != null && c.lng != null ? sql`st_setsrid(st_makepoint(${c.lng}, ${c.lat}), 4326)` : sql`null::geometry`;
+  const same = (col: string, v: string | null) => (v ? sql`union select id from businesses where ${sql(col)} = ${v}` : sql``);
   const rows = await sql`
+    with hit as (select similar_businesses(${c.name_norm}) as id ${same('website_domain', c.website_domain)} ${same('phone_norm', c.phone_norm)} ${same('email', c.email)})
     select b.id, b.name, b.website_domain, b.phone_norm, b.email, b.postcode, similarity(b.name_norm, ${c.name_norm}) as sim, st_distancesphere(b.geom, ${pt}) as metres
-    from businesses b
+    from hit join businesses b on b.id = hit.id
     where b.merged_into is null ${excludeId ? sql`and b.id <> ${excludeId}` : sql``}
-      and ((${c.website_domain}::text is not null and b.website_domain = ${c.website_domain}) or (${c.phone_norm}::text is not null and b.phone_norm = ${c.phone_norm})
-        or (${c.email}::text is not null and b.email = ${c.email}) or b.name_norm % ${c.name_norm})
     order by sim desc limit 25`;
   return rows
     .map((r) => ({ id: r.id as string, name: r.name as string, ...compareRecords(c, r as never, r.sim, r.metres) }))

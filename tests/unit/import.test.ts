@@ -15,7 +15,7 @@ describe('column mapping', () => {
     expect(findHeaderRow([['Klinik list 2026', '', ''], ['', '', ''], ['Name', 'Phone', 'City'], ['A', '1', 'B']])).toBe(2);
   });
   it('understands state and industry names', () => {
-    expect(['Pulau Pinang', 'N. Sembilan', 'W.P. Kuala Lumpur', '霹雳州', 'MY-01', 'Texas'].map(parseState)).toEqual(['MY-07', 'MY-05', 'MY-14', 'MY-08', 'MY-01', null]);
+    expect(['Pulau Pinang', 'N. Sembilan', 'W.P. Kuala Lumpur', 'K. Lumpur', '霹雳州', 'MY-01', 'Texas'].map(parseState)).toEqual(['MY-07', 'MY-05', 'MY-14', 'MY-14', 'MY-08', 'MY-01', null]);
     expect(['Klinik Gigi', 'dental_clinic', '牙科', 'Restaurants', 'Quantum things'].map(parseIndustry)).toEqual(['dental', 'dental', 'dental', 'restaurant', null]);
   });
 });

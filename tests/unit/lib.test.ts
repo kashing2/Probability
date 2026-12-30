@@ -18,6 +18,9 @@ describe('normalising', () => {
   });
   it('accepts only web addresses', () => {
     expect(domainOf(cleanUrl('www.dentists.com.my/contact'))).toBe('dentists.com.my');
+    // Two shops on one free host are two owners. Matching them would merge strangers.
+    expect(domainOf('https://kedai-ali.blogspot.com/')).toBe('kedai-ali.blogspot.com');
+    expect(domainOf('https://ali.wixsite.com/kedai')).not.toBe(domainOf('https://abu.wixsite.com/kedai'));
     expect(cleanUrl('javascript:alert(1)')).toBeNull();
     expect(cleanEmail('Hello@Shop.MY')).toBe('hello@shop.my');
     expect(isHostedProfile('https://www.facebook.com/shop')).toBe(true);

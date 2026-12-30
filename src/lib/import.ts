@@ -62,7 +62,7 @@ export function findHeaderRow(rows: string[][]): number {
 const STATE_ALIASES: Record<string, string> = {
   johore: 'MY-01', jhr: 'MY-01', 'johor darul takzim': 'MY-01', 柔佛: 'MY-01', 吉打: 'MY-02', 吉兰丹: 'MY-03', malacca: 'MY-04', 马六甲: 'MY-04', 'n sembilan': 'MY-05', 'n9': 'MY-05', 森美兰: 'MY-05',
   彭亨: 'MY-06', 'pulau pinang': 'MY-07', 'p pinang': 'MY-07', pinang: 'MY-07', 槟城: 'MY-07', 槟州: 'MY-07', 霹雳: 'MY-08', 玻璃市: 'MY-09', 雪兰莪: 'MY-10', 雪州: 'MY-10', 登嘉楼: 'MY-11', 沙巴: 'MY-12',
-  沙捞越: 'MY-13', 砂拉越: 'MY-13', 砂劳越: 'MY-13', kl: 'MY-14', 'wilayah persekutuan': 'MY-14', 'wp kuala lumpur': 'MY-14', 'w p kuala lumpur': 'MY-14', 'wilayah persekutuan kuala lumpur': 'MY-14', 'federal territory of kuala lumpur': 'MY-14',
+  沙捞越: 'MY-13', 砂拉越: 'MY-13', 砂劳越: 'MY-13', kl: 'MY-14', 'k lumpur': 'MY-14', 'k l': 'MY-14', 'wilayah persekutuan': 'MY-14', 'wp kuala lumpur': 'MY-14', 'w p kuala lumpur': 'MY-14', 'wilayah persekutuan kuala lumpur': 'MY-14', 'federal territory of kuala lumpur': 'MY-14',
   吉隆坡: 'MY-14', 'wp labuan': 'MY-15', 'wilayah persekutuan labuan': 'MY-15', 纳闽: 'MY-15', 'wp putrajaya': 'MY-16', 'wilayah persekutuan putrajaya': 'MY-16', 布城: 'MY-16'
 };
 const STATES = new Map([...Object.entries(STATE_NAMES).flatMap(([c, n]) => [[n.toLowerCase(), c], [c.toLowerCase(), c]] as [string, string][]), ...Object.entries(STATE_ALIASES)]);

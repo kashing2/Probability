@@ -5,7 +5,7 @@ import { findHeaderRow, IMPORT_FIELDS, metresBetween, parseRow, similarity, sugg
 import { domainOf, isHostedProfile, normalizeName, parsePhone } from '@/lib/normalize';
 import { audit } from './audit';
 import { compareRecords, createBusiness, orgSettings } from './businesses';
-import { json, withOrg, type Scope, type Tx } from './db';
+import { json, system, withOrg, type Scope, type Tx } from './db';
 import { AppError, badRequest } from './errors';
 
 export const MAX_BYTES = 5 * 1024 * 1024;
@@ -227,6 +227,7 @@ export async function runImport(scope: Scope, sheet: Sheet, mapping: Mapping, o:
   });
   const res: ImportResult = { id, total, created: 0, matched: 0, skipped: 0, suppressed: 0, to_review: 0, warnings: 0, errors: [] };
   const BATCH = 50;
+  let analyzed = 100;
   for (let at = 0; at < total; at += BATCH) {
     await withOrg(scope, async (sql) => {
       for (const r of sheet.rows.slice(at, at + BATCH)) {
@@ -259,6 +260,11 @@ export async function runImport(scope: Scope, sheet: Sheet, mapping: Mapping, o:
       }
       await sql`update imports set created = ${res.created}, updated = ${res.matched}, skipped = ${res.skipped}, errors = ${sql.json(json(res.errors.slice(0, 200)))} where id = ${id}`;
     });
+    // Until PostgreSQL's own statistics catch up it plans for a small table and reads every lead for every row.
+    if (at + BATCH >= analyzed * 2) {
+      analyzed = at + BATCH;
+      await system`analyze businesses, business_sources`;
+    }
     onProgress?.(Math.min(at + BATCH, total), total);
   }
   await withOrg(scope, (sql) => audit(sql, scope, 'leads.imported', 'import', id, { filename: sheet.filename, total, created: res.created, matched: res.matched, skipped: res.skipped }));
