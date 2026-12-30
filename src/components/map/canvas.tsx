@@ -13,6 +13,8 @@ import { areaLayers, baseStyle, CLUSTER_PROPERTIES, drawIcon, labelLayers, leadL
 setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).href);
 
 export interface View { lng: number; lat: number; zoom: number }
+/** All of Malaysia does not fit a phone, and its middle is open sea. Start on the peninsula, one swipe from Sabah and Sarawak. */
+const NARROW_BOUNDS: Bbox = [99.6, 1.2, 104.6, 6.8];
 export interface ViewState extends View { bounds: Bbox; /** Set when crowded tiles show a sample of their listings. */ sampled: { shown: number; total: number } | null }
 export type Pick = { kind: 'lead'; ids: string[] } | { kind: 'listing'; ids: string[] } | null;
 export interface MapHandle {
@@ -106,7 +108,7 @@ export default function MapCanvas({ ref, ...p }: Props) {
     try {
       m = new GLMap({
         container: box.current!, attributionControl: false, minZoom: 4.2, maxZoom: 18.5, maxBounds: MAX_BOUNDS as LngLatBoundsLike, dragRotate: false, pitchWithRotate: false, fadeDuration: 150,
-        ...(initial ? { center: [initial.lng, initial.lat] as LngLat, zoom: initial.zoom } : { bounds: HOME_BOUNDS as LngLatBoundsLike, fitBoundsOptions: { padding: 24 } }),
+        ...(initial ? { center: [initial.lng, initial.lat] as LngLat, zoom: initial.zoom } : { bounds: (box.current!.clientWidth < 640 ? NARROW_BOUNDS : HOME_BOUNDS) as LngLatBoundsLike, fitBoundsOptions: { padding: 24 } }),
         ...(styleUrl ? {} : { style: baseStyle(location.origin, version, fonts) }),
         localIdeographFontFamily: "'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif"
       });
