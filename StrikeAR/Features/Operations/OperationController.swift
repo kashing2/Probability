@@ -368,6 +368,7 @@ final class OperationController {
         var new = OperationSession(config: config, team: room == nil ? [.init(id: me, name: app.profile.nickname, skill: skill)] : team, layout: layout,
                                    seed: UInt64.random(in: 0...UInt64.max), firstWave: Self.firstWave)
         new.crowdLimit = app.performance.profile(for: app.settings.quality).particleBudget >= 14 ? 11 : 7
+        new.cannotFall = RuntimeEnvironment.isUITest
         for o in session?.state.operatives ?? [] { new.move(o.id, to: o.position, yaw: o.yaw, pitch: o.pitch) }
         new.move(me, to: view.position, yaw: view.yaw, pitch: view.pitch)
         let events = new.start()

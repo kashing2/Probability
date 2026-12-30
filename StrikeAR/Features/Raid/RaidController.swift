@@ -123,6 +123,7 @@ final class RaidController {
 
     func begin() {
         session = RaidSession(map: map, difficulty: difficulty, skill: skill, seed: UInt64.random(in: 0...UInt64.max), firstWave: Self.firstWave)
+        session.cannotFall = RuntimeEnvironment.isUITest
         stage.clear()
         finishAt = nil
         hits = []

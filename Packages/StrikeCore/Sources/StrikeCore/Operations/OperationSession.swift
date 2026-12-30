@@ -21,6 +21,8 @@ public struct OperationSession: Sendable {
     public private(set) var layout: SpaceLayout
     /// How many foes may be around at once; the weaker the phone, the fewer.
     public var crowdLimit = 10
+    /// For UI tests, where nobody fights back: hits still count, but the last point of health stays.
+    public var cannotFall = false
     public private(set) var plan: MissionPlan?
 
     // What only the simulation needs to know.
@@ -611,7 +613,7 @@ public struct OperationSession: Sendable {
         let plated = min(state.operatives[i].armor, left * 0.5)
         state.operatives[i].armor -= plated
         left -= plated
-        state.operatives[i].health -= left
+        state.operatives[i].health = max(cannotFall ? 1 : -.infinity, state.operatives[i].health - left)
         return [.hurt(id, amount: max(1, Int(left.rounded())), from: origin)]
     }
 

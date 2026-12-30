@@ -60,6 +60,17 @@ final class OperationTests: XCTestCase {
         for place in breaches { XCTAssertTrue(flat.entries.contains { ($0.position - place).length < 0.01 }) }
     }
 
+    func testUITestsCanKeepThePlayerOnTheirFeet() {
+        for cannotFall in [false, true] {
+            var s = session(.survival)
+            s.cannotFall = cannotFall
+            _ = s.start()
+            let events = run(&s, 240)
+            XCTAssertTrue(events.contains { if case .hurt = $0 { true } else { false } })
+            XCTAssertEqual(s.state.isOver, !cannotFall)
+        }
+    }
+
     func testDoorwaysBetweenRoomsOpenTowardsThePlayer() {
         for player in [TestRooms.at(2, 1, y: 1.4), TestRooms.at(15, 7, y: 1.4)] {
             var count = 0

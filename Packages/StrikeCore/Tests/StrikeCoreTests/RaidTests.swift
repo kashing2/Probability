@@ -58,6 +58,20 @@ final class RaidTests: XCTestCase {
         private func urgency(_ m: Monster) -> Double { (m.position - position).length + (m.kind == .mender ? -1 : 0) + (m.kind.isBoss ? 5 : 0) }
     }
 
+    func testUITestsCanKeepThePlayerOnTheirFeet() {
+        for cannotFall in [false, true] {
+            var raid = RaidSession(map: .hive, difficulty: .normal, skill: .shield, seed: 3)
+            raid.cannotFall = cannotFall
+            _ = raid.start()
+            var isHurt = false
+            for _ in 0..<(120 * 30) where !raid.isOver {
+                for case .playerHurt in raid.update(player: Vec3(0, 1.4, 0), yaw: 0, floor: 0, dt: 1.0 / 30) { isHurt = true }
+            }
+            XCTAssertTrue(isHurt)
+            XCTAssertEqual(raid.isOver, !cannotFall)
+        }
+    }
+
     func testADecentPlayerClearsTheNormalRaids() {
         for map in [RaidMap.scrapyard, .hive] {
             var wins = 0, coins = 0, seconds = 0.0

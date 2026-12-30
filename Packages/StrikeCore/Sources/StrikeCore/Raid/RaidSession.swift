@@ -25,6 +25,8 @@ public struct RaidSession: Sendable {
     public private(set) var boons: [Boon: Int] = [:]
     // Player
     public private(set) var health = 100.0
+    /// For UI tests, where nobody fights back: hits still count, but the last point of health stays.
+    public var cannotFall = false
     public private(set) var shield = 0.0
     public private(set) var skillCharge = 0.5
     public private(set) var skillUntil: TimeInterval = 0
@@ -480,7 +482,7 @@ public struct RaidSession: Sendable {
         let absorbed = min(shield, amount)
         shield -= absorbed
         guard amount > absorbed else { return [.shieldHeld(from: origin)] }
-        health -= amount - absorbed
+        health = max(cannotFall ? 1 : -.infinity, health - (amount - absorbed))
         return [.playerHurt(amount: Int((amount - absorbed).rounded()), from: origin)]
     }
 
