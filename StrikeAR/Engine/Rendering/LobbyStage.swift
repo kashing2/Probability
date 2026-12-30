@@ -312,17 +312,17 @@ enum Hangar {
     }
 
     static func environment() async -> EnvironmentResource? {
-        if light == nil { light = await ArmorySet.makeEnvironment() }
+        if light == nil { light = await ModelLoader.shared.attempt("reflections", within: 20) { await ArmorySet.makeEnvironment() } }
         return light
     }
 
     static func load() async -> Entity? {
-        if template == nil { template = await read() }
+        if template == nil { template = await ModelLoader.shared.attempt("hangar pictures", within: 40) { await read() } }
         return template?.clone(recursive: true)
     }
 
     private static func read() async -> Entity? {
-        guard let url = Bundle.main.url(forResource: "hangar", withExtension: "usdz"), let set = try? await Entity(contentsOf: url) else { return nil }
+        guard let set = await ModelLoader.shared.load("hangar") else { return nil }
         for part in parts {
             guard let entity = set.findEntity(named: part), let picture = Bundle.main.url(forResource: "hangar_\(part)", withExtension: "jpg"),
                   let texture = try? await TextureResource(contentsOf: picture, options: .init(semantic: .color)) else { return nil }

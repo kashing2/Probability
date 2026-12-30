@@ -25,8 +25,7 @@ final class HumanoidEntity {
     /// File name without ending.
     static func load(_ names: Set<String>) async {
         for name in names.sorted() where templates[name] == nil {
-            guard let url = Bundle.main.url(forResource: name, withExtension: "usdz") else { continue }
-            templates[name] = try? await Entity(contentsOf: url)
+            templates[name] = await ModelLoader.shared.load(name)
         }
     }
 
@@ -141,8 +140,7 @@ enum WeaponProp {
 
     static func load(_ ids: Set<WeaponID>) async {
         for id in ids where templates[id] == nil {
-            guard let url = Bundle.main.url(forResource: id.rawValue, withExtension: "usdz") else { continue }
-            templates[id] = try? await Entity(contentsOf: url)
+            templates[id] = await ModelLoader.shared.load(id.rawValue)
         }
     }
 

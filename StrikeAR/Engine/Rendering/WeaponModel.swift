@@ -37,10 +37,7 @@ final class WeaponModel {
 
     /// Loads the textured USDZ, or builds a simpler procedural model when it is unavailable.
     static func load(_ weapon: WeaponID) async -> WeaponModel {
-        if let url = Bundle.main.url(forResource: weapon.rawValue, withExtension: "usdz"),
-           let entity = try? await Entity(contentsOf: url) {
-            return WeaponModel(content: entity, isFallback: false)
-        }
+        if let entity = await ModelLoader.shared.load(weapon.rawValue) { return WeaponModel(content: entity, isFallback: false) }
         return WeaponModel(content: FallbackWeapon.make(weapon), isFallback: true)
     }
 

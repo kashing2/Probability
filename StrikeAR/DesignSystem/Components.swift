@@ -206,7 +206,8 @@ struct SegmentPicker<Value: Hashable>: View {
 /// Unmissable label for anything that is not real camera tracking.
 struct SimulationBadge: View {
     var body: some View {
-        Text("SIMULATION: NO REAL CAMERA TRACKING")
+        let late = ModelLoader.shared.late
+        Text("SIMULATION: NO REAL CAMERA TRACKING" + (late.isEmpty ? "" : " · LATE: " + late.suffix(3).joined(separator: ", ")))
             .font(.label(11, weight: .bold)).foregroundStyle(Palette.obsidian)
             .padding(.horizontal, ui(10)).padding(.vertical, ui(4))
             .background(Palette.amber)

@@ -375,7 +375,7 @@ final class SmokeTests: XCTestCase {
         capture("Menu")
         for screen in ["LOADOUT", "CAREER", "SETTINGS", "JOIN ROOM"] {
             tap(screen)
-            XCTAssertTrue(app.buttons["BACK"].waitForExistence(timeout: 10), "\(screen) did not open")
+            XCTAssertTrue(app.buttons["BACK"].waitForExistence(timeout: 40), "\(screen) did not open")
             capture(screen)
             tap("BACK")
         }

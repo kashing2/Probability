@@ -73,6 +73,29 @@ final class AssetTests: XCTestCase {
         }
     }
 
+    func testTheSameModelCanBeAskedForSeveralTimesAtOnce() async throws {
+        async let first = ModelLoader.shared.load("k9")
+        async let second = ModelLoader.shared.load("k9")
+        let (a, b) = await (first, second)
+        let one = try XCTUnwrap(a), other = try XCTUnwrap(b)
+        XCTAssertFalse(one === other, "Both would be the same object in the scene")
+        for model in [one, other] { XCTAssertNotNil(model.findEntity(named: "Muzzle")) }
+        let missing = await ModelLoader.shared.load("no such model")
+        XCTAssertNil(missing)
+    }
+
+    func testNothingIsWaitedForWithoutEnd() async {
+        let start = Date.now
+        // Does not listen to being cancelled, like a reading that got stuck.
+        let outcome = await ModelLoader.wait(0.3) { () -> Int? in await withCheckedContinuation { stuck in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { stuck.resume(returning: 1) }
+        } }
+        guard case .late = outcome else { return XCTFail("Waited for something that did not come") }
+        XCTAssertLessThan(Date.now.timeIntervalSince(start), 15)
+        guard case .done(let value) = await ModelLoader.wait(15, for: { 7 }) else { return XCTFail("Did not take the answer") }
+        XCTAssertEqual(value, 7)
+    }
+
     func testTheHangarIsComplete() async {
         let hangar = await Hangar.load()
         XCTAssertNotNil(hangar)

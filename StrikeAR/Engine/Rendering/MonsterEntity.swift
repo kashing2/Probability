@@ -55,8 +55,7 @@ final class MonsterEntity {
 
     static func load(_ kinds: Set<MonsterKind>) async {
         for kind in MonsterKind.allCases where kinds.contains(kind) && templates[kind] == nil {
-            guard let url = Bundle.main.url(forResource: kind.rawValue, withExtension: "usdz") else { continue }
-            templates[kind] = try? await Entity(contentsOf: url)
+            templates[kind] = await ModelLoader.shared.load(kind.rawValue)
         }
     }
 
