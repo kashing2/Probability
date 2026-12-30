@@ -19,6 +19,9 @@ export const env = {
   get googlePlacesKey() {
     return get('GOOGLE_PLACES_API_KEY');
   },
+  get googleDailyLimit() {
+    return Number(get('GOOGLE_PLACES_DAILY_LIMIT')) || 100;
+  },
   get overpassUrl() {
     return get('OVERPASS_URL');
   },

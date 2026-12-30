@@ -175,3 +175,62 @@ export function industryFor(category: string | null | undefined, name = ''): str
 export const NON_PROSPECT_TOPS = ['geographic_entities', 'community_and_government', 'cultural_and_historic'];
 
 export const categoryLabel = (c: string | null | undefined) => (c ? c.replace(/_/g, ' ').replace(/^./, (m) => m.toUpperCase()) : 'Uncategorised');
+
+/** Narrower trades inside an industry. "Florists" should not return every gift and hobby shop. */
+export interface Trade {
+  id: string;
+  label: string;
+  industry: string;
+  words: string[];
+  categories: string[];
+  /** PostgreSQL regular expression on the name, for trades the dataset has no reliable category for. */
+  namePattern?: string;
+}
+const t = (id: string, label: string, industry: string, words: string, categories = '', namePattern?: string): Trade => ({
+  id, label, industry, words: words.split('|'), categories: categories ? categories.split(' ') : [], namePattern
+});
+export const TRADES: Trade[] = [
+  t('florist', 'Florists', 'gifts', 'florist|florists|flower shop|flower shops|kedai bunga|花店', 'florist', 'florist|flower|\\mbunga\\M|花'),
+  t('bookshop', 'Bookshops', 'gifts', 'bookstore|bookstores|bookshop|bookshops|kedai buku|书店', 'bookstore'),
+  t('toys', 'Toy shops', 'gifts', 'toy shop|toy shops|kedai mainan|玩具店', 'toy_store'),
+  t('aircon', 'Air-conditioning services', 'homeservices', 'aircon|air conditioning|aircon service|servis aircond|冷气|冷气维修', 'hvac_service', '\\mair ?-?con|冷气|冷氣'),
+  t('plumber', 'Plumbers', 'homeservices', 'plumber|plumbers|tukang paip|水管', 'plumbing', 'plumb|paip'),
+  t('electrician', 'Electricians', 'homeservices', 'electrician|electricians|pendawaian', 'electrician', 'elektrik|electrical|wiring'),
+  t('cleaning', 'Cleaning companies', 'homeservices', 'cleaning service|cleaning services|cleaning company|cleaning companies|pembersihan|清洁公司|清洁服务', 'cleaning_service', '\\mclean|pembersihan|清洁'),
+  t('laundry', 'Laundries', 'homeservices', 'laundry|laundromat|laundromats|dobi|洗衣店', 'laundromat dry_cleaning'),
+  t('\\mpest', 'Pest control', 'homeservices', 'pest control|除虫', 'pest_control_service', '\\mpest'),
+  t('barber', 'Barbers', 'beauty', 'barber|barbers|barbershop|barbershops|kedai gunting|gunting rambut|理发店', 'barber'),
+  t('nails', 'Nail salons', 'beauty', 'nail salon|nail salons|美甲|美甲店', 'nail_salon'),
+  t('hair', 'Hair salons', 'beauty', 'hair salon|hair salons|salon rambut|美发|发廊', 'hair_salon'),
+  t('bakery', 'Bakeries', 'cafe', 'bakery|bakeries|bakeri|kedai kek|面包店|蛋糕店', 'bakery'),
+  t('gym', 'Gyms', 'fitness', 'gym|gyms|gim|gimnasium|健身房', 'gym'),
+  t('yoga', 'Yoga and pilates studios', 'fitness', 'yoga|yoga studio|yoga studios|pilates|瑜伽', 'yoga_studio pilates_studio'),
+  t('driving', 'Driving schools', 'education', 'driving school|driving schools|sekolah memandu|驾驶学院', 'driving_school'),
+  t('music', 'Music schools', 'education', 'music school|music schools|kelas muzik|音乐学校', 'music_school'),
+  t('tuition', 'Tuition centres', 'education', 'tuition centre|tuition center|tuition centres|tuition|pusat tuisyen|tuisyen|补习中心|补习班|补习', 'tutoring_service test_preparation', 'tuisyen|tuition|补习'),
+  t('homestay', 'Homestays', 'hotel', 'homestay|homestays|inap desa|民宿', 'holiday_rental_home cottage guest_house bed_and_breakfast', 'homestay|民宿'),
+  t('resort', 'Resorts and chalets', 'hotel', 'resort|resorts|chalet|度假村', 'resort beach_resort cabin', 'resort|chalet'),
+  t('carwash', 'Car washes and detailing', 'automotive', 'car wash|car washes|car detailing|cuci kereta|洗车|汽车美容', 'car_wash auto_detailing'),
+  t('tyres', 'Tyre shops', 'automotive', 'tyre shop|tyre shops|kedai tayar|轮胎店', 'tire_dealer_and_repair tire_shop'),
+  t('motorbike', 'Motorcycle workshops', 'automotive', 'motorcycle workshop|motorcycle workshops|bengkel motor', 'motorcycle_repair'),
+  t('carrental', 'Car rental', 'travel', 'car rental|car rentals|sewa kereta|租车|租车公司', 'car_rental_service'),
+  t('umrah', 'Umrah and hajj agencies', 'travel', 'umrah agency|agensi umrah|umrah', '', 'umrah|haji'),
+  t('photographer', 'Photographers', 'events', 'photographer|photographers|photography studio|jurugambar|摄影师|摄影工作室', 'event_photography_service photographer'),
+  t('wedding', 'Wedding planners and bridal', 'events', 'wedding planner|wedding planners|bridal|perancang perkahwinan|butik pengantin|婚礼策划|婚庆|婚纱店', 'wedding_planning bridal_shop'),
+  t('jeweller', 'Jewellers', 'fashion', 'jewellery shop|jewelry store|jeweller|jewellers|kedai emas|珠宝店|金店', 'jewelry_store'),
+  t('optical', 'Optical shops', 'fashion', 'optical shop|optical shops|optician|opticians|kedai cermin mata|眼镜店', 'eyewear_store optometry'),
+  t('tailor', 'Tailors', 'fashion', 'tailor|tailors|tukang jahit|裁缝', 'tailor sewing_and_alterations', '\\mtailor|jahit'),
+  t('phones', 'Phone shops', 'electronics', 'phone shop|phone shops|mobile phone shop|phone repair|kedai telefon|手机店|手机维修', 'mobile_phone_store mobile_phone_repair_service'),
+  t('computers', 'Computer shops', 'electronics', 'computer shop|computer shops|computer repair|kedai komputer|电脑店|电脑维修', 'computer_store it_service_and_computer_repair'),
+  t('physio', 'Physiotherapists', 'clinic', 'physiotherapy|physiotherapist|physiotherapists|fisioterapi|物理治疗', 'physical_therapy', 'physio|fisio'),
+  t('tcm', 'Traditional Chinese medicine', 'clinic', 'tcm|中医|中医诊所', 'acupuncture naturopathic_medicine', 'tcm|中医|中醫|acupuncture'),
+  t('vet', 'Veterinary clinics', 'veterinary', 'vet|vets|veterinarian|veterinary|veterinary clinic|klinik haiwan|兽医', 'veterinarian'),
+  t('petgroom', 'Pet groomers', 'veterinary', 'pet grooming|pet groomer|pet groomers|宠物美容', 'pet_groomer', '\\mgroom'),
+  t('petshop', 'Pet shops', 'veterinary', 'pet shop|pet shops|pet store|kedai haiwan|宠物店', 'pet_store'),
+  t('mover', 'Movers', 'logistics', 'mover|movers|moving company|pindah rumah|lori sewa|搬家公司|搬家', 'mover', '\\mmover|\\mlori|lorry|pindah|搬'),
+  t('karaoke', 'Karaoke', 'entertainment', 'karaoke|卡拉ok', 'karaoke_venue'),
+  t('escape', 'Escape rooms', 'entertainment', 'escape room|escape rooms|密室逃脱', 'escape_room'),
+  t('signage', 'Signage makers', 'printing', 'signage|signboard|papan tanda|招牌', 'signage_service', 'sign ?board|signage|signcraft|papan tanda|招牌'),
+  t('homedev', 'Property developers', 'realestate', 'property developer|property developers|pemaju|pemaju hartanah|发展商', 'home_developer')
+];
+export const tradeById = new Map(TRADES.map((x) => [x.id, x]));
