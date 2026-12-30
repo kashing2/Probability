@@ -77,6 +77,8 @@ export interface EvidenceItem {
   source: string;
   at: string | null;
   finding?: FindingId;
+  /** Set on website findings: whether the check found a problem. */
+  ok?: boolean;
 }
 
 export interface AnalystContent {

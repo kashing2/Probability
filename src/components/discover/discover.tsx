@@ -75,7 +75,8 @@ function DiscoverView({ q, source }: { q: string; source: string }) {
     if (!result) return;
     setBusy(analyse ? 'analyse' : 'save');
     try {
-      const r = await api<SaveResult>('/api/discover/save', { body: { provider, ids: [...picked], analyse } });
+      const r = await api<SaveResult>('/api/discover/save', { body: { provider, ids: [...picked] } });
+      if (analyse && r.items.length) for (let k = 0; k < r.items.length; k += 50) await api('/api/analyses/bulk', { body: { businessIds: r.items.slice(k, k + 50).map((x) => x.id) } });
       const ids = new Map(r.items.map((x) => [x.listing, x.id]));
       setResult({ ...result, items: result.items.map((x) => ({ ...x, saved_as: ids.get(x.id) ?? x.saved_as })) });
       setPicked(new Set()); setSkipped(r.skipped);
