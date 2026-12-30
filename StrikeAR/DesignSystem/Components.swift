@@ -68,7 +68,7 @@ struct TacticalButton: View {
         } label: {
             HStack(spacing: ui(9)) {
                 if let icon { GameIconView(icon: icon).frame(width: ui(18), height: ui(18)) }
-                Text(title).font(.display(17, weight: .bold)).tracking(ui(0.6)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(title).font(.display(17, weight: .bold)).tracking(ui(0.6)).lineLimit(1).minimumScaleFactor(0.6)
             }
             .padding(.horizontal, ui(16))
             .frame(maxWidth: .infinity, minHeight: ui(height))

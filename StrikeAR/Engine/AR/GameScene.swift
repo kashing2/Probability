@@ -83,6 +83,7 @@ final class GameScene {
     ///   - onSpaceData: receives map updates to send to the other phones, on the camera queue.
     init(simulatedPlayers: Bool, detail: SpaceDetail = .surfaces, onSpaceData: (@Sendable (Data, Bool) -> Void)? = nil) {
         self.detail = detail
+        Hangar.unload()
         let relay = ScanRelay()
         scanner = SpaceScanner { scan in Task { @MainActor in relay.scene?.receive(scan) } }
         #if targetEnvironment(simulator)
@@ -657,7 +658,11 @@ final class GameScene {
         let new = detail == .mesh ? ArmorySet.makeFlat(.practice) : ArmorySet.makeRoom(size: 14)
         simulatedWorld?.addChild(new)
         backdrop = new
-        if detail == .mesh { scanner.restore(.practice, marks: []) }
+        if detail == .mesh {
+            scanner.restore(.practice, marks: [])
+            // Looks through the doorway into the other room.
+            simulatedCamera.yaw = -1.2
+        }
     }
 
     private static func makeKeyLight() -> Entity {

@@ -197,7 +197,7 @@ final class SmokeTests: XCTestCase {
             tap("SKIP WAVE")
             Thread.sleep(forTimeInterval: 2)
             capture("Survival after wave \(wave)")
-            Thread.sleep(forTimeInterval: 16)
+            Thread.sleep(forTimeInterval: wave == 1 ? 16 : 20)
             capture("Survival wave \(wave + 1)")
         }
         endOperation()
@@ -208,28 +208,30 @@ final class SmokeTests: XCTestCase {
     }
 
     func testSurvivalBoss() {
-        relaunch(with: ["-bossWave"])
+        relaunch(with: ["-bossWave", "-showMotion"])
         tap("ZOMBIE APOCALYPSE")
         tap("SCAN ROOM")
         beginOperation()
         XCTAssertTrue(app.descendants(matching: .any)["BOSS"].waitForExistence(timeout: 40), "The boss did not arrive")
-        for i in 1...4 {
-            Thread.sleep(forTimeInterval: 2)
+        for i in 1...8 {
+            Thread.sleep(forTimeInterval: 1.2)
             capture("Survival boss \(i)")
         }
     }
 
     func testMissions() {
         for mission in ["HOSTAGE RESCUE", "INTEL RECOVERY"] {
-            relaunch()
+            relaunch(with: ["-showMotion"])
             tap("TACTICAL MISSION")
             tap(mission)
             capture("Mission setup \(mission)")
             tap("SCAN ROOM")
             beginOperation()
             XCTAssertTrue(app.staticTexts["MISSION"].waitForExistence(timeout: 10))
-            Thread.sleep(forTimeInterval: 5)
-            capture("Mission \(mission)")
+            for i in 1...4 {
+                Thread.sleep(forTimeInterval: 2)
+                capture("Mission \(mission) \(i)")
+            }
             tap("RADAR")
             capture("Mission map \(mission)")
             tap("CLOSE MAP")
@@ -405,7 +407,19 @@ final class SmokeTests: XCTestCase {
     private func tap(_ identifier: String, timeout: TimeInterval = 20, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[identifier].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: timeout), "No button \(identifier)", file: file, line: line)
+        settle(button)
         button.tap()
+    }
+
+    /// Panels slide in. A tap that is aimed before they stop lands on the neighbour.
+    private func settle(_ button: XCUIElement) {
+        var frame = button.frame
+        for _ in 0..<12 {
+            Thread.sleep(forTimeInterval: 0.15)
+            let next = button.frame
+            if next == frame { return }
+            frame = next
+        }
     }
 
     private func capture(_ name: String) {

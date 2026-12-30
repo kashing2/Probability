@@ -50,6 +50,7 @@ private struct RadarCanvas: View {
             drawDevice(context, middle, radius, size)
             // Important ones on top.
             for blip in picture.blips.sorted(by: { Self.order($0.kind) < Self.order($1.kind) }) { draw(blip, context, middle, radius) }
+            if isLarge { drawNames(context, middle, radius) }
             drawPlayer(context, middle)
         }
         .accessibilityHidden(true)
@@ -195,10 +196,26 @@ private struct RadarCanvas: View {
         case .entry: context.stroke(box(s * 1.7, s * 1.1), with: color, lineWidth: ui(1.3))
         case .hostage: context.fill(dot(s * 0.9), with: color)
         }
-        if isLarge {
-            let distance = (blip.position - picture.view.position).flat.length.formatted(.number.precision(.fractionLength(1)))
-            let text = blip.kind == .entry ? "" : "\(blip.name ?? blip.kind.title) \(distance) M"
-            context.draw(Text(text).font(.label(11, weight: .bold)).foregroundStyle(blip.kind.color), at: CGPoint(x: 0, y: s + ui(9)))
+    }
+
+    /// Important and near ones first; a name that would cover another one is left out.
+    private func drawNames(_ context: GraphicsContext, _ middle: CGPoint, _ radius: CGFloat) {
+        let scale = radius / picture.range, me = picture.view.position
+        var taken: [CGRect] = []
+        let blips = picture.blips.filter { $0.kind != .entry }
+            .map { (blip: $0, distance: ($0.position - me).flat.length) }
+            .sorted { (-Self.order($0.blip.kind), $0.distance) < (-Self.order($1.blip.kind), $1.distance) }
+        for (blip, distance) in blips {
+            let text = context.resolve(Text("\(blip.name ?? blip.kind.title) \(distance.formatted(.number.precision(.fractionLength(1)))) M")
+                .font(.label(11, weight: .bold)).foregroundStyle(blip.kind.color))
+            let size = text.measure(in: CGSize(width: 400, height: 60))
+            let at = CGPoint(x: middle.x + (blip.position.x - me.x) * scale, y: middle.y + (blip.position.z - me.z) * scale + ui(16))
+            let frame = CGRect(x: at.x - size.width / 2, y: at.y - size.height / 2, width: size.width, height: size.height)
+            guard !taken.contains(where: { $0.intersects(frame) }) else { continue }
+            taken.append(frame)
+            var faded = context
+            faded.opacity = blip.strength
+            faded.draw(text, at: at)
         }
     }
 }

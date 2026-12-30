@@ -49,7 +49,7 @@ struct OperationView: View {
         if c.phase == .running { atmosphere(c, d) }
         if c.phase == .running {
             Group {
-                ForEach(d.threats) { ThreatView(bearing: $0.bearing, isWindingUp: $0.isWindingUp) }
+                ForEach(RaidDisplay.Threat.merged(d.threats)) { ThreatView(bearing: $0.bearing, isWindingUp: $0.isWindingUp) }
                 ForEach(c.hurtFrom.indices, id: \.self) { DamageDirectionView(bearing: c.hurtFrom[$0].bearing, strength: c.hurtFrom[$0].strength) }
                 ForEach(Array(c.fragWarnings.enumerated()), id: \.offset) { FragWarning(bearing: $0.element) }
                 HitMarkerView(feedback: c.feedback, count: c.feedbackCount)
@@ -233,9 +233,12 @@ struct OperationView: View {
             VStack(spacing: ui(8)) {
                 Spacer()
                 if let action = d.interaction { InteractionButton(action: action, onHold: c.hold) }
-                if !d.offer.isEmpty { boonChoice(c, d.offer) }
             }
             .padding(.bottom, ui(14))
+            if !d.offer.isEmpty {
+                // Below the wave, clear of ammunition and triggers.
+                boonChoice(c, d.offer).frame(maxHeight: .infinity, alignment: .top).padding(.top, ui(92))
+            }
             if room != nil || !c.config.mode.isSurvival {
                 HUDButton(icon: .target, label: "Mark", action: c.markTarget).scaleEffect(0.8).opacity(app.settings.hud.opacity)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: app.settings.leftHanded ? .topLeading : .topTrailing).padding(.top, ui(124)).padding(.horizontal, ui(104))
@@ -259,7 +262,7 @@ struct OperationView: View {
                     }
                     .padding(.horizontal, ui(9)).frame(width: ui(150), height: ui(54), alignment: .leading).contentShape(Rectangle())
                 }
-                .buttonStyle(TacticalButtonStyle(role: .standard)).accessibilityLabel("\(boon.name), \(boon.summary)").accessibilityIdentifier("BOON").entrance(index, y: 26)
+                .buttonStyle(TacticalButtonStyle(role: .standard)).accessibilityLabel("\(boon.name), \(boon.summary)").accessibilityIdentifier("BOON").entrance(index, y: -26)
             }
         }
     }

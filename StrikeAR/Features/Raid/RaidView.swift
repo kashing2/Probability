@@ -301,7 +301,7 @@ private struct RaidPlayView: View {
         DamageVignette(intensity: max(app.settings.reducedFlash ? c.damageFlash * 0.4 : c.damageFlash,
                                       d.health > 0 && d.health * 10 < d.maximumHealth * 3 ? 0.35 : 0))
         Group {
-            ForEach(d.threats) { ThreatView(bearing: $0.bearing, isWindingUp: $0.isWindingUp) }
+            ForEach(RaidDisplay.Threat.merged(d.threats)) { ThreatView(bearing: $0.bearing, isWindingUp: $0.isWindingUp) }
             ForEach(c.hurtFrom.indices, id: \.self) { DamageDirectionView(bearing: c.hurtFrom[$0].bearing, strength: c.hurtFrom[$0].strength) }
             HitMarkerView(feedback: c.feedback, count: c.feedbackCount)
         }

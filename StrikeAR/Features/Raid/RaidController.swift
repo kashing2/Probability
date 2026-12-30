@@ -15,6 +15,14 @@ struct RaidDisplay: Equatable {
         let id: Int
         var bearing: Bearing
         var isWindingUp: Bool
+
+        /// One arrow for several enemies in the same direction: whoever is about to attack, then the nearest.
+        static func merged(_ all: [Threat]) -> [Threat] {
+            var kept: [Threat] = []
+            for threat in all.sorted(by: { ($0.isWindingUp ? 0 : 1, $0.bearing.distance) < ($1.isWindingUp ? 0 : 1, $1.bearing.distance) })
+            where !kept.contains(where: { abs(remainder($0.bearing.screenAngle - threat.bearing.screenAngle, 2 * .pi)) < 0.3 }) { kept.append(threat) }
+            return kept
+        }
     }
 
     var health = 100

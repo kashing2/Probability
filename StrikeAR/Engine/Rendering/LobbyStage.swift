@@ -90,6 +90,7 @@ struct LobbyStage: UIViewRepresentable {
             #endif
             view.environment.background = .color(UIColor(red: 0.035, green: 0.043, blue: 0.055, alpha: 1))
             view.environment.lighting.intensityExponent = 1.2
+            view.alpha = 0
             addLights()
             camera.camera.fieldOfViewOrientation = .horizontal
             camera.camera.fieldOfViewInDegrees = 66
@@ -111,7 +112,7 @@ struct LobbyStage: UIViewRepresentable {
         // MARK: Set
 
         private func load() async {
-            async let environment = ArmorySet.makeEnvironment()
+            async let environment = Hangar.environment()
             async let hangar = Hangar.load()
             await HumanoidEntity.load(["operator"])
             if let hangar = await hangar { world.addChild(hangar) } else { world.addChild(ArmorySet.makeRoom(size: 12)) }
@@ -119,6 +120,11 @@ struct LobbyStage: UIViewRepresentable {
             addMotes()
             isLoaded = true
             arrange(isFirst: true)
+            appear()
+        }
+
+        private func appear() {
+            UIView.animate(withDuration: reducedMotion ? 0 : 0.35) { self.view?.alpha = 1 }
         }
 
         private func addLights() {
@@ -294,7 +300,26 @@ struct LobbyStage: UIViewRepresentable {
 enum Hangar {
     static let parts = ["floor", "walls", "props", "sky"]
 
+    /// Kept between the menu screens, so that the next one opens at once. Dropped when a game needs the memory.
+    private static var template: Entity?
+    private static var light: EnvironmentResource?
+
+    static func unload() {
+        template = nil
+        light = nil
+    }
+
+    static func environment() async -> EnvironmentResource? {
+        if light == nil { light = await ArmorySet.makeEnvironment() }
+        return light
+    }
+
     static func load() async -> Entity? {
+        if template == nil { template = await read() }
+        return template?.clone(recursive: true)
+    }
+
+    private static func read() async -> Entity? {
         guard let url = Bundle.main.url(forResource: "hangar", withExtension: "usdz"), let set = try? await Entity(contentsOf: url) else { return nil }
         for part in parts {
             guard let entity = set.findEntity(named: part), let picture = Bundle.main.url(forResource: "hangar_\(part)", withExtension: "jpg"),

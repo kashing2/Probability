@@ -1,6 +1,6 @@
 # Progress
 
-Last updated 2026-12-27.
+Last updated 2026-12-30.
 
 | Status | Meaning |
 |---|---|
@@ -25,6 +25,18 @@ Last updated 2026-12-27.
 | Coins, attachments, paint | Yes | Yes, Xcode 26.6 | Rules passed on Linux, buying and storage in the Simulator | Required |
 | Skills | Yes | Yes, Xcode 26.6 | Rules passed on Linux. Not used in a UI test | Required |
 | Solo raids, nine enemies, two bosses | Yes | Yes, Xcode 26.6 | Full raids with a simulated player on Linux, screens and models in the Simulator | Required |
+| Duels, throwables, timed reload | Yes | Yes, Xcode 26.6 | Rules passed on Linux, a duel in the Simulator | Required |
+| Sights and scopes | Yes | Yes, Xcode 26.6 | Aiming geometry passed on Linux, picture seen in the Simulator | Required |
+| Up and down in threat and damage arrows | Yes | Yes, Xcode 26.6 | Angles passed on Linux, arrows seen in the Simulator | Required |
+| Room scan with and without LiDAR | Yes | Yes, Xcode 26.6 | Floor plan, rooms, doors and cover from synthetic data on Linux | Required |
+| Saved rooms, finding them again | Yes | Yes, Xcode 26.6 | No | Required |
+| Occlusion by real walls and furniture | Yes | Yes, Xcode 26.6 | No | Required |
+| Zombie Apocalypse | Yes | Yes, Xcode 26.6 | Rules passed on Linux. Scan, waves, boss and results passed in the Simulator | Required |
+| Tactical Mission, eight kinds | Yes | Yes, Xcode 26.6 | All kinds planned and played by a simulated player on Linux. Two kinds started, mapped and ended in the Simulator | Required |
+| Co-op for two to four, down and revive | Yes | Yes, Xcode 26.6 | Rules and messages passed on Linux, a run with a bot in the Simulator | Required |
+| Radar, large map, marks, fog | Yes | Yes, Xcode 26.6 | Rules passed on Linux, seen in the Simulator | Required |
+| Safety warnings | Yes | Yes, Xcode 26.6 | Rules passed on Linux | Required |
+| 3D lobby | Yes | Yes, Xcode 26.6 | Seen in the Simulator | Required |
 | Camera, Vision and depth pipeline | Yes | Yes, Xcode 26.6 | No | Required |
 | 3D weapons, effects, training scene | Yes | Yes, Xcode 26.6 | Passed in the Simulator | Required |
 | Linking phones once for several matches | Yes | Yes, Xcode 26.6 | Room and matching logic passed on Linux | Required |
