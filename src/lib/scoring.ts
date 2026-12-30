@@ -21,8 +21,12 @@ export interface ScoreInput {
   source_updated_at: string | null;
   verified_at: string | null;
   analysis: { scores: AnalysisScores; findings: Finding[]; finished_at: string | null } | null;
+  /** Set when the latest check found a parking or suspension page: an address, but no website. */
+  parked?: string | null;
 }
 
+/** A parked or suspended address does not count. A listed address nobody has checked yet does. */
+const hasWebsite = (b: Pick<ScoreInput, 'website_status' | 'website_url' | 'parked'>) => !b.parked && (b.website_status === 'verified' || (!!b.website_url && b.website_status !== 'not_found'));
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -41,13 +45,13 @@ export function scoreBusiness(b: ScoreInput, settings: Pick<OrgSettings, 'weight
   };
   const days = (iso: string | null) => (iso ? (now.getTime() - new Date(iso).getTime()) / 864e5 : null);
 
-  const hasSite = b.website_status === 'verified' || (!!b.website_url && b.website_status !== 'not_found');
+  const hasSite = hasWebsite(b);
   const gap = (s: number | null | undefined) => (s === null || s === undefined ? null : clamp((85 - s) / 55));
 
   const out: Record<FactorId, { value: number | null; reason: string; applicable?: boolean }> = {
     missing_website: hasSite
       ? { value: 0, reason: 'The business has a website.', applicable: false }
-      : b.website_status === 'not_found'
+      : b.parked ? { value: 0.9, reason: `There is an address but no website behind it. ${b.parked}` } : b.website_status === 'not_found'
         ? { value: 1, reason: 'A search found no website.' }
         : { value: 0.6, reason: 'Our sources list no website. Not yet confirmed by a search.' },
     mobile: !hasSite
@@ -71,7 +75,7 @@ export function scoreBusiness(b: ScoreInput, settings: Pick<OrgSettings, 'weight
       if (!hasSite)
         return b.website_status === 'not_found' ? { value: 1, reason: `No website, so no ${what} of its own.` } : { value: 0.5, reason: `No website listed, so probably no ${what} of its own.` };
       const f = finding(ind.booking ? 'booking' : 'online_store');
-      if (!f || f.status === 'unknown') return { value: null, reason: 'Website not analysed yet.' };
+      if (!f || f.status === 'unknown') return { value: null, reason: a ? `The check could not tell whether the website offers ${what}.` : 'Website not analysed yet.' };
       return f.status === 'pass' ? { value: 0, reason: f.detail } : { value: 1, reason: f.detail };
     })(),
     active: (() => {
@@ -118,16 +122,16 @@ export function scoreBusiness(b: ScoreInput, settings: Pick<OrgSettings, 'weight
 
   // Confidence: how much of the applicable weight rests on evidence, reduced when the key facts are unconfirmed.
   const known = active.reduce((s, f) => s + (f.value === null ? 0 : f.weight), 0) / total;
-  const siteCertainty = b.website_status === 'verified' || b.website_status === 'not_found' ? 1 : 0.6;
+  const siteCertainty = b.parked || b.website_status === 'verified' || b.website_status === 'not_found' ? 1 : 0.6;
   const source = b.source_confidence ?? (b.verified_at ? 0.9 : 0.6);
   const confidence = Math.round(100 * clamp(known * 0.6 + known * siteCertainty * 0.25 + clamp(source) * 0.15));
   return { score, confidence, factors, version: SCORE_VERSION };
 }
 
 /** Services worth proposing, most relevant first. */
-export function recommendServices(b: Pick<ScoreInput, 'industry' | 'website_status' | 'website_url' | 'analysis'>): ServiceId[] {
+export function recommendServices(b: Pick<ScoreInput, 'industry' | 'website_status' | 'website_url' | 'analysis' | 'parked'>): ServiceId[] {
   const ind = b.industry ? industryById.get(b.industry) : undefined;
-  const hasSite = b.website_status === 'verified' || (!!b.website_url && b.website_status !== 'not_found');
+  const hasSite = hasWebsite(b);
   const out = new Set<ServiceId>();
   const s = b.analysis?.scores;
   const f = (id: FindingId) => b.analysis?.findings.find((x) => x.id === id)?.status;

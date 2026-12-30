@@ -149,7 +149,11 @@ export function Dialog({ open, onClose, title, children, footer, size = 'md', si
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
+    if (open && !d.open) {
+      d.showModal();
+      // With a keyboard at hand, start in the first field rather than on Close. On a phone that would pop the keyboard up.
+      if (matchMedia('(pointer: fine)').matches) d.querySelector<HTMLElement>('[data-dialog-body] :is(input:not([type=checkbox], [type=radio], [type=file]), textarea):enabled')?.focus();
+    }
     if (!open && d.open) d.close();
   }, [open]);
   if (!open) return null;
@@ -162,7 +166,7 @@ export function Dialog({ open, onClose, title, children, footer, size = 'md', si
           <h2 id={id} className="min-w-0 truncate text-base">{title}</h2>
           <IconButton label="Close" onClick={onClose}><X /></IconButton>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+        <div data-dialog-body className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
         {footer && <footer className="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3">{footer}</footer>}
       </div>
     </dialog>

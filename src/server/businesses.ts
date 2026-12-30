@@ -4,7 +4,7 @@ import { CATALOGUE } from '@/lib/catalogue';
 import { cleanEmail, cleanUrl, domainOf, isFreeMail, isHostedProfile, normalizeName, parsePhone, socialNetwork } from '@/lib/normalize';
 import { recommendServices, scoreBusiness } from '@/lib/scoring';
 import { readSettings, type OrgSettings } from '@/lib/settings';
-import type { StageId, WebsiteStatus } from '@/lib/stages';
+import { STAGE_IDS, type StageId, type WebsiteStatus } from '@/lib/stages';
 import { industryFor } from '@/lib/taxonomy';
 import { audit } from './audit';
 import { json, type Scope, type Tx } from './db';
@@ -29,11 +29,14 @@ export interface BusinessFilters {
   tag?: string[];
   min_score?: number;
   max_score?: number;
+  min_confidence?: number;
   /** A user id, "me" or "none". */
   assigned?: string;
   bbox?: [number, number, number, number];
   has?: ('phone' | 'email' | 'website' | 'follow_up')[];
-  sort?: 'score' | 'recent' | 'name' | 'stage' | 'updated' | 'value';
+  sort?: 'score' | 'recent' | 'name' | 'stage' | 'updated' | 'value' | 'follow_up' | 'contact';
+  /** Reverses the natural order of `sort`. */
+  dir?: 'asc' | 'desc';
   limit?: number;
   offset?: number;
 }
@@ -52,6 +55,7 @@ export function businessWhere(sql: Tx, f: BusinessFilters, scope: Scope) {
     ${any(f.tag) ? sql`and b.tags && ${f.tag!}` : sql``}
     ${f.min_score != null ? sql`and b.opportunity_score >= ${f.min_score}` : sql``}
     ${f.max_score != null ? sql`and b.opportunity_score <= ${f.max_score}` : sql``}
+    ${f.min_confidence ? sql`and b.score_confidence >= ${f.min_confidence}` : sql``}
     ${f.assigned === 'none' ? sql`and b.assigned_to is null` : f.assigned === 'me' ? sql`and b.assigned_to = ${scope.userId}` : f.assigned ? sql`and b.assigned_to = ${f.assigned}` : sql``}
     ${f.bbox ? sql`and b.geom && st_makeenvelope(${f.bbox[0]}, ${f.bbox[1]}, ${f.bbox[2]}, ${f.bbox[3]}, 4326)` : sql``}
     ${f.has?.includes('phone') ? sql`and b.phone is not null` : sql``}
@@ -62,13 +66,17 @@ export function businessWhere(sql: Tx, f: BusinessFilters, scope: Scope) {
 
 export async function listBusinesses(sql: Tx, scope: Scope, f: BusinessFilters): Promise<{ items: Business[]; total: number }> {
   const where = businessWhere(sql, f, scope);
+  // Natural order first: best score, newest, A to Z, highest value, soonest follow-up. Empty values always come last.
+  const by = (natural: 'asc' | 'desc') => ((f.dir ?? natural) === 'asc' ? sql`asc nulls last` : sql`desc nulls last`);
   const order = {
-    score: sql`b.opportunity_score desc nulls last, b.score_confidence desc nulls last, b.id`,
-    recent: sql`b.discovered_at desc, b.id`,
-    updated: sql`b.updated_at desc, b.id`,
-    name: sql`lower(b.name), b.id`,
-    stage: sql`b.stage, b.board_position, b.id`,
-    value: sql`open_value desc, b.id`
+    score: sql`b.opportunity_score ${by('desc')}, b.score_confidence desc nulls last, b.id`,
+    recent: sql`b.discovered_at ${by('desc')}, b.id`,
+    updated: sql`b.updated_at ${by('desc')}, b.id`,
+    name: sql`lower(b.name) ${by('asc')}, b.id`,
+    stage: sql`array_position(${STAGE_IDS as unknown as string[]}::text[], b.stage) ${by('asc')}, b.board_position, b.id`,
+    value: sql`open_value ${by('desc')}, b.id`,
+    follow_up: sql`next_follow_up ${by('asc')}, b.id`,
+    contact: sql`last_contact_at ${by('desc')}, b.id`
   }[f.sort ?? 'score'];
   const items = await sql`
     select ${listColumns(sql)},
@@ -308,7 +316,10 @@ export async function rescore(sql: Tx, scope: Scope, id: string, settings?: OrgS
     from businesses b where b.id = ${id}`;
   if (!b) return;
   const [a] = await sql`select scores, findings, finished_at from site_analyses where business_id = ${id} and status = 'done' and site_status = 'verified' order by created_at desc limit 1`;
+  const [last] = await sql`select site_status, findings from site_analyses where business_id = ${id} and status = 'done' and site_status <> 'unknown' order by created_at desc limit 1`;
+  const parked = last?.site_status === 'unavailable' ? ((last.findings as Finding[]).find((f) => f.id === 'parked' && f.status === 'fail')?.detail ?? null) : null;
   const input = {
+    parked,
     ...(b as unknown as { industry: string | null; state: string | null; website_url: string | null; website_status: WebsiteStatus; socials: number; phone: string | null; email: string | null; whatsapp_url: string | null; review_count: number | null; source_confidence: number | null; source_updated_at: string | null }),
     verified_at: b.verified_at ? new Date(b.verified_at).toISOString() : null,
     analysis: a ? { scores: a.scores as AnalysisScores, findings: a.findings as Finding[], finished_at: a.finished_at ? new Date(a.finished_at).toISOString() : null } : null

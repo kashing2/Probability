@@ -4,6 +4,7 @@ import type { EvidenceItem } from '@/lib/intel';
 import { CHANNELS, composeDraft, hasOptOut, isSpoken, LANGUAGES, TONES, type Channel, type Draft, type Language, type Tone } from '@/lib/messages';
 import { outreachPolicy, type OutreachPolicy } from '@/lib/outreach';
 import { matchPortfolio } from '@/lib/portfolio';
+import { ANSWERED } from '@/lib/recommendations';
 import type { Session } from '../auth';
 import { AiUnavailable, generateJson } from '../ai/gateway';
 import { audit } from '../audit';
@@ -23,7 +24,7 @@ export interface MessageDraft {
 export async function policyFor(sql: Tx, scope: Scope, businessId: string): Promise<OutreachPolicy> {
   const [b] = await sql`select do_not_contact, dnc_reason, is_sample, phone_norm, email, website_domain,
       (select max(at) from activities a where a.business_id = b.id and a.direction = 'out') as last_out_at,
-      (select count(*)::int from activities a where a.business_id = b.id and a.direction = 'out' and a.at > coalesce((select max(at) from activities r where r.business_id = b.id and r.direction = 'in'), '-infinity')) as unanswered
+      (select count(*)::int from activities a where a.business_id = b.id and a.direction = 'out' and a.at > coalesce((select max(at) from activities r where r.business_id = b.id and (r.direction = 'in' or r.outcome = any(${ANSWERED}))), '-infinity')) as unanswered
     from businesses b where id = ${businessId} and merged_into is null`;
   if (!b) throw notFound('Business');
   const { outreach } = await orgSettings(sql, scope);

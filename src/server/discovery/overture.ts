@@ -57,7 +57,7 @@ export const overture: DiscoveryProvider = {
   policy: { licence: 'CDLA-Permissive-2.0, Apache-2.0, CC0', licenceUrl: LICENCE_URL, attribution: 'Overture Maps Foundation', storable: true, retentionDays: null, exportAllowed: true, cost: 'Free' },
   async status() {
     const [s] = await system`select release, rows, finished_at from dataset_syncs where dataset = 'overture' and status = 'succeeded' and rows > 0 order by id desc limit 1`;
-    return s ? { available: true, detail: `${Number(s.rows).toLocaleString('en-MY')} listings, release ${s.release}` } : { available: false, detail: 'No listings loaded yet. Run "npm run data:sync" or start a sync in Automation.' };
+    return s ? { available: true, detail: `${Number(s.rows).toLocaleString('en-MY')} listings, release ${s.release}` } : { available: false, detail: 'No listings loaded yet. Run "npm run data:sync" or update the listings in Settings.' };
   },
   async search(c, o) {
     const where = (await conditions(c)).sql;

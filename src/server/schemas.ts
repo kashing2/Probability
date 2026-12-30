@@ -15,7 +15,7 @@ export const businessQuery = z.object({
     return v as [number, number, number, number];
   }).optional(),
   has: csv.transform((v) => v as ('phone' | 'email' | 'website' | 'follow_up')[] | undefined),
-  sort: z.enum(['score', 'recent', 'name', 'stage', 'updated', 'value']).optional(),
+  sort: z.enum(['score', 'recent', 'name', 'stage', 'updated', 'value', 'follow_up', 'contact']).optional(), dir: z.enum(['asc', 'desc']).optional(),
   limit: int(1000), offset: int(1_000_000)
 });
 

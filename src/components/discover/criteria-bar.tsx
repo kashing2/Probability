@@ -60,7 +60,7 @@ export function PlacePicker({ id, value, onChange }: { id: string; value: PlaceR
 }
 
 /** What the search was understood as. Every part can be changed; changing one runs the search again. */
-export function CriteriaBar({ value, onChange }: { value: Criteria; onChange: (c: Criteria) => void }) {
+export function CriteriaBar({ value, onChange, expanded }: { value: Criteria; onChange: (c: Criteria) => void; /** Always show every field, for use inside a form. */ expanded?: boolean }) {
   const set = (patch: Partial<Criteria>) => onChange({ ...value, ...patch });
   // One list holds broad industries and the narrower trades under them.
   const add = (v: string) => {
@@ -77,11 +77,11 @@ export function CriteriaBar({ value, onChange }: { value: Criteria; onChange: (c
   const summary = [chips.map((c) => c.label).join(', ') || 'Any business', value.place?.name ?? 'Malaysia', value.presence === 'any' ? null : PRESENCE_LABEL[value.presence], value.keyword && `"${value.keyword}"`].filter(Boolean).join(' · ');
   return (
     <div className="panel">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-2 text-left text-sm md:hidden">
+      <button type="button" hidden={expanded} aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex [&[hidden]]:hidden min-h-11 w-full items-center justify-between gap-3 px-4 py-2 text-left text-sm md:hidden">
         <span className="min-w-0 truncate">{summary}</span><span className="shrink-0 text-violet-soft">{open ? 'Hide filters' : 'Edit filters'}</span>
       </button>
-      <div className={cx('p-4 max-md:border-t max-md:border-line', !open && 'max-md:hidden')}>
-      <div className="grid gap-4 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)]">
+      <div className={cx('p-4 max-md:border-t max-md:border-line', !open && !expanded && 'max-md:hidden')}>
+      <div className={cx('grid gap-4', expanded ? 'sm:grid-cols-2' : 'md:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)]')}>
         <Field label="Kind of business">
           {(id) => (
             <>

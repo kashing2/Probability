@@ -220,6 +220,9 @@ export async function syncDataset(o: { country: string; parts?: ('divisions' | '
     if (parts.includes('divisions')) await syncDivisions(o.country, release, log);
     if (parts.includes('places')) await syncPlaces(o.country, release, log, o.bbox);
     if (parts.includes('roads')) await syncRoads(o.country, release, log);
+    // The Business Map draws simplified copies of these tables (db/migrations/0004_map.sql).
+    await log('map: preparing layers');
+    for (const p of parts) await system`select ${system.unsafe(`map_build_${p}`)}()`;
     const [n] = await system`select count(*)::int as n from open_places where country = ${o.country}`;
     await system`update dataset_syncs set status = 'succeeded', rows = ${n!.n}, finished_at = now() where id = ${run!.id}`;
     return { release, rows: n!.n as number };

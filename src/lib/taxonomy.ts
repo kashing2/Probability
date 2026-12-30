@@ -198,7 +198,7 @@ export const TRADES: Trade[] = [
   t('electrician', 'Electricians', 'homeservices', 'electrician|electricians|pendawaian', 'electrician', 'elektrik|electrical|wiring'),
   t('cleaning', 'Cleaning companies', 'homeservices', 'cleaning service|cleaning services|cleaning company|cleaning companies|pembersihan|清洁公司|清洁服务', 'cleaning_service', '\\mclean|pembersihan|清洁'),
   t('laundry', 'Laundries', 'homeservices', 'laundry|laundromat|laundromats|dobi|洗衣店', 'laundromat dry_cleaning'),
-  t('\\mpest', 'Pest control', 'homeservices', 'pest control|除虫', 'pest_control_service', '\\mpest'),
+  t('pest', 'Pest control', 'homeservices', 'pest control|除虫', 'pest_control_service', '\\mpest'),
   t('barber', 'Barbers', 'beauty', 'barber|barbers|barbershop|barbershops|kedai gunting|gunting rambut|理发店', 'barber'),
   t('nails', 'Nail salons', 'beauty', 'nail salon|nail salons|美甲|美甲店', 'nail_salon'),
   t('hair', 'Hair salons', 'beauty', 'hair salon|hair salons|salon rambut|美发|发廊', 'hair_salon'),

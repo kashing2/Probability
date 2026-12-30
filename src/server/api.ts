@@ -71,7 +71,7 @@ export function route<B extends z.ZodType, Q extends z.ZodType>(
       const session = await sessionFromToken(req.cookies.get(SESSION_COOKIE)?.value);
       if (!session) throw new AppError(401, 'Sign in to continue.');
       if (!can(session.role, opts.permission)) throw new AppError(403, 'Your role does not allow this.');
-      await rateLimit(`${session.userId}:${req.method}:${req.nextUrl.pathname.replace(/[0-9a-f-]{36}/g, ':id')}`, opts.limit ?? 240, 60);
+      await rateLimit(`${session.userId}:${req.method}:${req.nextUrl.pathname.replace(/[0-9a-f-]{36}/g, ':id').replace(/\/\d+(?=\/|$)/g, '/:n')}`, opts.limit ?? 240, 60);
       let body: unknown;
       if (opts.body) {
         body = opts.body.parse(
