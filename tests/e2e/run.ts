@@ -1,0 +1,220 @@
+/**
+ * The first milestone in a real browser against the production build: create an account, import and discover leads,
+ * filter, open one, test its website, read the score and the analysis, approve a draft, make a private concept,
+ * move the lead, plan a follow-up, and find it all again after signing out and in.
+ *   npm run build && npm run test:e2e        E2E_DATABASE_URL (name must end in "test"), E2E_PORT
+ */
+import { spawn } from 'node:child_process';
+import { mkdirSync, rmSync } from 'node:fs';
+import postgres from 'postgres';
+import { chromium, type Page } from 'playwright';
+import { migrate } from '../../scripts/migrate';
+import { startSites } from '../fixtures/sites';
+
+const DB = process.env.E2E_DATABASE_URL ?? (/test$/.test(process.env.DATABASE_URL ?? '') ? process.env.DATABASE_URL! : 'postgres://scout:scout@localhost:5432/scout_e2e_test');
+const PORT = Number(process.env.E2E_PORT) || 3190;
+const BASE = `http://localhost:${PORT}`;
+const OUT = 'var/e2e';
+if (!/test$/.test(new URL(DB).pathname)) throw new Error('Refusing to reset a database whose name does not end in "test".');
+Object.assign(process.env, { DATABASE_URL: DB, APP_URL: BASE, STORAGE_DIR: './var/e2e-storage', ALLOW_SIGNUP: 'false', AI_PROVIDER: '', AI_API_KEY: '' });
+
+const admin = postgres(DB.replace(/\/[^/]+$/, '/postgres'), { max: 1, onnotice: () => {} });
+const name = new URL(DB).pathname.slice(1);
+if (!(await admin`select 1 from pg_database where datname = ${name}`).length) await admin.unsafe(`create database "${name.replace(/"/g, '')}"`);
+await admin.end();
+const sql = postgres(DB, { max: 2, onnotice: () => {} });
+await sql`drop schema public cascade`;
+await sql`create schema public`;
+await migrate(DB, () => {});
+rmSync(OUT, { recursive: true, force: true });
+mkdirSync(OUT, { recursive: true });
+
+// Four listings stand in for the open dataset.
+await sql`insert into dataset_syncs (dataset, country, release, status, rows, finished_at) values ('overture', 'MY', 'e2e', 'succeeded', 4, now())`;
+for (const [k, n, phone] of [[1, 'Klinik Gigi Permai', '+6055450001'], [2, 'Klinik Gigi Damai', '+6055450002'], [3, 'Klinik Gigi Indah', '+6055450003'], [4, 'Klinik Gigi Aman', '+6055450004']] as const)
+  await sql`insert into open_places (id, country, name, name_norm, category, phones, confidence, presence, release, locality, state, geom, source_updated_at)
+    values (${`e${k}`}, 'MY', ${n}, ${n.toLowerCase()}, 'dentist', ${[phone]}, 0.95, 'none', 'e2e', 'Ipoh', 'MY-08', st_setsrid(st_point(${101.08 + k / 100}, 4.6), 4326), now())`;
+
+const sites = await startSites();
+const web = spawn('node_modules/.bin/next', ['start', '-p', String(PORT)], { env: process.env, stdio: ['ignore', 'ignore', 'inherit'] });
+// The worker runs here, because only a test may let the website check reach a local fixture site.
+const { claim, run } = await import('../../src/worker/runner');
+const { handlers } = await import('../../src/worker/handlers');
+const analyze = await import('../../src/worker/handlers/analyze-site');
+let working = true;
+const worker = (async () => {
+  while (working) {
+    const j = await claim(Object.keys(handlers));
+    if (!j) await new Promise((r) => setTimeout(r, 200));
+    else await run(j, j.kind === 'analyze_site' ? (c) => analyze.run(c, { egress: { fixtures: sites.fixtures, upstream: null } }) : await handlers[j.kind as keyof typeof handlers]!());
+  }
+})();
+
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+const page = await ctx.newPage();
+page.setDefaultTimeout(20_000);
+const errors: string[] = [];
+const watch = (p: Page) => { p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => m.type() === 'error' && !/status of 4\d\d/.test(m.text()) && errors.push(m.text())); };
+watch(page);
+const button = (n: string | RegExp, p = page) => p.getByRole('button', { name: n });
+const tab = (n: string) => page.getByRole('tab', { name: n }).click();
+let step = 0;
+async function test(title: string, fn: () => Promise<unknown>) {
+  const t = Date.now();
+  step++;
+  try {
+    await fn();
+    console.log(`  ok  ${step}. ${title} (${Date.now() - t} ms)`);
+  } catch (e) {
+    await page.screenshot({ path: `${OUT}/failed.png`, fullPage: true }).catch(() => {});
+    console.error(`  FAILED  ${step}. ${title}\n${e instanceof Error ? e.message : e}\nAt ${page.url()}, picture in ${OUT}/failed.png`);
+    throw e;
+  }
+}
+const eq = (a: unknown, b: unknown, what: string) => { if (a !== b) throw new Error(`${what}: expected ${b}, got ${a}`); };
+
+let failed = false;
+let lead = '';
+let share = '';
+try {
+  for (let k = 0; k < 60 && !(await fetch(`${BASE}/login`).then((r) => r.ok, () => false)); k++) await new Promise((r) => setTimeout(r, 500));
+
+  await test('creates an account', async () => {
+    await page.goto(BASE);
+    await page.waitForURL(/login|signup/);
+    await page.goto(`${BASE}/signup`);
+    await page.getByLabel(/your name|^name$/i).fill('Kai');
+    await page.getByLabel(/organisation|workspace|studio/i).fill('Studio Ujian');
+    await page.getByLabel(/email/i).fill('kai@example.test');
+    await page.getByLabel(/password/i).fill('a-long-password');
+    await page.locator('button[type=submit]').click();
+    await page.getByRole('heading', { name: /Good (morning|afternoon|evening), Kai/ }).waitFor();
+  });
+  await test('imports a CSV file and reports what was wrong with it', async () => {
+    await page.goto(`${BASE}/leads`);
+    await button(/add leads/i).first().click();
+    await page.getByRole('menuitem', { name: /import/i }).click();
+    const csv = 'Business Name,Website,Phone,City,Industry\nKlinik Pergigian Sinar,http://good.test/,05-255 1234,Ipoh,dental\nAircond Lama,http://old.test/,05-254 1111,Ipoh,homeservices\n,,,,\n';
+    await page.locator('input[type=file]').setInputFiles({ name: 'leads.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+    await button(/check rows|next|continue/i).click();
+    await button(/^import/i).click();
+    await page.getByText(/2 (new|added|leads)/i).first().waitFor();
+    eq((await sql`select count(*)::int as n from businesses`)[0]!.n, 2, 'imported leads');
+  });
+  await test('finds businesses from a sentence and saves one', async () => {
+    await page.goto(`${BASE}/discover?q=${encodeURIComponent('klinik gigi di Ipoh tanpa laman web')}`);
+    await page.getByText('Klinik Gigi Permai').first().waitFor();
+    await page.getByRole('checkbox', { name: /Klinik Gigi Permai/ }).check();
+    await button(/^save/i).first().click();
+    await page.getByText(/saved/i).first().waitFor();
+    eq((await sql`select website_status from businesses where name = 'Klinik Gigi Permai'`)[0]?.website_status, 'unknown', 'a listing without a website stays unconfirmed');
+  });
+  await test('searches and filters the database', async () => {
+    await page.goto(`${BASE}/leads`);
+    await page.getByText('3 leads').first().waitFor();
+    await page.getByPlaceholder(/search name/i).fill('aircond');
+    await page.getByText('Klinik Gigi Permai').waitFor({ state: 'detached' });
+    await page.getByRole('link', { name: /Aircond Lama/ }).first().click();
+    await page.waitForURL(/leads\/[0-9a-f-]{36}/);
+    lead = page.url().split('/').pop()!.split('?')[0]!;
+  });
+  await test('tests the website and shows screenshots and findings', async () => {
+    await button('Check website').click();
+    await tab('Website');
+    await page.locator('img[src*="/api/files/"]').first().waitFor({ timeout: 60_000 });
+    eq((await sql`select count(*)::int as n from files where kind = 'screenshot'`)[0]!.n >= 3, true, 'desktop, tablet and phone screenshots');
+    await page.screenshot({ path: `${OUT}/website.png` });
+  });
+  await test('explains the score and writes an analysis from evidence', async () => {
+    await page.goto(`${BASE}/leads/${lead}`);
+    await page.getByText(/Poor mobile experience/).waitFor();
+    await button(/analys|write.*report|create/i).first().click();
+    await page.getByText(/rules engine/i).first().waitFor();
+    const [r] = await sql`select content, evidence from analyst_reports where business_id = ${lead}`;
+    const ids = new Set(r!.evidence.map((e: { id: string }) => e.id));
+    eq(r!.content.observed.every((o: { evidence: string[] }) => o.evidence.length && o.evidence.every((x) => ids.has(x))), true, 'every observation cites evidence');
+    await page.screenshot({ path: `${OUT}/analysis.png` });
+  });
+  await test('drafts a message that only a person can approve', async () => {
+    await tab('Messages');
+    await page.getByLabel('Language').selectOption('ms');
+    await button('Write a draft').click();
+    await button('Approve').click();
+    await page.getByRole('dialog').getByRole('button', { name: /approve/i }).click();
+    await page.getByRole('article', { name: /approved/i }).waitFor();
+    eq((await sql`select status from message_drafts`)[0]!.status, 'approved', 'draft status');
+    eq((await sql`select count(*)::int as n from activities where direction = 'out'`)[0]!.n, 0, 'contacts made');
+  });
+  await test('makes a private website concept', async () => {
+    const made = await page.request.post(`${BASE}/api/concepts`, { data: { businessId: lead }, headers: { origin: BASE } });
+    eq(made.ok(), true, `concept (${made.status()} ${await made.text()})`);
+    const { id } = await made.json();
+    await page.goto(`${BASE}/studio/${id}`);
+    await page.locator('iframe').first().waitFor();
+    await page.screenshot({ path: `${OUT}/studio.png` });
+    const link = await page.request.post(`${BASE}/api/concepts/${id}/links`, { data: { days: 7 }, headers: { origin: BASE } });
+    share = (await link.json()).url;
+  });
+  await test('opens the concept for someone with the link only, labelled as unofficial', async () => {
+    const guest = await browser.newContext();
+    const p = await guest.newPage();
+    watch(p);
+    const res = await p.goto(share);
+    eq(res?.status(), 200, 'private link');
+    eq(/noindex/.test(res!.headers()['x-robots-tag'] ?? ''), true, 'hidden from search engines');
+    eq(/unofficial|not (the|an) official|concept/i.test(await p.locator('body').innerText()), true, 'unofficial label');
+    eq((await p.goto(`${share.slice(0, -4)}aaaa`))?.status(), 404, 'wrong link');
+    eq((await p.request.get(`${BASE}/api/businesses/${lead}`)).status(), 401, 'guest reading a lead');
+    await guest.close();
+  });
+  await test('moves the lead and schedules a follow-up', async () => {
+    await page.goto(`${BASE}/leads/${lead}`);
+    await page.getByLabel(/stage of/i).first().selectOption('qualified');
+    await page.waitForFunction(() => true);
+    await page.locator('section', { hasText: 'Follow-ups' }).getByRole('button', { name: 'Schedule' }).click();
+    await page.getByLabel('What needs to be done').fill('Call about the phone version');
+    await page.getByRole('dialog').getByRole('button', { name: /schedule|save|add/i }).last().click();
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    await page.goto(`${BASE}/pipeline`);
+    await page.getByText('Aircond Lama').first().waitFor();
+  });
+  await test('still has everything after signing out and in', async () => {
+    await page.request.post(`${BASE}/api/auth/logout`, { headers: { origin: BASE } });
+    await page.goto(`${BASE}/leads/${lead}`);
+    await page.waitForURL(/login/);
+    await page.getByLabel(/email/i).fill('kai@example.test');
+    await page.getByLabel(/password/i).fill('a-long-password');
+    await page.locator('button[type=submit]').click();
+    await page.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await page.goto(`${BASE}/follow-ups`);
+    await page.getByText('Call about the phone version').first().waitFor();
+    const [b] = await sql`select stage, opportunity_score, website_status, (select count(*)::int from concepts) as concepts from businesses where id = ${lead}`;
+    eq(b!.stage, 'qualified', 'stage');
+    eq(b!.website_status, 'verified', 'website status');
+    eq(b!.concepts, 1, 'concepts');
+    await page.goto(BASE);
+    await page.screenshot({ path: `${OUT}/overview.png` });
+  });
+  await test('opens every section on a phone without errors or sideways scrolling', async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const path of ['/', '/discover', '/map', '/leads', `/leads/${lead}`, '/analysis', '/opportunities', '/studio', '/pipeline', '/follow-ups', '/portfolio', '/analytics', '/automation', '/settings']) {
+      const res = await page.goto(`${BASE}${path}`);
+      eq(res?.status(), 200, path);
+      await page.locator('main h1, main [role=application], main canvas, main input').first().waitFor();
+      eq(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${path} scrolls sideways`);
+    }
+  });
+  await test('raised no browser errors', async () => eq(errors.join('\n'), '', 'errors'));
+  console.log(`\n${step} steps passed. Screenshots in ${OUT}.`);
+} catch {
+  failed = true;
+} finally {
+  working = false;
+  await browser.close();
+  web.kill();
+  await worker.catch(() => {});
+  await sites.close();
+  await sql.end();
+}
+process.exit(failed ? 1 : 0);

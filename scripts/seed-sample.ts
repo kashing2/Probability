@@ -5,6 +5,7 @@
  *   npm run seed:sample -- --org=<id>
  *   npm run seed:sample -- --remove        take them out again
  */
+export {};
 try {
   process.loadEnvFile('.env');
 } catch {}
