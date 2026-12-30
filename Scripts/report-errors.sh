@@ -3,6 +3,11 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)/"
+if [[ -f build/mac-load.log ]]; then
+  echo "::group::Load on the Mac during the tests"
+  cat build/mac-load.log
+  echo "::endgroup::"
+fi
 ERRORS="$(cat build/*.log 2>/dev/null \
   | grep -E '^(/|error:|xcodebuild: error|.*: error:|.*Fatal error)' | grep -E 'error' \
   | sort -u | head -80)"

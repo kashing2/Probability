@@ -20,6 +20,14 @@ xcodebuild build-for-testing "${COMMON[@]}" 2>&1 | tee build/simulator-build.log
 ONLY=(-retry-tests-on-failure -test-iterations 2)
 [[ -n "${ONLY_TEST:-}" ]] && ONLY=("-only-testing:$ONLY_TEST" -test-iterations 3)
 rm -rf build/TestResults.xcresult
+# Shows afterwards whether a test that timed out had a stalled Mac or a stalled app.
+rm -f build/mac-load.log
+(while true; do
+  { date -u +%T; uptime; ps -Aceo pcpu,pmem,comm -r | head -7; } >> build/mac-load.log 2>&1 || true
+  sleep 15
+done) &
+LOAD_PID=$!
+trap 'kill "$LOAD_PID" 2>/dev/null || true' EXIT
 xcodebuild test-without-building "${COMMON[@]}" ${ONLY[@]+"${ONLY[@]}"} \
   -resultBundlePath build/TestResults.xcresult 2>&1 | tee build/simulator-test.log
 # Only reached when everything passed in the end.
