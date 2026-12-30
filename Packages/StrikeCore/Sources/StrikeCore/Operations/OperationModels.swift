@@ -432,13 +432,14 @@ public struct OperationState: Equatable, Codable, Sendable {
     }
 
     public enum Defeat: String, Codable, Sendable {
-        case teamDown, timeUp, hostageLost
+        case teamDown, timeUp, hostageLost, ended
 
         public var text: String {
             switch self {
             case .teamDown: "THE TEAM IS DOWN"
             case .timeUp: "TIME IS UP"
             case .hostageLost: "THE HOSTAGE DID NOT MAKE IT"
+            case .ended: "YOU ENDED IT"
             }
         }
     }

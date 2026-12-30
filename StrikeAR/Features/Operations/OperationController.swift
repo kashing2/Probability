@@ -414,7 +414,7 @@ final class OperationController {
     /// Gives up and keeps what was earned so far.
     func surrender() {
         guard let session else { return }
-        finish(session.result(for: me), defeat: .teamDown)
+        finish(session.result(for: me), defeat: .ended)
     }
 
     /// UI tests cannot aim, so they step from wave to wave.
