@@ -8,6 +8,12 @@ if [[ -f build/mac-load.log ]]; then
   cat build/mac-load.log
   echo "::endgroup::"
 fi
+for crash in $(ls -t "$HOME"/Library/Logs/DiagnosticReports/StrikeAR*.ips 2>/dev/null | head -3); do
+  echo "::group::Crash report $(basename "$crash")"
+  head -c 12000 "$crash"
+  echo
+  echo "::endgroup::"
+done
 ERRORS="$(cat build/*.log 2>/dev/null \
   | grep -E '^(/|error:|xcodebuild: error|.*: error:|.*Fatal error)' | grep -E 'error' \
   | sort -u | head -80)"

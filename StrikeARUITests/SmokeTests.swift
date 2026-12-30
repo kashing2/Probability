@@ -17,7 +17,13 @@ final class SmokeTests: XCTestCase {
     /// Loading the 3D lobby stops a busy Simulator for seconds, and a touch in that time is lost.
     private func launch() {
         app.launch()
-        XCTAssertTrue(app.staticTexts["WEAPON SHOWN"].waitForExistence(timeout: 120), "The menu did not show the weapon")
+        let weapon = app.staticTexts["WEAPON SHOWN"]
+        if weapon.waitForExistence(timeout: 60) { return }
+        // A busy Simulator sometimes leaves the home screen in front. An app that is gone has crashed and must fail.
+        let state = app.state
+        print("The weapon is not shown after a minute. App state \(state.rawValue)")
+        if state == .runningBackground || state == .runningBackgroundSuspended { app.activate() }
+        XCTAssertTrue(weapon.waitForExistence(timeout: 90), "The menu did not show the weapon. App state \(state.rawValue), now \(app.state.rawValue)")
     }
 
     override func tearDown() async throws {

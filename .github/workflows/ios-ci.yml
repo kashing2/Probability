@@ -46,7 +46,7 @@ jobs:
     needs: core
     if: ${{ !inputs.device }}
     runs-on: macos-26
-    timeout-minutes: 75
+    timeout-minutes: 40
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
@@ -63,7 +63,6 @@ jobs:
         run: Scripts/build-device.sh
       - name: Package unsigned IPA
         run: Scripts/package-unsigned-ipa.sh
-      # Before the tests, so a failing test does not withhold a build that compiled.
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v7
         with:
@@ -72,32 +71,15 @@ jobs:
           archive: false
           retention-days: 7
           if-no-files-found: error
-      - name: Build for simulator
-        run: Scripts/build-simulator.sh --build-only
-      - name: Unit and UI tests
-        # Ends before the job does, so that errors and screenshots still get printed.
-        timeout-minutes: 55
-        run: Scripts/build-simulator.sh
       - name: Report errors
         if: failure()
         run: Scripts/report-errors.sh
-      - name: Print screenshots
-        if: always()
-        run: Scripts/print-screenshots.sh
-      - name: Upload logs and test results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ci-results
-          path: |
-            build/*.log
-            build/TestResults.xcresult
-          retention-days: 7
-          if-no-files-found: ignore
 
   screens:
     name: Screens (${{ matrix.device }})
-    needs: core
+    # After the package, so that the tests do not take the only free Mac away from it.
+    needs: [core, ios]
+    if: ${{ !cancelled() && needs.core.result == 'success' && (needs.ios.result == 'success' || needs.ios.result == 'skipped') }}
     runs-on: macos-26
     timeout-minutes: 75
     strategy:
@@ -105,7 +87,7 @@ jobs:
       # GitHub drops jobs that wait too long for a free Mac, so ask for few at once.
       max-parallel: 1
       matrix:
-        device: ${{ fromJSON(inputs.device && format('["{0}"]', inputs.device) || '["iPad Pro 13-inch (M5)", "iPad mini (A17 Pro)", "iPhone SE (3rd generation)"]') }}
+        device: ${{ fromJSON(inputs.device && format('["{0}"]', inputs.device) || '["iPhone 17 Pro Max", "iPad Pro 13-inch (M5)", "iPad mini (A17 Pro)", "iPhone SE (3rd generation)"]') }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       SIMULATOR: ${{ matrix.device }}
@@ -126,3 +108,13 @@ jobs:
       - name: Print screenshots
         if: always()
         run: Scripts/print-screenshots.sh
+      - name: Upload logs and test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-results-${{ strategy.job-index }}
+          path: |
+            build/*.log
+            build/TestResults.xcresult
+          retention-days: 7
+          if-no-files-found: ignore

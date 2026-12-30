@@ -26,8 +26,9 @@ None of these except the last needs an Apple account.
 ## Without a Mac
 
 `.github/workflows/ios-ci.yml` runs on every push to `main` and `claude/**`. It tests the game logic on
-Linux, then builds and tests the app on macOS. Compile errors appear as annotations on the run.
-Screenshots from the UI tests are inside `TestResults.xcresult` in the `ci-results` artifact.
+Linux, packs the unsigned IPA on macOS, then tests the app in four Simulators, one after the other. The IPA
+is there before the Simulator tests, so check their result before trusting it. Errors appear as annotations.
+Screenshots from the UI tests are in the job logs. A failed job also keeps `TestResults.xcresult`.
 
 On a public repository standard runners are free
 ([GitHub](https://docs.github.com/en/billing/concepts/product-billing/github-actions)).

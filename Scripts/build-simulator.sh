@@ -16,6 +16,14 @@ COMMON=(-project StrikeAR.xcodeproj -scheme StrikeAR -configuration Debug
 
 xcodebuild build-for-testing "${COMMON[@]}" 2>&1 | tee build/simulator-build.log
 [[ "${1:-}" == "--build-only" ]] && exit 0
+# A freshly started Simulator is busy with itself for minutes, and apps opened then are late or stay in the background.
+xcrun simctl bootstatus "$SIMULATOR" -b || true
+for _ in $(seq 1 24); do
+  LOAD="$(sysctl -n vm.loadavg | awk '{print int($2)}')"
+  echo "$(date -u +%T) load $LOAD"
+  [[ "$LOAD" -lt 6 ]] && break
+  sleep 10
+done
 # Hosted Simulators sometimes hang for a minute. Whatever failed runs once more, and is reported below.
 ONLY=(-retry-tests-on-failure -test-iterations 2)
 [[ -n "${ONLY_TEST:-}" ]] && ONLY=("-only-testing:$ONLY_TEST" -test-iterations 3)
