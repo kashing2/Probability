@@ -195,6 +195,12 @@ export async function startEgress(o: EgressOptions = {}): Promise<Egress> {
     }
   }
 
+  /** An open tunnel that ends without one byte back: behind a proxy nobody can tell whether the site or the proxy hung up. */
+  const silent = (host: string) =>
+    upstream && o.fixtures?.[host] === undefined
+      ? new NetError('network', `The connection to ${host} ended without an answer, behind the network proxy this server uses.`)
+      : new NetError('refused', `${host} dropped the connection.`);
+
   /** Counts and limits what passes through, and ties the two ends together. */
   function meter(remote: Socket, host: string, client?: Socket) {
     let used = 0;
@@ -206,8 +212,13 @@ export async function startEgress(o: EgressOptions = {}): Promise<Egress> {
     };
     const t = setTimeout(() => stop(new NetError('timeout', `The connection to ${host} was open for too long.`)), maxMs);
     open.add(remote);
-    remote.on('data', count).on('error', () => client?.destroy()).on('close', () => (clearTimeout(t), open.delete(remote), client?.destroy()));
-    client?.on('data', count).on('error', () => remote.destroy()).on('close', () => remote.destroy());
+    remote.on('data', count).on('error', () => client?.destroy()).on('close', () => {
+      clearTimeout(t);
+      open.delete(remote);
+      if (client && !used && !client.destroyed && !failures.has(host)) failures.set(host, silent(host));
+      client?.destroy();
+    });
+    client?.on('data', (d: Buffer) => void (total += d.length)).on('error', () => remote.destroy()).on('close', () => remote.destroy());
   }
 
   const refuse = (e: unknown) => (e instanceof NetError && (e.reason === 'blocked' || e.reason === 'invalid') ? 403 : 502);
@@ -234,7 +245,7 @@ export async function startEgress(o: EgressOptions = {}): Promise<Egress> {
         r.on('aborted', () => res.destroy());
       });
       out.on('error', () => {
-        if (!failures.has(host)) failures.set(host, new NetError('refused', `${host} dropped the connection.`));
+        if (!failures.has(host)) failures.set(host, silent(host));
         if (res.headersSent) res.destroy();
         else res.writeHead(502, { 'x-scout-egress': 'error' }).end();
       });

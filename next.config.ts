@@ -26,8 +26,9 @@ const config: NextConfig = {
   poweredByHeader: false,
   // This repository has its own AGENTS.md. Next would otherwise append to it on every dev start.
   agentRules: false,
+  experimental: { agentUpgrade: false },
   output: 'standalone',
-  serverExternalPackages: ['playwright', 'playwright-core', 'postgres', 'axe-core'],
+  serverExternalPackages: ['playwright', 'playwright-core', 'postgres', 'axe-core', 'subset-font'],
   distDir: process.env.NEXT_DIST_DIR || '.next',
   async headers() {
     return [

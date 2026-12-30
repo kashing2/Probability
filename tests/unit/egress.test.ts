@@ -93,6 +93,11 @@ describe('behind a network proxy', () => {
     const e = await egress({ upstream: await proxy('HTTP/1.1 403 Forbidden\r\n\r\n'), resolve: async () => ['8.8.8.8'] });
     expect(await reason(safeFetch('https://klinik.example.com/', { egress: e }))).toBe('network');
   });
+  it('does not call a website down when a proxy opens the tunnel and hangs up', async () => {
+    const e = await egress({ upstream: await proxy('HTTP/1.1 200 OK\r\n\r\n'), resolve: async () => ['8.8.8.8'] });
+    expect(await reason(safeFetch('http://klinik.example.com/', { egress: e }))).toBe('network');
+    expect(await reason(safeFetch('https://klinik.example.com/', { egress: e }))).toBe('network');
+  });
   it('still refuses private targets before asking the proxy', async () => {
     const seen: string[] = [];
     const e = await egress({ upstream: await proxy('HTTP/1.1 200 OK\r\n\r\n', seen), resolve: async () => ['192.168.0.10'] });

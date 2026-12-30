@@ -1,0 +1,50 @@
+# Local installation: docker compose up --build, then open http://localhost:3000
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: scout
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-scout}
+      POSTGRES_DB: scout
+    volumes: [db:/var/lib/postgresql/data]
+    # Reachable from this computer only.
+    ports: ['127.0.0.1:5432:5432']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U scout -d scout']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  migrate:
+    build: { context: ., target: worker }
+    command: ['node', '--import', 'tsx', 'scripts/migrate.ts']
+    environment: &env
+      DATABASE_URL: postgres://scout:${POSTGRES_PASSWORD:-scout}@db:5432/scout
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY:-}
+      OVERPASS_URL: ${OVERPASS_URL:-}
+    depends_on:
+      db: { condition: service_healthy }
+  web:
+    build: { context: ., target: web }
+    environment: *env
+    ports: ['127.0.0.1:3000:3000']
+    volumes: [files:/data]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+  worker:
+    build: { context: ., target: worker }
+    environment: *env
+    volumes: [files:/data]
+    # Chromium needs more shared memory than Docker's 64 MB default.
+    shm_size: 1gb
+    init: true
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+volumes:
+  db:
+  files:

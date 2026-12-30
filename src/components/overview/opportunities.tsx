@@ -31,7 +31,7 @@ export function Opportunities() {
   return (
     <>
       <PageHeader title="Opportunities" description="Leads that are not yet contacted, ranked by evidence of a need you can help with. The score is not a chance of purchase." />
-      <div className="mb-4 flex flex-wrap gap-2">
+      <div className="mb-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         <Select aria-label="Industry" value={industry} onChange={change(setIndustry)} className="sm:max-w-52"><option value="">All industries</option>{INDUSTRIES.map((x) => <option key={x.id} value={x.id}>{x.label.en}</option>)}</Select>
         <Select aria-label="State" value={state} onChange={change(setState)} className="sm:max-w-44"><option value="">All states</option>{Object.entries(STATE_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
         <Select aria-label="Website status" value={site} onChange={change(setSite)} className="sm:max-w-52"><option value="">Any website status</option>{Object.entries(WEBSITE_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</Select>
