@@ -137,7 +137,7 @@ export function rulesReport(i: { business: Business; evidence: EvidenceItem[]; s
   const main = solutions[0];
   const complexity: AnalystContent['complexity'] = !main ? 'low' : main.weeks[1] >= 8 ? 'high' : main.weeks[1] >= 4 ? 'medium' : 'low';
   const assumptions = [
-    ind?.booking ? `${ind.label.en} customers probably prefer to book a time online. We have not asked this business.` : ind?.retail ? 'Regular customers would probably order online if they could. We have not asked this business.' : 'The business probably wants more enquiries. We have not asked.',
+    ind?.booking ? 'Customers in this trade often prefer to book a time online. We have not asked this business.' : ind?.retail ? 'Regular customers would probably order online if they could. We have not asked this business.' : 'The business probably wants more enquiries. We have not asked.',
     ...(b.website_status === 'unknown' && !b.website_url ? ['It probably has no website, because the source lists none. The source can be wrong.'] : []),
     'Budget, decision maker and timing are unknown.'
   ];

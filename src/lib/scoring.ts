@@ -1,4 +1,5 @@
 import type { AnalysisScores, Finding, FindingId, ScoreBreakdown, ScoreFactor } from './intel';
+import { SERVICE_LABEL } from './catalogue';
 import { FACTOR_DEFS, type FactorId, type OrgSettings } from './settings';
 import type { WebsiteStatus } from './stages';
 import { industryById, type ServiceId } from './taxonomy';
@@ -91,7 +92,7 @@ export function scoreBusiness(b: ScoreInput, settings: Pick<OrgSettings, 'weight
       return hit.length ? { value: clamp(hit.reduce((x, s) => x + s[1], 0)), reason: `The business ${hit.map((s) => s[2]).join(', ')}.` } : { value: null, reason: 'No signs of current activity on record.' };
     })(),
     fit: ind
-      ? { value: ind.booking || ind.retail ? 1 : 0.8, reason: `${ind.label.en}: we can offer ${ind.services.slice(0, 3).join(', ')}.` }
+      ? { value: ind.booking || ind.retail ? 1 : 0.8, reason: `${ind.label.en}: we can offer ${ind.services.slice(0, 3).map((x) => SERVICE_LABEL[x].en).join(', ')}.` }
       : { value: null, reason: 'Industry unknown, so fit cannot be judged.' },
     contact: (() => {
       const have = [b.phone && 'phone', b.email && 'email', b.whatsapp_url && 'WhatsApp link'].filter(Boolean);

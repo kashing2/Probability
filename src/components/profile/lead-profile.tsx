@@ -93,7 +93,7 @@ function View({ id }: { id: string }) {
           This may be the same business as {data.duplicates.filter((d) => d.status === 'open').map((d, k) => <span key={d.id}>{k > 0 && ', '}<Link href={`/leads/${d.id}`} className="font-medium underline">{d.name}</Link> ({d.reasons.join(', ')})</span>)}. <Link href="/leads/duplicates" className="font-medium underline">Review duplicates</Link>
         </p>
       )}
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_21rem]">
+      <div className="flex flex-col gap-5 xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start">
         <div className="flex min-w-0 flex-col gap-4 max-xl:order-2">
           <Tabs<Tab> label="Lead sections" value={tab} onChange={go} items={[{ id: 'overview', label: 'Overview' }, { id: 'website', label: 'Website' }, { id: 'messages', label: 'Messages' }, { id: 'concepts', label: 'Concepts' }, { id: 'activity', label: 'Activity' }, { id: 'sources', label: 'Sources', count: data.sources.length }]} />
           {tab === 'overview' && <><AnalystPanel businessId={id} currency={org.currency} canRun={write} /><ScorePanel breakdown={b.score_breakdown} /></>}
@@ -103,8 +103,8 @@ function View({ id }: { id: string }) {
           {tab === 'activity' && <Panel title="Timeline"><Timeline businessId={id} /></Panel>}
           {tab === 'sources' && <Sources data={data} />}
         </div>
-        <aside className="flex min-w-0 flex-col gap-4 max-xl:order-1 xl:sticky xl:top-6" aria-label="Business details">
-          <Panel title="Details" action={write && <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>Edit</Button>}>
+        <aside className="flex min-w-0 flex-col gap-4 max-xl:contents" aria-label="Business details">
+          <Panel title="Details" className="max-xl:order-1" action={write && <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>Edit</Button>}>
             <div className="mb-3 flex items-center justify-between gap-3 border-b border-line pb-3">
               <Score value={b.opportunity_score} confidence={b.score_confidence} size="lg" />
               {b.score_confidence !== null && <span className="tnum text-right text-xs text-fg-3">{b.score_confidence}% evidence<br />confidence</span>}
@@ -128,9 +128,12 @@ function View({ id }: { id: string }) {
             {!!b.recommended_services.length && <div className="mt-3 border-t border-line pt-3"><p className="mb-1.5 text-xs text-fg-3">Services that may fit</p><ServiceBadges services={b.recommended_services} /></div>}
             <Owner business={b} canEdit={write} onChange={refresh} />
           </Panel>
-          <FollowUpsPanel businessId={id} businessName={b.name} />
-          <DealsPanel businessId={id} />
-          <AttachmentsPanel businessId={id} />
+          {/* On a phone: contact details, then the tabs, then these. */}
+          <div className="flex min-w-0 flex-col gap-4 max-xl:order-3">
+            <FollowUpsPanel businessId={id} businessName={b.name} />
+            <DealsPanel businessId={id} />
+            <AttachmentsPanel businessId={id} />
+          </div>
         </aside>
       </div>
       {editing && <EditDialog business={b} onClose={() => setEditing(false)} onSaved={refresh} />}
