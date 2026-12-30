@@ -57,8 +57,18 @@ version 0.5.0: real sights, 3D lobby, room scan, Zombie Apocalypse, Tactical Mis
   passed, all at the first attempt.
 - The jobs needed a second attempt because no Mac was free for one of them. No test was changed for that.
 
-Commit 73098a6 came after it: new footwear, more distance to the infected, a clearer map. Its game logic tests
-passed on Linux, its Simulator run is [52680040437](https://github.com/kashing2/Probability/actions/runs/52680040437).
+[CI run 52680040437](https://github.com/kashing2/Probability/actions/runs/52680040437), commit 73098a6: new
+footwear, more distance to the infected, a clearer map. This is the newest package.
+
+- Game logic, release build and unsigned IPA: succeeded.
+- iPhone 17 Pro Max and iPhone SE Simulators: 16 app tests and 15 UI tests passed at the first attempt.
+- iPad mini Simulator: 2 of 15 UI tests timed out on a very slow Mac (opening the app took 92 seconds, and the
+  first co-op scene did not open for 100 seconds). All 15 passed in the second attempt.
+- iPad Pro 13-inch Simulator: no attempt was fully green. The first had no free Mac. The next passed 14 of 15, the
+  last 13 of 15. The failures were different tests each time, so every test passed in at least one of the two.
+  Twice the Simulator could not end the app process right after a duel with smoke or flash; the app was still
+  drawing until then, and the cause is not proven. Once a touch on SETTINGS was lost while the lobby was loading
+  again after training. The test now waits for the lobby there, as it already did at the first start.
 
 Known about the test runs:
 

@@ -405,6 +405,8 @@ final class SmokeTests: XCTestCase {
         capture("Safety")
         tap("I CONFIRM")
         tap("LEAVE", timeout: 40)
+        // The hangar is loaded again after a game.
+        XCTAssertTrue(app.staticTexts["WEAPON SHOWN"].waitForExistence(timeout: 120), "The menu did not come back")
         tap("SETTINGS")
         tap("EDIT BUTTON LAYOUT")
         capture("Button layout")
