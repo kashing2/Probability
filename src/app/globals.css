@@ -1,0 +1,73 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-ink: #050506;          /* page */
+  --color-coal: #0b0b0d;         /* sidebar, table head */
+  --color-graphite: #121215;     /* panels */
+  --color-slate: #1a1a1f;        /* inputs, hover */
+  --color-steel: #26262d;        /* pressed, selected */
+  --color-line: #232329;         /* hairlines */
+  --color-line-strong: #35353e;
+  --color-fg: #f4f4f6;
+  --color-fg-2: #b4b4bf;
+  --color-fg-3: #85858f;         /* smallest text that still passes AA on graphite */
+  --color-violet: #8b2cff;       /* KODE star */
+  --color-violet-hi: #a566ff;
+  --color-violet-soft: #c9a6ff;
+  --color-violet-tint: #1d1230;
+  --color-good: #46b98a;
+  --color-warn: #e0a13c;
+  --color-hot: #f0743e;
+  --color-bad: #f0555a;
+  --font-sans: var(--font-geist-sans), 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.375rem;
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  * { border-color: var(--color-line); }
+  html { color-scheme: dark; background: var(--color-ink); -webkit-text-size-adjust: 100%; }
+  body { color: var(--color-fg); font-family: var(--font-sans); font-size: var(--text-base); line-height: 1.375rem; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { font-weight: 560; letter-spacing: -0.012em; text-wrap: balance; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  ::selection { background: #8b2cff66; }
+  :focus-visible { outline: 2px solid var(--color-violet-hi); outline-offset: 2px; border-radius: 4px; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: #2c2c34; border-radius: 9px; border: 3px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-corner { background: transparent; }
+  input[type='date'], input[type='datetime-local'], input[type='time'] { min-width: 0; }
+  dialog { color: inherit; }
+}
+
+@utility tnum { font-variant-numeric: tabular-nums; }
+@utility panel { background: var(--color-graphite); border: 1px solid var(--color-line); border-radius: 8px; }
+
+@layer components {
+  .sheet::backdrop, .modal::backdrop { background: rgb(0 0 0 / 0.62); }
+  .modal[open] { animation: rise 180ms var(--ease-out-quint); }
+  .sheet[open] { animation: slide 240ms var(--ease-out-quint); }
+  .skeleton { background: linear-gradient(90deg, #17171b 25%, #1f1f25 50%, #17171b 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; border-radius: 4px; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes slide { from { opacity: 0; transform: translateX(24px); } }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* MapLibre controls on the dark theme */
+.maplibregl-ctrl-group { background: var(--color-graphite) !important; border: 1px solid var(--color-line-strong); box-shadow: none !important; }
+.maplibregl-ctrl-group button + button { border-top-color: var(--color-line-strong) !important; }
+.maplibregl-ctrl-group button span { filter: invert(1); }
+.maplibregl-ctrl-attrib { background: rgb(11 11 13 / 0.8) !important; color: var(--color-fg-3); font-size: 10px; }
+.maplibregl-ctrl-attrib a { color: var(--color-fg-2) !important; }
+.maplibregl-popup-content { background: var(--color-graphite) !important; border: 1px solid var(--color-line-strong); border-radius: 8px !important; padding: 0 !important; color: var(--color-fg); }
+.maplibregl-popup-tip { display: none; }
