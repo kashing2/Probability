@@ -90,6 +90,8 @@ struct LobbyStage: UIViewRepresentable {
             #endif
             view.environment.background = .color(UIColor(red: 0.035, green: 0.043, blue: 0.055, alpha: 1))
             view.environment.lighting.intensityExponent = 1.2
+            // Full sharpness costs heat and shows no difference behind the menu.
+            view.contentScaleFactor = min(UIScreen.main.scale, RuntimeEnvironment.isUITest ? 1.4 : 2)
             view.alpha = 0
             addLights()
             camera.camera.fieldOfViewOrientation = .horizontal

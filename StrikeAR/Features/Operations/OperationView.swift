@@ -118,6 +118,8 @@ struct OperationView: View {
                 .frame(width: ui(210), alignment: .trailing)
             }
             if c.scene.isSimulatedWorld { SimulationBadge() }
+            // The upgrade cards sit here.
+            if d.condition == .up, !d.offer.isEmpty { Color.clear.frame(height: ui(60)) }
             warnings(c)
             if let news = c.announcement {
                 VStack(spacing: ui(1)) {
@@ -187,7 +189,8 @@ struct OperationView: View {
             HStack(spacing: ui(9)) {
                 if m.total > 0 { Text("\(m.done) OF \(m.total) DONE").foregroundStyle(m.done == m.total ? Palette.success : Palette.warmWhite) }
                 if let left = m.secondsLeft { Text(Double(left).clockText).foregroundStyle(left < 20 ? Palette.damage : Palette.amber) }
-                Text(m.isAlarmed ? "ALARM" : m.isSilent ? "UNDETECTED" : "SEARCHING").foregroundStyle(m.isAlarmed ? Palette.damage : m.isSilent ? Palette.success : Palette.amber)
+                let isUnseen = m.isSilent && !m.isNoticed
+                Text(m.isAlarmed ? "ALARM" : isUnseen ? "UNDETECTED" : m.isSilent ? "NOTICED" : "SEARCHING").foregroundStyle(m.isAlarmed ? Palette.damage : isUnseen ? Palette.success : Palette.amber)
             }
             .font(.numeric(14))
             if let progress = m.progress {
@@ -501,7 +504,7 @@ private struct InteractionButton: View {
             }
             .frame(maxWidth: .infinity).padding(.horizontal, ui(12))
         }
-        .frame(width: ui(230), height: ui(52)).scaleEffect(isPressed ? 0.96 : 1).animation(.snap, value: isPressed)
+        .frame(width: ui(200), height: ui(52)).scaleEffect(isPressed ? 0.96 : 1).animation(.snap, value: isPressed)
         .overlay {
             PressArea(label: "Interact") {
                 isPressed = true

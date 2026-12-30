@@ -11,7 +11,13 @@ final class SmokeTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         app = XCUIApplication()
         app.launchArguments = ["-uiTest"]
+        launch()
+    }
+
+    /// Loading the 3D lobby stops a busy Simulator for seconds, and a touch in that time is lost.
+    private func launch() {
         app.launch()
+        XCTAssertTrue(app.staticTexts["WEAPON SHOWN"].waitForExistence(timeout: 120), "The menu did not show the weapon")
     }
 
     override func tearDown() async throws {
@@ -102,7 +108,7 @@ final class SmokeTests: XCTestCase {
         for item in ["SMOKE", "FLASH ×2"] {
             app.terminate()
             app.launchArguments = ["-uiTest", "-showMotion"]
-            app.launch()
+            launch()
             startDuel()
             tap("SHOP \(item)", timeout: 30)
             tap("READY")
@@ -197,10 +203,11 @@ final class SmokeTests: XCTestCase {
             tap("SKIP WAVE")
             Thread.sleep(forTimeInterval: 2)
             capture("Survival after wave \(wave)")
-            Thread.sleep(forTimeInterval: wave == 1 ? 16 : 20)
+            Thread.sleep(forTimeInterval: wave == 1 ? 16 : 14)
             capture("Survival wave \(wave + 1)")
         }
-        endOperation()
+        // Nobody shoots here, so the infected may have won already.
+        if !app.buttons["RUN AGAIN"].exists { endOperation() }
         capture("Survival results")
         tap("RAIDS")
         tap("BACK")
@@ -265,7 +272,7 @@ final class SmokeTests: XCTestCase {
     private func relaunch(with extra: [String] = []) {
         app.terminate()
         app.launchArguments = ["-uiTest"] + extra
-        app.launch()
+        launch()
     }
 
     /// Waits until the made-up flat has been scanned.
@@ -288,7 +295,7 @@ final class SmokeTests: XCTestCase {
         for (raid, name) in [("SCRAPYARD", "Warden"), ("THE HIVE", "Broodmother")] {
             app.terminate()
             app.launchArguments = ["-uiTest", "-bossWave"]
-            app.launch()
+            launch()
             tap("SOLO RAID")
             tap(raid)
             tap("START RAID")
@@ -307,7 +314,7 @@ final class SmokeTests: XCTestCase {
         for (name, extra) in [("Motion wave", []), ("Motion boss", ["-bossWave"])] {
             app.terminate()
             app.launchArguments = ["-uiTest", "-showMotion"] + extra
-            app.launch()
+            launch()
             tap("SOLO RAID")
             tap("START RAID")
             tap("BEGIN", timeout: 60)

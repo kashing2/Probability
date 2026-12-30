@@ -138,7 +138,7 @@ public struct Radar: Sendable {
         nearest = nil
         for contact in contacts {
             let flat = (contact.blip.position - view.position).flat, distance = flat.length
-            if contact.isMoving, !contact.isKnown, Self.isFoe(contact.blip.kind) { nearest = min(nearest ?? .infinity, distance) }
+            if contact.isMoving, Self.isFoe(contact.blip.kind) { nearest = min(nearest ?? .infinity, distance) }
             if contact.isKnown {
                 shown.append(contact.blip)
                 continue

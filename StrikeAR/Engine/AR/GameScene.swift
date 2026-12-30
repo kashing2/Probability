@@ -226,7 +226,7 @@ final class GameScene {
         effects.budget = new.particleBudget
         effects.reducedFlash = settings.reducedFlash
         cameraTracking?.apply(new)
-        view.contentScaleFactor = UIScreen.main.scale * new.renderScale
+        view.contentScaleFactor = UIScreen.main.scale * new.renderScale * (RuntimeEnvironment.isUITest ? 0.7 : 1)
         if needsRestart { startCamera() }
     }
 

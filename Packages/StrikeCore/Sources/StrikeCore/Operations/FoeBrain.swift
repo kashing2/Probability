@@ -97,9 +97,16 @@ extension OperationSession {
     mutating func entry(for kind: FoeKind) -> (feature: SpaceFeature, inside: Vec3)? {
         let isLarge = kind.isBoss
         var options: [(SpaceFeature, Vec3, Double)] = []
-        for e in (stampedeEntry.map { [$0] } ?? layout.entries) {
+        for known in (stampedeEntry.map { [$0] } ?? layout.entries) {
+            var e = known
             if e.kind == .window, isLarge || kind.isSoldier { continue }
-            guard let inside = layout.nearestWalkable(to: Vec3(e.position.x, floor, e.position.z) + e.facing * 0.55, within: 0.8) else { continue }
+            guard var inside = layout.nearestWalkable(to: Vec3(e.position.x, floor, e.position.z) + e.facing * 0.55, within: 0.8) else { continue }
+            // A doorway between two rooms opens towards whoever is being hunted, or they would step out backwards.
+            if e.kind == .door, let chase, let other = layout.nearestWalkable(to: Vec3(e.position.x, floor, e.position.z) - e.facing * 0.55, within: 0.3),
+               let there = chase.distance(from: other), there < (chase.distance(from: inside) ?? .infinity) {
+                e.facing = e.facing * -1
+                inside = other
+            }
             let near = nearestOperative(to: inside)
             guard near > 1.3, let walk = chase?.distance(from: inside) ?? (chase == nil ? near : nil), walk < 18 else { continue }
             // Real doors and windows are worth more than the end of the scan.

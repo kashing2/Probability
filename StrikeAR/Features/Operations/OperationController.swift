@@ -30,6 +30,8 @@ struct OperationDisplay: Equatable {
         var secondsLeft: Int?
         var isAlarmed: Bool
         var isSilent: Bool
+        /// Someone has heard or seen something, but not enough for the alarm.
+        var isNoticed: Bool
         /// An uplink that is running, or a team waiting for the way out.
         var progress: Double?
     }
@@ -680,7 +682,7 @@ final class OperationController {
             let goals = m.objectives.filter { $0.kind != .extraction }
             let busy = m.objectives.first { !$0.isDone && $0.progress > 0 && ($0.kind == .uplink || $0.kind == .extraction) }
             d.mission = .init(title: m.title, detail: m.detail, stage: m.stage + 1, stageCount: m.stageCount, done: goals.filter(\.isDone).count, total: goals.count,
-                              secondsLeft: m.deadline.map { max(0, Int(($0 - s.time).rounded(.up))) }, isAlarmed: m.isAlarmed, isSilent: m.isSilent,
+                              secondsLeft: m.deadline.map { max(0, Int(($0 - s.time).rounded(.up))) }, isAlarmed: m.isAlarmed, isSilent: m.isSilent, isNoticed: s.foes.contains { $0.isPresent && $0.kind.isSoldier && $0.awareness != .calm },
                               progress: busy.map { ($0.progress * 100).rounded() / 100 })
         }
         d.mates = s.operatives.filter { $0.id != me }.map {

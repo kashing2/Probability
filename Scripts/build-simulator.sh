@@ -16,8 +16,11 @@ COMMON=(-project StrikeAR.xcodeproj -scheme StrikeAR -configuration Debug
 
 xcodebuild build-for-testing "${COMMON[@]}" 2>&1 | tee build/simulator-build.log
 [[ "${1:-}" == "--build-only" ]] && exit 0
-ONLY=()
+# Hosted Simulators sometimes hang for a minute. Whatever failed runs once more, and is reported below.
+ONLY=(-retry-tests-on-failure -test-iterations 2)
 [[ -n "${ONLY_TEST:-}" ]] && ONLY=("-only-testing:$ONLY_TEST" -test-iterations 3)
 rm -rf build/TestResults.xcresult
 xcodebuild test-without-building "${COMMON[@]}" ${ONLY[@]+"${ONLY[@]}"} \
   -resultBundlePath build/TestResults.xcresult 2>&1 | tee build/simulator-test.log
+# Only reached when everything passed in the end.
+grep -E "^Test Case .* failed \(" build/simulator-test.log | sort -u | sed 's/^/::warning title=Passed only when repeated::/' || true

@@ -60,6 +60,21 @@ final class OperationTests: XCTestCase {
         for place in breaches { XCTAssertTrue(flat.entries.contains { ($0.position - place).length < 0.01 }) }
     }
 
+    func testDoorwaysBetweenRoomsOpenTowardsThePlayer() {
+        for player in [TestRooms.at(2, 1, y: 1.4), TestRooms.at(15, 7, y: 1.4)] {
+            var count = 0
+            for seed in 1...3 as ClosedRange<UInt64> {
+                var s = session(.survival, seed: seed, at: player)
+                _ = s.start()
+                for case .breach(let at, let facing, _) in run(&s, 20) where abs(at.x - 4.75) < 0.6 {
+                    count += 1
+                    XCTAssertGreaterThan(facing.x * (player.x - at.x), 0, "Stepped out backwards")
+                }
+            }
+            XCTAssertGreaterThan(count, 0)
+        }
+    }
+
     func testInfectedWalkAroundWallsToThePlayer() {
         // The player is in the left room, they come from everywhere.
         var s = session(.survival, at: TestRooms.at(2, 1, y: 1.4))

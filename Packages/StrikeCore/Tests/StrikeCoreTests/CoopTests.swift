@@ -201,6 +201,9 @@ final class CoopTests: XCTestCase {
         XCTAssertEqual(radar.nearest ?? 0, 2, accuracy: 1e-9)
         XCTAssertNotNil(radar.alarm(now: 5))
         XCTAssertNil(radar.alarm(now: 5.1), "Not all the time")
+        // A boss is always on the map, and it warns like the others.
+        radar.update([Radar.Contact(RadarBlip(id: "d", kind: .boss, position: Vec3(0, 0, -1)), isKnown: true), near, friend], view: view, now: 6)
+        XCTAssertEqual(radar.nearest ?? 0, 1, accuracy: 1e-9)
     }
 
     func testBlipsAreWhereThePlayerWouldLook() {
