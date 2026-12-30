@@ -595,7 +595,9 @@ def shirt(c, surface, sleeve=1.0, offset=0.012, hem=-0.02, **kw):
     return c.garment("Shirt", select, offset, surface, **kw)
 
 
-def trousers(c, surface, length=2.0, offset=0.010, **kw):
+def trousers(c, surface, length=2.0, offset=0.010, tucked=False, **kw):
+    """`tucked` ends them in the shaft of a boot."""
+    length = 1.74 if tucked else length
     top = c.joints["pelvis"][2] + 0.075
 
     def select(p, bone, w):
@@ -606,7 +608,7 @@ def trousers(c, surface, length=2.0, offset=0.010, **kw):
         if bone.startswith("foot"):
             return length >= 2 and c.along(f"calf_{side_of(bone)}", p) < 0.97
         return bone in ("pelvis", "spine_01") and p[2] < top
-    ankle, knee = c.joints["foot_l"][2], c.joints["calf_l"][2]
+    ankle, knee = c.joints["foot_l"][2] + (0.105 if tucked else 0), c.joints["calf_l"][2]
 
     def fit(p):
         # Wide below the knee, gathered at the ankle.
@@ -617,26 +619,134 @@ def trousers(c, surface, length=2.0, offset=0.010, **kw):
     return c.garment("Trousers", select, offset, surface, **kw)
 
 
-def shoes(c, surface="leather", sole="rubber", top=0.10):
-    def select(p, bone, w):
-        return bone in FEET or bone.startswith("calf") and p[2] < c.joints["foot_l"][2] + top
-    obj = c.garment("Shoes", select, 0.009, surface, target=1100, wrinkle=0.001, smooth=10, cuts=1)
-    for vertex in obj.data.vertices:
-        vertex.co.z = max(vertex.co.z, 0.010)
-    for side in "lr":
-        heel, toe = c.joints[f"foot_{side}"], c.tips[f"ball_{side}"]
-        ankle_back = heel + np.array([0, 0.055, 0])
-        length = float(np.linalg.norm((toe - ankle_back)[:2])) + 0.035
-        mid = (ankle_back + toe) / 2
-        turn = math.degrees(math.atan2(toe[0] - ankle_back[0], -(toe[1] - ankle_back[1])))
+def loft(bm, rings, weigh, closed=True):
+    """Skin over rings of points, with the bone weights `weigh` gives for every point."""
+    deform = bm.verts.layers.deform.verify()
+    rows = []
+    for ring in rings:
+        row = [bm.verts.new(p) for p in ring]
+        for vert in row:
+            for bone, w in weigh(vert.co).items():
+                if w > 0.01:
+                    vert[deform][B[bone]] = float(w)
+        rows.append(row)
+    n = len(rows[0])
+    faces = [bm.faces.new((low[i], low[(i + 1) % n], high[(i + 1) % n], high[i])) for low, high in zip(rows, rows[1:]) for i in range(n)]
+    if closed:
+        faces += [bm.faces.new(rows[0][::-1]), bm.faces.new(rows[-1])]
+    return faces
 
-        def build(b, part, mid=mid, turn=turn, length=length):
-            b.ball(part, (mid[0], mid[1] - 0.004, 0.012), (0.045, length * 0.5, 0.030), sole, 20, 8, Matrix.Rotation(math.radians(turn), 3, "Z").to_quaternion())
-        c.hard(f"foot_{side}", build)
+
+def shoes(c, surface="leather", sole="rubber", top=0.035):
+    """Footwear around the feet: sole, welt, rounded toe, shaft and laces. `top` is how far it reaches above the ankle."""
+    for side in "lr":
+        ankle, tip = c.joints[f"foot_{side}"], c.tips[f"ball_{side}"]
+        ahead = (tip - ankle) * np.array([1, 1, 0])
+        ahead /= np.linalg.norm(ahead)
+        across = np.array([-ahead[1], ahead[0], 0])
+        ids = sorted({i for f in c.base.faces["body"] for i in f})
+        w = c.weights[ids]
+        points = c.v[ids][(w[:, [B[f"foot_{side}"], B[f"ball_{side}"], B[f"calf_{side}"]]].sum(1) > 0.6) & (c.v[ids][:, 2] < ankle[2] + top + 0.07)]
+        s, t, z = (points - ankle) @ ahead, (points - ankle) @ across, points[:, 2]
+        low = z < ankle[2] + 0.015
+        first, last = s[low].min() - 0.014, s[low].max() + 0.020
+        joint = float((c.joints[f"ball_{side}"] - ankle) @ ahead)
+
+        # The foot, measured in slices from heel to toe. The toes become one rounded cap.
+        steps = 16
+        place = np.array([first + (last - first) * (0.5 - 0.5 * math.cos(math.pi * i / (steps - 1))) for i in range(steps)])
+        middle, half, height = [], [], []
+        for x in place:
+            near = low & (abs(s - np.clip(x, s[low].min() + 0.015, s[low].max() - 0.022)) < 0.022)
+            middle.append((t[near].min() + t[near].max()) / 2)
+            half.append((t[near].max() - t[near].min()) / 2 + 0.010)
+            height.append(min(z[near].max(), ankle[2] + 0.012) + 0.010)
+        soft = lambda a: np.convolve(np.pad(a, 2, "edge"), [0.1, 0.22, 0.36, 0.22, 0.1], "valid")
+        middle, half, height = soft(np.array(middle)), soft(np.array(half)), soft(np.array(height))
+        height = np.maximum(height, 0.066)
+        # Rounded at both ends.
+        end = np.minimum((place - first) / 0.040, (last - place) / 0.060).clip(0, 1)
+        half *= 0.45 + 0.55 * np.sqrt(1 - (1 - end) ** 2)
+        height = 0.030 + (height - 0.030) * (0.55 + 0.45 * np.sqrt(1 - (1 - (last - place) / 0.055).clip(0, 1) ** 2))
+
+        def at(x, y, up):
+            return Vector(ankle * np.array([1, 1, 0]) + ahead * x + across * y + np.array([0, 0, up]))
+
+        def bend(p):
+            f = float(np.clip(((np.array(p) - ankle) @ ahead - joint + 0.012) / 0.035, 0, 1))
+            return {f"ball_{side}": f, f"foot_{side}": 1 - f}
+
+        sides = 16
+        upper = bmesh.new()
+        rings = []
+        for x, m, h, up in zip(place, middle, half, height):
+            ring = []
+            for k in range(sides):
+                a = 2 * math.pi * k / sides
+                y, v = math.cos(a), math.sin(a)
+                ring.append(at(x, m + h * math.copysign(abs(y) ** 0.8, y), 0.022 + (up - 0.022) * max(v, 0) ** 0.75 - 0.010 * max(-v, 0)))
+            rings.append(ring)
+        loft(upper, rings, bend)
+
+        # Shaft, following the lower leg.
+        base_z, levels = ankle[2] - 0.030, 8
+        shaft = []
+        for i in range(levels):
+            f = i / (levels - 1)
+            level = base_z + (ankle[2] + top - base_z) * f
+            behind = s < 0.055 if level < ankle[2] + 0.01 else s < 1
+            # As many points as it takes: the lower leg has few of them.
+            near = next(n for w in (0.016, 0.025, 0.04, 0.06) if (n := behind & (abs(z - level) < w)).sum() > 7)
+            sm, sh = (s[near].min() + s[near].max()) / 2, (s[near].max() - s[near].min()) / 2 + 0.013
+            tm, th = (t[near].min() + t[near].max()) / 2, (t[near].max() - t[near].min()) / 2 + 0.012
+            shaft.append([level, sm, sh, tm, th])
+        shaft = np.array(shaft)
+        for k in range(1, 5):
+            shaft[:, k] = np.convolve(np.pad(shaft[:, k], 1, "edge"), [0.25, 0.5, 0.25], "valid")
+        # A padded collar that turns inwards.
+        collar = shaft[-1]
+        shaft = np.vstack([shaft[:-1], collar + [0, 0, 0.004, 0, 0.004], collar + [0.008, 0, 0.003, 0, 0.003], collar + [0.010, 0, -0.006, 0, -0.006]])
+
+        def lean(p):
+            f = float(np.clip((p[2] - ankle[2] + 0.015) / 0.055, 0, 1))
+            return {f"calf_{side}": f, f"foot_{side}": 1 - f}
+        loft(upper, [[at(sm + sh * math.cos(2 * math.pi * k / 18), tm + th * math.sin(2 * math.pi * k / 18), level) for k in range(18)] for level, sm, sh, tm, th in shaft], lean)
+        bmesh.ops.recalc_face_normals(upper, faces=upper.faces)
+        cap = last - 0.062
+        c._finish(upper, "Shoe", lambda p, face: sole if (np.array(p) - ankle) @ ahead > cap else surface, 0)
+
+        # Sole: wider than the shoe, with a heel and an arch.
+        tread = bmesh.new()
+        for grow, below, over in ((0.007, 0.0, 0.021), (0.0045, 0.021, 0.031)):
+            rings = []
+            for x, m, h in zip(place, middle, half):
+                stretch = grow * (1 if first + 0.03 < x < last - 0.03 else 0.8)
+                x = x + math.copysign(grow, x - (first + last) / 2) * abs(2 * (x - first) / (last - first) - 1) ** 4
+                share = (x - first) / (last - first)
+                arch = 0.009 * math.exp(-(((share - 0.40) / 0.075) ** 2)) if below == 0 else 0
+                rings.append([at(x, m + h + stretch, below + arch), at(x, m + h + stretch, over), at(x, m - h - stretch, over), at(x, m - h - stretch, below + arch)])
+            loft(tread, rings, bend)
+        bmesh.ops.recalc_face_normals(tread, faces=tread.faces)
+        for polygon in c._finish(tread, "Sole", sole, 0).data.polygons:
+            polygon.use_smooth = False
+
+        # Laces over the instep and up the shaft.
+        def laces(b, part):
+            rows = []
+            for x in np.linspace(joint - 0.010, 0.058, 4):
+                rows.append((x, float(np.interp(x, place, middle)), float(np.interp(x, place, height)) + 0.001, 0.022))
+            for level in np.arange(ankle[2] + 0.012, ankle[2] + top - 0.012, 0.024):
+                sm, sh, tm = (float(np.interp(level, shaft[:levels, 0], shaft[:levels, k])) for k in (1, 2, 3))
+                rows.append((sm + sh + 0.001, tm, level, 0.020))
+            for x, m, up, reach in rows:
+                back = 0.006 if up > ankle[2] else 0.0
+                drop = 0.0 if up > ankle[2] else 0.005
+                b.limb(part, [(at(x - back, m - reach, up - drop), 0.0032), (at(x, m, up), 0.0036), (at(x - back, m + reach, up - drop), 0.0032)], "webbing_dark", sides=6)
+        c.hard(f"foot_{side}", laces)
 
 
 def boots(c, surface="leather"):
-    shoes(c, surface, top=0.18)
+    shoes(c, surface, top=0.150)
 
 
 def head_shell(c, b, part, surface, grow, longitude, latitude, thickness=0.012, squash=(0.92, 1.12, 1.05), steps=22, lift=0.0, back=0.012):
@@ -884,7 +994,7 @@ def build_riot(base):
     c.mouth_parts()
     c.eyes(INFECTED_EYES)
     shirt(c, "black", sleeve=1.95, hem=-0.05, ragged=tear(c, 1.95), holes=0.08, seed=4.4)
-    trousers(c, "black", 2.0, holes=0.08, seed=5.1)
+    trousers(c, "black", tucked=True, holes=0.08, seed=5.1)
     boots(c)
     vest(c, "webbing_dark", "armor", "webbing_dark")
     pads(c, "armor", knees=True, shoulders=True, shins=True, elbows=True)
@@ -990,7 +1100,7 @@ def build_matriarch(base):
 def tactical(c, cloth, web, plate, helmet_surface, visor, glow=None):
     """Combat clothes, plate carrier, helmet, gloves and boots."""
     shirt(c, cloth, sleeve=2.05, hem=-0.03, offset=0.011, wrinkle=0.007, seed=2.0, target=2400)
-    trousers(c, cloth, 2.0, offset=0.014, wrinkle=0.009, seed=3.0, target=2200)
+    trousers(c, cloth, tucked=True, offset=0.014, wrinkle=0.009, seed=3.0, target=2200)
     boots(c)
     vest(c, web, plate, web)
     pads(c, plate, knees=True, elbows=True)

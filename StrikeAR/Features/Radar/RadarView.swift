@@ -270,9 +270,15 @@ struct RadarDial: View {
     }
 }
 
+extension View {
+    /// The large map takes the place of the display: two sets of numbers on top of each other cannot be read.
+    func hidden(behind map: RadarUnit) -> some View { opacity(map.isExpanded ? 0 : 1) }
+}
+
 /// The same plan over the whole screen. The game goes on behind it.
 struct RadarMapView: View {
     let unit: RadarUnit
+    let status: CameraStatus
     var canMark = false
     @Environment(AppModel.self) private var app
 
@@ -313,6 +319,8 @@ struct RadarMapView: View {
             .padding(.horizontal, ui(20)).padding(.vertical, ui(12))
         }
         .transition(.opacity)
+        // Without its place the map is wrong, and the player has to see the warning.
+        .onChange(of: status.warning?.isLost == true, initial: true) { _, isLost in if isLost { unit.isExpanded = false } }
     }
 
     private var legend: some View {

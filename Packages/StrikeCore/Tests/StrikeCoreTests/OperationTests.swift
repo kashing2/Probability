@@ -88,7 +88,7 @@ final class OperationTests: XCTestCase {
             return s.state.operatives[0].condition != .up
         })
         XCTAssertLessThan(nearest, 1.2)
-        XCTAssertGreaterThan(nearest, 0.35, "Never inside a real person")
+        XCTAssertGreaterThan(nearest, 0.85, "Close enough to scare, far enough to be seen")
     }
 
     func testAloneYouGetUpOnceAndThenLose() {

@@ -55,15 +55,15 @@ struct OperationView: View {
                 HitMarkerView(feedback: c.feedback, count: c.feedbackCount)
             }
             .ignoresSafeArea()
-            hud(c, d)
-            controls(c, d)
-            RadarCorner(unit: c.radar)
+            hud(c, d).hidden(behind: c.radar)
+            controls(c, d).hidden(behind: c.radar)
+            RadarCorner(unit: c.radar).hidden(behind: c.radar)
         }
         if c.phase == .scanning || c.phase == .loading { ScanView(c: c, canBegin: isMatchActive, onLeave: { room == nil ? onLeave() : (isConfirmingLeave = true) }) }
         if app.showsDebugOverlay {
             DiagnosticsPanel(status: c.scene.status, thermal: app.performance.thermal, room: room).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(.leading, ui(20))
         }
-        if c.radar.isExpanded, c.phase == .running { RadarMapView(unit: c.radar, canMark: true) }
+        if c.radar.isExpanded, c.phase == .running { RadarMapView(unit: c.radar, status: c.scene.status, canMark: true) }
         SafetyBanner(status: c.scene.status)
         panels(c)
         if let room { roomState(room) }

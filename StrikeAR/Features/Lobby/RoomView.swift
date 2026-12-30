@@ -273,6 +273,8 @@ struct LobbyView: View {
 
     private func status(_ text: String, isGood: Bool) -> some View {
         Text(text).font(.label(13, weight: .medium)).foregroundStyle(isGood ? Palette.success : Palette.muted).lineLimit(1).minimumScaleFactor(0.7)
+            // The hangar floor behind it is bright.
+            .padding(.horizontal, ui(10)).padding(.vertical, ui(3)).background(Palette.obsidian.opacity(0.72))
     }
 
     private func hostStatus(_ lobby: LobbyState) -> String {

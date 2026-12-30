@@ -52,11 +52,12 @@ struct TrainingView: View {
         }
         .padding(.horizontal, ui(20)).padding(.vertical, ui(10))
         .shadow(color: .black.opacity(0.6), radius: ui(2))
+        .hidden(behind: c.radar)
 
-        CombatControls(weapon: c.weapon, settings: app.settings) { EmptyView() }
+        CombatControls(weapon: c.weapon, settings: app.settings) { EmptyView() }.hidden(behind: c.radar)
         if c.phase == .running {
-            RadarCorner(unit: c.radar)
-            if c.radar.isExpanded { RadarMapView(unit: c.radar) }
+            RadarCorner(unit: c.radar).hidden(behind: c.radar)
+            if c.radar.isExpanded { RadarMapView(unit: c.radar, status: c.scene.status) }
         }
         SafetyBanner(status: c.scene.status)
         if app.showsDebugOverlay {

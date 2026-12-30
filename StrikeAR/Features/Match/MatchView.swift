@@ -82,6 +82,7 @@ struct MatchView: View {
             .animation(app.settings.reducedMotion ? nil : .snap, value: c.announcement)
             .padding(.horizontal, ui(20)).padding(.vertical, ui(10))
             .shadow(color: .black.opacity(0.6), radius: ui(2))
+            .hidden(behind: c.map)
         }
 
         if let me = room.localState, me.isAlive, !isShopping {
@@ -91,15 +92,16 @@ struct MatchView: View {
                 (app.settings.reducedFlash ? Palette.graphite : Color.white).opacity(c.blindness * 0.88).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
             }
             if room.snapshot?.config.allowsGadgets == true, room.snapshot?.config.mode != .duel || me.gadgets > 0 {
-                GadgetControl(gadget: me.loadout.gadget, count: me.gadgets, settings: app.settings, onPress: c.beginThrow, onRelease: c.endThrow)
+                GadgetControl(gadget: me.loadout.gadget, count: me.gadgets, settings: app.settings, onPress: c.beginThrow, onRelease: c.endThrow).hidden(behind: c.map)
             }
             CombatControls(weapon: c.weapon, settings: app.settings) {
                 SkillButton(skill: me.loadout.skill, charge: me.skillCharge, active: c.skillLeft, action: c.useSkill)
             }
+            .hidden(behind: c.map)
         }
         if !isShopping, !isLinking {
-            RadarCorner(unit: c.map, top: 82)
-            if c.map.isExpanded { RadarMapView(unit: c.map) }
+            RadarCorner(unit: c.map, top: 82).hidden(behind: c.map)
+            if c.map.isExpanded { RadarMapView(unit: c.map, status: c.scene.status) }
         }
         SafetyBanner(status: c.scene.status)
         if app.showsDebugOverlay {

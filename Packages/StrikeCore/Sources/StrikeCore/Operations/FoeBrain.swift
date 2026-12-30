@@ -166,8 +166,8 @@ extension OperationSession {
         }
         var retreat = Vec3.zero
         for o in state.operatives where !o.isLost {
-            // Never walks into a real person.
-            let gap = (f.position - o.position).flat, reach = f.kind.traits.radius + 0.48
+            // Never walks into a real person, and stays far enough away to be seen: it leans forward by a head's length.
+            let gap = (f.position - o.position).flat, reach = f.kind.traits.radius + 0.85
             if gap.length < reach, gap.length > 0.01 { retreat = retreat + gap.normalized * (1 - gap.length / reach) }
         }
         let wanted = way == nil ? 0 : speed

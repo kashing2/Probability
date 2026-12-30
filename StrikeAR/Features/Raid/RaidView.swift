@@ -306,15 +306,16 @@ private struct RaidPlayView: View {
             HitMarkerView(feedback: c.feedback, count: c.feedbackCount)
         }
         .ignoresSafeArea()
-        hud(d)
+        hud(d).hidden(behind: c.radar)
         if c.phase == .running {
             CombatControls(weapon: c.weapon, settings: app.settings) {
                 SkillButton(skill: c.skill, charge: d.charge, active: d.skillLeft, action: c.useSkill)
             }
+            .hidden(behind: c.radar)
         }
         if c.phase == .running {
-            RadarCorner(unit: c.radar)
-            if c.radar.isExpanded { RadarMapView(unit: c.radar) }
+            RadarCorner(unit: c.radar).hidden(behind: c.radar)
+            if c.radar.isExpanded { RadarMapView(unit: c.radar, status: c.scene.status) }
         }
         SafetyBanner(status: c.scene.status)
         if app.showsDebugOverlay {
