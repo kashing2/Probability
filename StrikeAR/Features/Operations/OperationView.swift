@@ -49,7 +49,7 @@ struct OperationView: View {
         if c.phase == .running { atmosphere(c, d) }
         if c.phase == .running {
             Group {
-                ForEach(RaidDisplay.Threat.merged(d.threats)) { ThreatView(bearing: $0.bearing, isWindingUp: $0.isWindingUp) }
+                ForEach(d.condition == .up ? RaidDisplay.Threat.merged(d.threats) : []) { ThreatView(bearing: $0.bearing, isWindingUp: $0.isWindingUp) }
                 ForEach(c.hurtFrom.indices, id: \.self) { DamageDirectionView(bearing: c.hurtFrom[$0].bearing, strength: c.hurtFrom[$0].strength) }
                 ForEach(Array(c.fragWarnings.enumerated()), id: \.offset) { FragWarning(bearing: $0.element) }
                 HitMarkerView(feedback: c.feedback, count: c.feedbackCount)

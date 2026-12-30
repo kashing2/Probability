@@ -238,7 +238,12 @@ final class RoomSession {
 
     // MARK: Host actions
 
-    func setConfig(_ config: MatchConfig) { runHost { $0.setConfig(config) } }
+    func setConfig(_ config: MatchConfig) {
+        var config = config
+        // Simulators on busy machines need seconds for every tap.
+        if RuntimeEnvironment.isUITest { config.shopTime = 60 }
+        runHost { $0.setConfig(config) }
+    }
     func shuffleTeams() { runHost { $0.shuffleTeams() } }
     func rescan() { runHost { $0.rescan(now: GameClock.now) } }
     func skipLinking() { runHost { $0.skipLinking(now: GameClock.now) } }

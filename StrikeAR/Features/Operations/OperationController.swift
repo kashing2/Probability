@@ -915,7 +915,6 @@ final class OperationController {
         case .healed(let id, _) where id == me: audio.play(.healing, gain: 0.5)
         case .down(let id):
             if id == me {
-                announce("YOU ARE DOWN", detail: room == nil ? nil : "Stay where you are. A teammate can help you up.", for: 3)
                 audio.play(.downed)
                 haptics.play(.explosion)
             } else {
