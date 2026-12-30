@@ -48,6 +48,23 @@ Last updated 2026-12-30.
 
 ## What actually ran
 
+[CI run 52769883434](https://github.com/kashing2/Probability/actions/runs/52769883434), commit 5a36230,
+version 0.5.1: a game no longer waits for a model without end, and weapons are not read twice. This is the
+newest package.
+
+- Game logic on Linux: 253 tests, 0 failures.
+- Release build for iPhone and iPad, unsigned: succeeded. An unsigned IPA was produced.
+- iPhone 17 Pro Max, iPad Pro 13-inch, iPad mini and iPhone SE Simulators, each: 18 app tests and 15 UI tests
+  passed, all at the first attempt. Several jobs had to be asked for again because no Mac was free.
+- In UI tests an idle player in a raid, in Zombie Apocalypse or on a mission cannot fall below 1 health.
+  Normal games are not changed.
+
+Two earlier runs of 0.5.1 had UI failures in the first minutes on the iPad Pro and iPhone SE Simulators, once with
+the iPad home screen in front instead of the app. The tests now wait up to four minutes after the Simulator starts.
+The Mac's load average was measured in that time and reached between 274 and 702. That points to an overloaded Mac,
+but the earlier runs kept no load or crash records, so a crash there is not ruled out. The cause of the endless
+PREPARING screen, seen once on the iPad mini Simulator, is not proven either.
+
 [CI run 52662386023](https://github.com/kashing2/Probability/actions/runs/52662386023), commit 0bd6a5f,
 version 0.5.0: real sights, 3D lobby, room scan, Zombie Apocalypse, Tactical Mission, co-op, radar.
 
@@ -58,7 +75,7 @@ version 0.5.0: real sights, 3D lobby, room scan, Zombie Apocalypse, Tactical Mis
 - The jobs needed a second attempt because no Mac was free for one of them. No test was changed for that.
 
 [CI run 52680040437](https://github.com/kashing2/Probability/actions/runs/52680040437), commit 73098a6: new
-footwear, more distance to the infected, a clearer map. This is the newest package.
+footwear, more distance to the infected, a clearer map.
 
 - Game logic, release build and unsigned IPA: succeeded.
 - iPhone 17 Pro Max and iPhone SE Simulators: 16 app tests and 15 UI tests passed at the first attempt.
@@ -79,7 +96,7 @@ Known about the test runs:
 
 The Simulator uses a synthetic room and players. It says nothing about the real camera, room scanning, occlusion,
 linking phones, phone-to-phone networking, how the sounds feel, frame rate or heat.
-The player reported version 0.4.0 working on a real phone. Nothing new in 0.5.0 has been tried on a real device yet.
+The player reported version 0.4.0 working on a real phone. Nothing new in 0.5.0 or 0.5.1 has been tried on a real device yet.
 
 ## Next
 
