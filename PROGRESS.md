@@ -48,24 +48,29 @@ Last updated 2026-12-30.
 
 ## What actually ran
 
-[CI run 52168043937](https://github.com/kashing2/Probability/actions/runs/52168043937), commit b8b381a,
-version 0.3.0: trigger on touch-down, coins, attachments, skills and solo raids.
+[CI run 52662386023](https://github.com/kashing2/Probability/actions/runs/52662386023), commit 0bd6a5f,
+version 0.5.0: real sights, 3D lobby, room scan, Zombie Apocalypse, Tactical Mission, co-op, radar.
 
-- Game logic on Linux: 161 tests, 0 failures.
+- Game logic on Linux: 251 tests, 0 failures.
 - Release build for iPhone and iPad, unsigned: succeeded. An unsigned IPA was produced.
-- iPhone 17 Pro Max, iPad Pro 13-inch, iPad mini and iPhone SE Simulators, each: 12 app tests and 7 UI tests passed.
-- Open: on commit 6a7ed06 the iPhone SE Simulator stood still for 60 seconds after leaving CAREER, and the
-  next test could not close the app. It did not happen again on 14f4b5f, in one run. The cause is not proven.
-- On commit e1088ea the app was aborted once at launch in the iPad mini Simulator, while the main thread
-  waited for the audio service. Audio now has its own queue. It has not happened since, in one run.
+- iPhone 17 Pro Max, iPad Pro 13-inch, iPad mini and iPhone SE Simulators, each: 16 app tests and 15 UI tests
+  passed, all at the first attempt.
+- The jobs needed a second attempt because no Mac was free for one of them. No test was changed for that.
 
-The Simulator uses a synthetic room and players. It says nothing about the real camera, body
-detection, linking phones, phone-to-phone networking, how the sounds feel, frame rate or heat.
-Nothing in this version has been tried on a real device yet.
+Commit 73098a6 came after it: new footwear, more distance to the infected, a clearer map. Its game logic tests
+passed on Linux, its Simulator run is [52680040437](https://github.com/kashing2/Probability/actions/runs/52680040437).
+
+Known about the test runs:
+
+- A full UI run repeats a failed test once and reports it as a warning. Before that, two of four Simulators
+  failed on commit 88e9334: lost touches while the lobby was loading and screenshots that timed out.
+- On an earlier commit the app once had no process ID right after launch on the iPhone 17 Pro Max Simulator.
+  It did not happen again. The cause is not proven.
+
+The Simulator uses a synthetic room and players. It says nothing about the real camera, room scanning, occlusion,
+linking phones, phone-to-phone networking, how the sounds feel, frame rate or heat.
+The player reported version 0.4.0 working on a real phone. Nothing new in 0.5.0 has been tried on a real device yet.
 
 ## Next
-
-- Reported from a phone: the weapon fires on release instead of on touch. The trigger was replaced with a direct
-  touch view. Only a phone can confirm the fix.
 
 Sign and install the IPA, then work through [DEVICE_TEST_CHECKLIST.md](DEVICE_TEST_CHECKLIST.md).
