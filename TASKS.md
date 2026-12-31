@@ -19,6 +19,8 @@ Highest value first. Move a finished item to `PROGRESS.md`.
 5. **Phone editing.** Bulk actions, inline editing and choosing columns are desktop only.
 6. **Browser tests** for map and analytics. Both have integration tests only.
 
+7. **Sample leads in counts.** Overview and Analytics leave sample leads out; the count at the top of the pipeline includes them. Make them agree.
+
 ## Later
 
 - Compare scores with outcomes (roadmap phase 4).
