@@ -24,6 +24,7 @@ export function TeamTab() {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('sales');
   const [link, setLink] = useState<{ url: string; email: string } | null>(null);
+  const [reset, setReset] = useState<{ url: string; name: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [removing, setRemoving] = useState<Member | null>(null);
   const act = async (fn: () => Promise<unknown>, done: string) => {
@@ -39,6 +40,9 @@ export function TeamTab() {
               {write && (me.role === 'owner' || m.role !== 'owner') ? (
                 <>
                   <Select aria-label={`Role of ${m.name}`} value={m.role} className="w-40" onChange={(e) => act(() => api(`/api/members/${m.id}`, { method: 'PATCH', body: { role: e.target.value } }), `${m.name} is now ${ROLE[e.target.value as Role].label.toLowerCase()}.`)}>{(Object.keys(ROLE) as Role[]).filter((r) => r !== 'owner' || me.role === 'owner').map((r) => <option key={r} value={r}>{ROLE[r].label}</option>)}</Select>
+                  {m.id !== me.userId && <Button size="sm" variant="ghost" onClick={async () => {
+                    try { setReset({ ...(await api<{ url: string }>(`/api/members/${m.id}/reset`, { method: 'POST' })), name: m.name }); } catch (x) { toast(errorText(x), { tone: 'error' }); }
+                  }}>Reset password</Button>}
                   <Button size="sm" variant="ghost" onClick={() => setRemoving(m)}>Remove</Button>
                 </>
               ) : <span className="text-sm text-fg-2">{ROLE[m.role].label}</span>}
@@ -66,6 +70,10 @@ export function TeamTab() {
           {!!invites.data?.items.length && <ul className="mt-4">{invites.data.items.map((i) => <li key={i.id} className="flex items-center justify-between gap-4 border-t border-line py-2 text-sm"><span className="min-w-0"><span className="block truncate">{i.email}</span><span className="text-xs text-fg-3">{ROLE[i.role].label}, open until {date(i.expires_at, me.org.timezone)}</span></span><Button size="sm" variant="ghost" onClick={() => act(() => api(`/api/invites/${i.id}`, { method: 'DELETE' }), 'Invitation withdrawn.')}>Withdraw</Button></li>)}</ul>}
         </Section>
       )}
+      <Dialog open={!!reset} onClose={() => setReset(null)} size="sm" title={`New password for ${reset?.name ?? ''}`} footer={<Button onClick={() => setReset(null)}>Done</Button>}>
+        <p className="mb-3 text-sm text-fg-2">Give this link to {reset?.name} yourself. It works once, for one day, and is shown only now. Their current password keeps working until they choose a new one.</p>
+        <Input readOnly aria-label="Password link" value={reset?.url ?? ''} onFocus={(e) => e.target.select()} />
+      </Dialog>
       <Dialog open={!!removing} onClose={() => setRemoving(null)} size="sm" title={`Remove ${removing?.name ?? ''}?`} footer={<><Button onClick={() => setRemoving(null)}>Keep them</Button><Button variant="danger" onClick={() => { const m = removing!; setRemoving(null); void act(() => api(`/api/members/${m.id}`, { method: 'DELETE' }), `${m.name} was removed.`); }}>Remove</Button></>}>
         <p className="text-sm text-fg-2">They lose access at once. Their leads and open follow-ups become unassigned. Their notes stay.</p>
       </Dialog>

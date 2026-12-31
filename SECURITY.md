@@ -58,6 +58,10 @@ Write to the workspace owner privately. Do not open a public issue.
 
 Sign-in limits count per visitor address. The address is taken from `X-Forwarded-For`, counted from the right, because anything further left can be made up by the visitor. Set `TRUSTED_PROXIES` to the number of proxies in front of the app (1 by default). Do not expose the app without one: then the whole header comes from the visitor, and only the limit per email address holds.
 
+## Password links
+
+An owner or administrator can make a link for a team member to choose a new password. It works once, for one day, and signs the person out everywhere. Only its hash is stored, and making one is written to the audit log. An administrator cannot make one for an owner, and nobody can make one for a person who also belongs to another workspace. A locked-out owner uses `npm run reset-password -- name@example.com` on the server.
+
 ## Shared concepts
 
 Only a hash of each link is stored. Links expire, can be turned off, and stop working at once when the business is marked Do Not Contact.

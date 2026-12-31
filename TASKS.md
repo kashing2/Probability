@@ -15,10 +15,9 @@ Highest value first. Move a finished item to `PROGRESS.md`.
 1. **Check real websites.** Run about 100 on an open network. Compare findings with what a person sees, and tune thresholds in `src/server/analyzer`.
 2. **Search provider.** Implement the interface returned by `searchProviders()`; the rest of the flow and its labels exist.
 3. **Real AI pass.** Run analysis, drafts and concept copy with a key in all languages. Read the results aloud with a native speaker.
-4. **Password reset.** An owner can only remove and re-invite someone today. Needs outgoing email or an owner-made reset link.
-5. **Leaving Do Not Contact** keeps the phone, email and website on the suppression list. Say so in the dialog, or offer to remove them.
-6. **Phone editing.** Bulk actions, inline editing and choosing columns are desktop only.
-7. **Browser tests** for map and analytics. Both have integration tests only.
+4. **Leaving Do Not Contact** keeps the phone, email and website on the suppression list. Say so in the dialog, or offer to remove them.
+5. **Phone editing.** Bulk actions, inline editing and choosing columns are desktop only.
+6. **Browser tests** for map and analytics. Both have integration tests only.
 
 ## Later
 

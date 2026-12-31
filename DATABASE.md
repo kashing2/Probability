@@ -6,7 +6,7 @@ PostgreSQL 16 with PostGIS and pg_trgm. Migrations are plain SQL in `db/migratio
 
 | Kind | Tables | Who can read |
 | --- | --- | --- |
-| Identity and system | `organizations` `users` `memberships` `sessions` `invites` `rate_limits` `worker_heartbeats` | Server code through `system`. The tenant role cannot read password hashes |
+| Identity and system | `organizations` `users` `memberships` `sessions` `invites` `password_resets` `rate_limits` `worker_heartbeats` | Server code through `system`. The tenant role cannot read password hashes |
 | Shared reference | `dataset_syncs` `geo_divisions` `geo_roads` `open_places` `open_place_cells` `map_*` | Every workspace, read only |
 | Tenant | everything below | Only the workspace that owns the row |
 

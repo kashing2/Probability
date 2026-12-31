@@ -9,7 +9,7 @@ Last updated 31 December 2026.
 
 | Part | Status | Checked by | Missing or unproven |
 | --- | --- | --- | --- |
-| Accounts, roles, tenant isolation, audit log | Fully implemented, Tested | Integration, browser | No password reset |
+| Accounts, roles, tenant isolation, audit log | Fully implemented, Tested | Integration, browser | Password links are passed on by hand, because no email is sent |
 | Discovery in English, Malay, Chinese | Fully implemented, Tested | Unit, browser | |
 | Open listings (Overture, 768,165 places) | Fully implemented, Tested | Real load | |
 | Google Places | Integration pending | Unit | No key |
@@ -37,9 +37,9 @@ Last updated 31 December 2026.
 
 | Check | Result |
 | --- | --- |
-| Types, lint | Clean (two harmless warnings) |
+| Types, lint | Clean (three known warnings, no errors) |
 | Unit | 124 passed |
-| Integration | 80 passed |
+| Integration | 82 passed |
 | End to end, production build | 14 of 14 steps |
 | Accessibility (axe, WCAG 2.2 AA) | No findings on the 11 main screens checked last, at 1440 and 390 px |
 | `npm audit`, production packages | 0 known vulnerabilities |

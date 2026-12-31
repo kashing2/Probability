@@ -77,3 +77,29 @@ export async function createInvite(orgId: string, userId: string, email: string,
   );
   return token;
 }
+
+export const resetBody = z.object({ token: z.string().min(20).max(100), password });
+
+/** Makes a link to choose a new password, valid for a day. Earlier links for the same person stop working. */
+export async function createReset(userId: string, by: string | null) {
+  const token = newToken();
+  await system.begin(async (sql) => {
+    await sql`delete from password_resets where user_id = ${userId} or expires_at < now()`;
+    await sql`insert into password_resets (token_hash, user_id, created_by, expires_at) values (${sha256(token)}, ${userId}, ${by}, now() + interval '1 day')`;
+  });
+  return token;
+}
+export async function readReset(token: string) {
+  const [r] = await system`select u.email from password_resets p join users u on u.id = p.user_id where p.token_hash = ${sha256(token)} and p.expires_at > now()`;
+  return r ? { email: r.email as string } : null;
+}
+/** Sets the password and signs the person out everywhere, in case someone else was using the account. */
+export async function resetPassword(b: z.output<typeof resetBody>) {
+  const hash = await hashPassword(b.password);
+  await system.begin(async (sql) => {
+    const [r] = await sql`delete from password_resets where token_hash = ${sha256(b.token)} and expires_at > now() returning user_id`;
+    if (!r) throw new AppError(410, 'This link has expired or was already used. Ask for a new one.');
+    await sql`update users set password_hash = ${hash} where id = ${r.user_id}`;
+    await sql`delete from sessions where user_id = ${r.user_id}`;
+  });
+}
