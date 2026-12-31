@@ -13,7 +13,7 @@ export const inviteBody = z.object({ token: z.string().min(20).max(100), name: z
 type Meta = { ip?: string; userAgent?: string };
 const DUMMY = 'scrypt$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
 
-/** Creates a user, their organisation and the founder's portfolio references. */
+/** Creates a user and their organisation. The first one on an installation also gets the founder's portfolio references. */
 export async function signup(b: z.output<typeof signupBody>, meta: Meta) {
   if (!(await signupOpen())) throw new AppError(403, 'Sign-up is closed. Ask an administrator for an invitation.');
   const hash = await hashPassword(b.password);
@@ -26,10 +26,12 @@ export async function signup(b: z.output<typeof signupBody>, meta: Meta) {
     const [org] = await sql`insert into organizations (name, settings) values (${b.organisation}, ${sql.json({})}) returning id`;
     const [user] = await sql`insert into users (email, name, password_hash) values (${b.email.toLowerCase()}, ${b.name}, ${hash}) returning id`;
     await sql`insert into memberships (org_id, user_id, role) values (${org!.id}, ${user!.id}, 'owner')`;
-    return { orgId: org!.id as string, userId: user!.id as string };
+    const [n] = await sql`select count(*)::int as orgs from organizations`;
+    return { orgId: org!.id as string, userId: user!.id as string, first: n!.orgs === 1 };
   });
   await withOrg(ids, async (sql) => {
-    for (const p of PORTFOLIO_SEED) await sql`insert into portfolio_projects ${sql({ ...p, org_id: ids.orgId })}`;
+    // These are KODE Studio's projects. Another company's workspace must not start with them as its own.
+    if (ids.first) for (const p of PORTFOLIO_SEED) await sql`insert into portfolio_projects ${sql({ ...p, org_id: ids.orgId })}`;
     await sql`insert into audit_logs (org_id, user_id, action, meta) values (${ids.orgId}, ${ids.userId}, 'org.created', ${sql.json(json({ name: b.organisation }))})`;
   });
   return createSession(ids.userId, ids.orgId, meta);

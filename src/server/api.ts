@@ -55,7 +55,14 @@ export function assertSameOrigin(req: NextRequest) {
     throw new AppError(403, 'Cross-site request refused.');
 }
 
-export const clientIp = (req: NextRequest) => req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+/**
+ * The visitor's address as seen by our own proxy. Each proxy appends the address it was called from, so entries are counted
+ * from the right: anything further left was sent by the visitor, who could change it on every try to escape a limit.
+ */
+export function clientIp(req: Pick<NextRequest, 'headers'>) {
+  const chain = (req.headers.get('x-forwarded-for') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  return chain[Math.max(0, chain.length - (Number(process.env.TRUSTED_PROXIES) || 1))] ?? 'unknown';
+}
 
 /**
  * Wraps a route handler with: session check, role check, same-origin check, rate limit, input validation

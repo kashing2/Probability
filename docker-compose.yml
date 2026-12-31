@@ -21,6 +21,7 @@ services:
       DATABASE_URL: postgres://scout:${POSTGRES_PASSWORD:-scout}@db:5432/scout
       APP_URL: ${APP_URL:-http://localhost:3000}
       ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-1}
       AI_PROVIDER: ${AI_PROVIDER:-}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}

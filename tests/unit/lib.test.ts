@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { cronText, fromCron, toCron } from '@/lib/automation';
 import { cleanEmail, cleanUrl, domainOf, isHostedProfile, normalizeName, parsePhone } from '@/lib/normalize';
 import { can, ROLES } from '@/lib/permissions';
+import { clientIp } from '@/server/api';
 import { nextRun, scheduleBody } from '@/server/automation';
 import { parseElement, buildQuery } from '@/server/discovery/osm';
 import { google, parsePlace, textFor } from '@/server/discovery/google';
@@ -65,4 +66,17 @@ describe('Google Places adapter', () => {
     expect(textFor({ text: '', country: 'MY', industries: ['dental'], trades: [], place: { id: 'x', name: 'Ipoh', subtype: 'locality', state: null }, presence: 'any', need: null, keyword: '', contactable: false, includeChains: false })).toMatch(/in Ipoh$/);
   });
   it('is marked as not storable and not exportable', () => expect(google.policy).toMatchObject({ storable: false, exportAllowed: false }));
+});
+
+describe('clientIp', () => {
+  const ip = (v: string) => clientIp({ headers: new Headers({ 'x-forwarded-for': v }) });
+  it('ignores addresses the visitor put in front, which would escape the sign-in limit', () => {
+    expect(ip('203.0.113.9')).toBe('203.0.113.9');
+    expect(ip('1.1.1.1, 2.2.2.2, 203.0.113.9')).toBe('203.0.113.9');
+  });
+  it('counts back over every proxy we run', () => {
+    vi.stubEnv('TRUSTED_PROXIES', '2');
+    expect(ip('1.1.1.1, 203.0.113.9, 10.0.0.1')).toBe('203.0.113.9');
+    vi.unstubAllEnvs();
+  });
 });
