@@ -243,5 +243,5 @@ export default function MapCanvas({ ref, ...p }: Props) {
   }), []);
 
   // MapLibre sets its own position on the element it fills, so the frame around it does the placing.
-  return <div className="absolute inset-0 bg-[#050609] [&_.maplibregl-ctrl-scale]:!border-fg-3 [&_.maplibregl-ctrl-scale]:!bg-transparent [&_.maplibregl-ctrl-scale]:!text-2xs [&_.maplibregl-ctrl-scale]:!text-fg-3"><div ref={box} className="size-full" role="region" aria-label="Map" /></div>;
+  return <div className="absolute inset-0 bg-[#050609] [&_.maplibregl-ctrl-scale]:!border-fg-3 [&_.maplibregl-ctrl-scale]:!bg-transparent [&_.maplibregl-ctrl-scale]:!text-2xs [&_.maplibregl-ctrl-scale]:!text-fg-3"><div ref={box} className="size-full" /></div>;
 }

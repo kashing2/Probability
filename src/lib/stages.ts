@@ -36,6 +36,6 @@ export const SCORE_BANDS = [
   { min: 70, id: 'strong', label: 'Strong Opportunity', color: '#f0743e' },
   { min: 50, id: 'review', label: 'Worth Reviewing', color: '#e0a13c' },
   { min: 30, id: 'low', label: 'Low Priority', color: '#8b8ba0' },
-  { min: 0, id: 'limited', label: 'Limited Evidence', color: '#5c5c66' }
+  { min: 0, id: 'limited', label: 'Limited Evidence', color: '#85858f' }
 ] as const;
 export const scoreBand = (s: number) => SCORE_BANDS.find((b) => s >= b.min) ?? SCORE_BANDS[4];

@@ -203,11 +203,10 @@ function Cost({ d, rm }: { d: Analytics; rm: (n: number | null) => string }) {
   return (
     <>
       {c.reason === null ? (
-        <dl className="grid grid-cols-2 gap-4">
+        <><dl className="grid grid-cols-2 gap-4">
           <div><dt className="text-xs text-fg-2">Per lead discovered</dt><dd className="text-xl leading-8">{c.perLead === null ? <span className="text-fg-3">No data</span> : c.perLead < 100 ? `RM${c.perLead.toFixed(2)}`.replace('RM', rm(0).replace('0', '')) : rm(c.perLead)}</dd></div>
           <div><dt className="text-xs text-fg-2">Per lead won</dt><dd className="text-xl leading-8">{c.perWon === null ? <span className="text-fg-3">No data</span> : rm(c.perWon)}</dd></div>
-          <p className="tnum col-span-2 text-xs text-fg-3">{rm(c.total)} in this period, from the monthly cost in Settings.</p>
-        </dl>
+        </dl><p className="tnum mt-4 text-xs text-fg-3">{rm(c.total)} in this period, from the monthly cost in Settings.</p></>
       ) : c.reason === 'not_configured' ? <p className="text-sm leading-5 text-fg-3">Not known yet. {can('settings.write') ? <><Link href="/settings" className="text-fg-2 underline underline-offset-2 hover:text-fg">Enter what you spend per month in Settings</Link>, such as ads and staff time, to see it here.</> : 'An administrator can enter the monthly spend in Settings.'}</p> : <p className="text-sm text-fg-3">No leads yet, so there is nothing to divide the cost by.</p>}
       {meteredUsd !== null && <p className="mt-3 flex items-baseline justify-between gap-3 border-t border-line pt-3"><Name info="metered">Metered services</Name><span className="tnum text-sm">US${meteredUsd.toFixed(2)}</span></p>}
     </>
@@ -241,5 +240,5 @@ function Downloads({ data: d }: { data: Analytics }) {
     ['Services', () => save('services', ['Service', 'Won', 'Revenue', 'Open today'], m.services.map((s) => [serviceName(s.id), s.won, s.revenue, s.open]))],
     ['Website status and opportunity', () => save('distributions', ['Group', 'Value', 'Leads'], [...l.website.map((w) => ['Website status', WEBSITE_STATUS[w.id].label, w.n]), ...l.bands.map((b) => ['Opportunity', SCORE_BANDS.find((x) => x.id === b.id)?.label ?? 'Not scored yet', b.n]), ...l.lost.map((x) => ['Lost reason', x.reason, x.n])])]
   ];
-  return <Menu label="Download as CSV" trigger={<span className={buttonClass('secondary')}><Download className="size-4" aria-hidden />Download CSV</span>}>{(close) => files.map(([label, run]) => <MenuItem key={label} onClick={() => { run(); close(); }}>{label}</MenuItem>)}</Menu>;
+  return <Menu label="Download CSV" trigger={<span className={buttonClass('secondary')}><Download className="size-4" aria-hidden />Download CSV</span>}>{(close) => files.map(([label, run]) => <MenuItem key={label} onClick={() => { run(); close(); }}>{label}</MenuItem>)}</Menu>;
 }

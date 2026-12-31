@@ -174,7 +174,7 @@ export function Dialog({ open, onClose, title, children, footer, size = 'md', si
 }
 
 /** Small anchored menu. Closes on outside click, Escape or selection. */
-export function Menu({ trigger, children, align = 'end', label }: { trigger: ReactNode; label: string; children: (close: () => void) => ReactNode; align?: 'start' | 'end' }) {
+export function Menu({ trigger, children, align = 'end', label }: { trigger: ReactNode; /** Name for a trigger that shows only an icon. A trigger with text names itself. */ label?: string; children: (close: () => void) => ReactNode; align?: 'start' | 'end' }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {

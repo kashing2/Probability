@@ -41,6 +41,8 @@ const config: NextConfig = {
           { key: 'Strict-Transport-Security', value: 'max-age=31536000' }
         ]
       },
+      // The address of a shared concept is a secret, so it is never passed on to another site.
+      { source: '/p/:path*', headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] },
       // Generated concepts (/p/*) and stored files set their own, stricter policy.
       { source: '/((?!p/|api/files/|api/concepts/).*)', headers: [{ key: 'Content-Security-Policy', value: csp }] }
     ];

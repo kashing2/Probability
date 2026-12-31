@@ -58,7 +58,7 @@ export function FollowUpRow({ item, showLead = true }: { item: FollowUpItem; sho
       </div>
       <time dateTime={item.due_at} title={`${date(item.due_at)}, ${klTime(item.due_at)}`} className={cx('tnum shrink-0 text-right text-xs leading-5', late ? 'text-bad' : 'text-fg-2')}>
         {done ? relativeDay(item.done_at!) : relativeDay(item.due_at)}
-        {!done && <span className={cx('block text-2xs', late ? 'text-bad/80' : 'text-fg-3')}>{klTime(item.due_at)}</span>}
+        {!done && <span className={cx('block text-2xs', late ? 'text-bad' : 'text-fg-3')}>{klTime(item.due_at)}</span>}
       </time>
       {members.length > 1 && <Avatar name={members.find((m) => m.id === item.assigned_to)?.name} className="mt-0.5" />}
       {write && (

@@ -183,9 +183,9 @@ const Column = memo(function Column({ column: c, members, write, collapsed, onCo
   if (collapsed)
     return (
       <section ref={setNodeRef} data-stage={c.stage} aria-label={s.label} className={cx('flex w-10 shrink-0 flex-col items-center rounded-lg border transition-colors', over ? 'border-violet-hi bg-violet-tint' : 'border-line bg-coal')}>
-        <button type="button" onClick={onCollapse} aria-expanded={false} aria-label={`Open ${s.label}, ${c.count} leads`} className="flex h-full w-full flex-col items-center gap-3 rounded-lg py-3 text-fg-3 hover:text-fg">
+        <button type="button" onClick={onCollapse} aria-expanded={false} className="flex h-full w-full flex-col items-center gap-3 rounded-lg py-3 text-fg-3 hover:text-fg">
           <ChevronsLeftRight className="size-3.5" aria-hidden /><span className="tnum text-xs">{num(c.count)}</span>
-          <span className="flex items-center gap-2 text-xs font-medium [writing-mode:vertical-rl]"><span className="size-1.5 rounded-full" style={{ background: s.color }} aria-hidden />{s.label}</span>
+          <span className="flex items-center gap-2 text-xs font-medium [writing-mode:vertical-rl]"><span className="size-1.5 rounded-full" style={{ background: s.color }} aria-hidden />{s.label}</span><span className="sr-only">Open this column</span>
         </button>
       </section>
     );

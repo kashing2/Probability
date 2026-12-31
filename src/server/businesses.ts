@@ -346,6 +346,8 @@ export async function setStage(sql: Tx, scope: Scope, id: string, to: StageId, o
   if (to === 'won') await sql`update deals set status = 'won', closed_at = now() where business_id = ${id} and status = 'open'`;
   if (to === 'lost') await sql`update deals set status = 'lost', closed_at = now(), lost_reason = ${o.lostReason!} where business_id = ${id} and status = 'open'`;
   if (to === 'dnc') {
+    // Someone who asked to be left alone should not keep a working link with their name on it in circulation.
+    await sql`update concept_links set revoked_at = now() where revoked_at is null and concept_id in (select id from concepts where business_id = ${id})`;
     for (const [kind, value] of [['phone', b.phone_norm], ['email', b.email], ['domain', b.website_domain]] as const)
       if (value) await sql`insert into suppressions (org_id, kind, value, reason, created_by) values (${scope.orgId}, ${kind}, ${value}, ${`Do not contact: ${b.name}`}, ${scope.userId}) on conflict do nothing`;
     await sql`update follow_ups set done_at = now(), outcome = 'Cancelled: do not contact' where business_id = ${id} and done_at is null`;

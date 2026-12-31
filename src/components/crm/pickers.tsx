@@ -117,7 +117,7 @@ export function InlineText({ value, onSave, label, placeholder, href, display, d
     );
   return (
     <span className="group/i flex h-7 min-w-0 items-center gap-1">
-      <button type="button" disabled={disabled} onClick={() => setDraft(value ?? '')} aria-label={`${label}: ${value ?? 'empty'}. Edit`} className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded text-left disabled:cursor-default">
+      <button type="button" disabled={disabled} onClick={() => setDraft(value ?? '')} aria-label={`${label}: ${display ?? value ?? placeholder ?? 'empty'}. Edit`} className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded text-left disabled:cursor-default">
         {value ? <span className="truncate text-fg-2">{display ?? value}</span> : <span className="text-fg-3">{disabled ? '' : placeholder}</span>}
         {!disabled && value && <Pencil className="size-3 shrink-0 text-fg-3 opacity-0 transition-opacity group-hover/i:opacity-100" aria-hidden />}
       </button>

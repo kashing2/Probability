@@ -97,7 +97,7 @@ function Funnel({ stages, money: m, currency }: { stages: Data['stages']; money:
       {total > 0 && (
         <>
           <div className="mt-4 flex h-2 gap-[2px] overflow-hidden rounded-full" aria-hidden>{shown.map((s) => <span key={s.id} style={{ background: s.color, flexGrow: n.get(s.id), minWidth: 6 }} />)}</div>
-          <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-fg-3">{shown.map((s) => <li key={s.id}><Link href={`/leads?stage=${s.id}`} className="inline-flex items-center gap-1.5 hover:text-fg"><span className="size-2 rounded-full" style={{ background: s.color }} aria-hidden />{s.label} <span className="tnum text-fg-2">{n.get(s.id)}</span></Link></li>)}</ul>
+          <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-fg-3">{shown.map((s) => <li key={s.id}><Link href={`/leads?stage=${s.id}`} className="inline-flex min-h-6 items-center gap-1.5 hover:text-fg"><span className="size-2 rounded-full" style={{ background: s.color }} aria-hidden />{s.label} <span className="tnum text-fg-2">{n.get(s.id)}</span></Link></li>)}</ul>
         </>
       )}
     </section>
@@ -116,7 +116,7 @@ function Start({ setup, listings }: Pick<Data, 'setup' | 'listings'>) {
     <ol className="panel mb-4 grid sm:grid-cols-2 xl:grid-cols-4" aria-label="Getting started">
       {steps.map(([done, title, text, href], k) => (
         <li key={title} className="border-line max-sm:border-b max-sm:last:border-b-0 xl:border-r xl:last:border-r-0">
-          <Link href={href} className={cx('flex h-full gap-3 p-4 transition-colors hover:bg-slate', done && 'opacity-55')}>
+          <Link href={href} className={cx('flex h-full gap-3 p-4 transition-colors hover:bg-slate', done && 'text-fg-3')}>
             <span className={cx('tnum flex size-5 shrink-0 items-center justify-center rounded-full text-2xs font-semibold', done ? 'bg-steel text-good' : k === next ? 'bg-violet text-white' : 'border border-line-strong text-fg-3')}>{done ? <Check className="size-3" aria-label="Done" /> : k + 1}</span>
             <span className="min-w-0"><span className="block text-sm font-medium">{title}</span><span className="block text-xs text-fg-3">{text}</span></span>
           </Link>

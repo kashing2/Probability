@@ -74,12 +74,12 @@ export function Shell({ viewer, children }: { viewer: Viewer; children: ReactNod
     router.refresh();
   };
   const account = (
-    <Menu align="start" label="Account" trigger={
+    <Menu align="start" trigger={
       <span className="flex h-10 w-full items-center gap-2.5 rounded-md px-2 text-left hover:bg-slate">
-        <span className="flex size-6 items-center justify-center rounded-full bg-violet-tint text-2xs font-semibold text-violet-soft">{viewer.name.slice(0, 1).toUpperCase()}</span>
+        <span className="flex size-6 items-center justify-center rounded-full bg-violet-tint text-2xs font-semibold text-violet-soft" aria-hidden>{viewer.name.slice(0, 1).toUpperCase()}</span>
         <span className="min-w-0 leading-4">
           <span className="block truncate text-xs text-fg">{viewer.org.name}</span>
-          <span className="block truncate text-2xs text-fg-3">{viewer.name}</span>
+          <span className="block truncate text-2xs text-fg-3">{viewer.name}<span className="sr-only">, account menu</span></span>
         </span>
       </span>
     }>

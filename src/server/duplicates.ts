@@ -68,6 +68,7 @@ export async function mergeBusinesses(sql: Tx, scope: Scope, keepId: string, oth
   for (const t of CHILDREN) await sql`update ${sql(t)} set business_id = ${keepId} where business_id = ${otherId}`;
 
   const dnc = keep.do_not_contact || lose.do_not_contact || keep.stage === 'dnc' || lose.stage === 'dnc';
+  if (dnc) await sql`update concept_links set revoked_at = now() where revoked_at is null and concept_id in (select id from concepts where business_id = ${keepId})`;
   const stage: StageId = dnc ? 'dnc' : furtherStage(keep.stage, lose.stage);
   const fromLoser = stage !== keep.stage;
   // A source with a retention limit does not allow its values to live on in a record that is kept for longer.
