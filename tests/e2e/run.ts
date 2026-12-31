@@ -5,7 +5,8 @@
  *   npm run build && npm run test:e2e        E2E_DATABASE_URL (name must end in "test"), E2E_PORT
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, rmSync } from 'node:fs';
+import path from 'node:path';
 import postgres from 'postgres';
 import { chromium, type Page } from 'playwright';
 import { migrate } from '../../scripts/migrate';
@@ -29,14 +30,18 @@ await migrate(DB, () => {});
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
-// Four listings stand in for the open dataset.
+// One town and four listings stand in for the open dataset.
+await sql`insert into geo_divisions (id, country, subtype, name, aliases, state, population, center, geom) values ('ipoh', 'MY', 'locality', 'Ipoh', '{ipoh}', 'MY-08', 750000, st_setsrid(st_point(101.09, 4.6), 4326), st_multi(st_makeenvelope(100.9, 4.4, 101.3, 4.8, 4326)))`;
 await sql`insert into dataset_syncs (dataset, country, release, status, rows, finished_at) values ('overture', 'MY', 'e2e', 'succeeded', 4, now())`;
 for (const [k, n, phone] of [[1, 'Klinik Gigi Permai', '+6055450001'], [2, 'Klinik Gigi Damai', '+6055450002'], [3, 'Klinik Gigi Indah', '+6055450003'], [4, 'Klinik Gigi Aman', '+6055450004']] as const)
   await sql`insert into open_places (id, country, name, name_norm, category, phones, confidence, presence, release, locality, state, geom, source_updated_at)
     values (${`e${k}`}, 'MY', ${n}, ${n.toLowerCase()}, 'dentist', ${[phone]}, 0.95, 'none', 'e2e', 'Ipoh', 'MY-08', st_setsrid(st_point(${101.08 + k / 100}, 4.6), 4326), now())`;
 
 const sites = await startSites();
-const web = spawn('node_modules/.bin/next', ['start', '-p', String(PORT)], { env: process.env, stdio: ['ignore', 'ignore', 'inherit'] });
+// The same server the container runs. The build leaves it without its static files, as the Dockerfile does the copying.
+cpSync('.next/static', '.next/standalone/.next/static', { recursive: true });
+cpSync('public', '.next/standalone/public', { recursive: true });
+const web = spawn('node', ['.next/standalone/server.js'], { env: { ...process.env, NODE_ENV: 'production', PORT: String(PORT), HOSTNAME: '127.0.0.1', STORAGE_DIR: path.resolve('var/e2e-storage') }, stdio: ['ignore', 'ignore', 'inherit'] });
 // The worker runs here, because only a test may let the website check reach a local fixture site.
 const { claim, run } = await import('../../src/worker/runner');
 const { handlers } = await import('../../src/worker/handlers');
@@ -53,7 +58,7 @@ const worker = (async () => {
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
 const page = await ctx.newPage();
-page.setDefaultTimeout(20_000);
+page.setDefaultTimeout(10_000);
 const errors: string[] = [];
 const watch = (p: Page) => { p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => m.type() === 'error' && !/status of 4\d\d/.test(m.text()) && errors.push(m.text())); };
 watch(page);
@@ -84,8 +89,8 @@ try {
     await page.goto(BASE);
     await page.waitForURL(/login|signup/);
     await page.goto(`${BASE}/signup`);
-    await page.getByLabel(/your name|^name$/i).fill('Kai');
-    await page.getByLabel(/organisation|workspace|studio/i).fill('Studio Ujian');
+    await page.getByLabel('Your name').fill('Kai');
+    await page.getByLabel('Company name').fill('Studio Ujian');
     await page.getByLabel(/email/i).fill('kai@example.test');
     await page.getByLabel(/password/i).fill('a-long-password');
     await page.locator('button[type=submit]').click();
@@ -94,20 +99,20 @@ try {
   await test('imports a CSV file and reports what was wrong with it', async () => {
     await page.goto(`${BASE}/leads`);
     await button(/add leads/i).first().click();
-    await page.getByRole('menuitem', { name: /import/i }).click();
+    await button(/import a spreadsheet/i).click();
     const csv = 'Business Name,Website,Phone,City,Industry\nKlinik Pergigian Sinar,http://good.test/,05-255 1234,Ipoh,dental\nAircond Lama,http://old.test/,05-254 1111,Ipoh,homeservices\n,,,,\n';
     await page.locator('input[type=file]').setInputFiles({ name: 'leads.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
-    await button(/check rows|next|continue/i).click();
-    await button(/^import/i).click();
-    await page.getByText(/2 (new|added|leads)/i).first().waitFor();
+    await button('Check rows').click();
+    await button(/^import 2 rows/i).click();
+    await page.getByText('Import finished').waitFor();
     eq((await sql`select count(*)::int as n from businesses`)[0]!.n, 2, 'imported leads');
   });
   await test('finds businesses from a sentence and saves one', async () => {
     await page.goto(`${BASE}/discover?q=${encodeURIComponent('klinik gigi di Ipoh tanpa laman web')}`);
     await page.getByText('Klinik Gigi Permai').first().waitFor();
     await page.getByRole('checkbox', { name: /Klinik Gigi Permai/ }).check();
-    await button(/^save/i).first().click();
-    await page.getByText(/saved/i).first().waitFor();
+    await button('Save 1').click();
+    await button('View leads').waitFor();
     eq((await sql`select website_status from businesses where name = 'Klinik Gigi Permai'`)[0]?.website_status, 'unknown', 'a listing without a website stays unconfirmed');
   });
   await test('searches and filters the database', async () => {
@@ -129,7 +134,7 @@ try {
   await test('explains the score and writes an analysis from evidence', async () => {
     await page.goto(`${BASE}/leads/${lead}`);
     await page.getByText(/Poor mobile experience/).waitFor();
-    await button(/analys|write.*report|create/i).first().click();
+    await button('Write the report').click();
     await page.getByText(/rules engine/i).first().waitFor();
     const [r] = await sql`select content, evidence from analyst_reports where business_id = ${lead}`;
     const ids = new Set(r!.evidence.map((e: { id: string }) => e.id));
@@ -147,14 +152,16 @@ try {
     eq((await sql`select count(*)::int as n from activities where direction = 'out'`)[0]!.n, 0, 'contacts made');
   });
   await test('makes a private website concept', async () => {
-    const made = await page.request.post(`${BASE}/api/concepts`, { data: { businessId: lead }, headers: { origin: BASE } });
-    eq(made.ok(), true, `concept (${made.status()} ${await made.text()})`);
-    const { id } = await made.json();
-    await page.goto(`${BASE}/studio/${id}`);
+    await tab('Concepts');
+    await button('Generate website concept').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Generate website concept' }).click();
+    await page.waitForURL(/studio\/[0-9a-f-]{36}/);
     await page.locator('iframe').first().waitFor();
+    eq(/Aircond Lama/.test(await page.frameLocator('iframe').first().locator('body').innerText()), true, 'the concept names the business');
     await page.screenshot({ path: `${OUT}/studio.png` });
-    const link = await page.request.post(`${BASE}/api/concepts/${id}/links`, { data: { days: 7 }, headers: { origin: BASE } });
-    share = (await link.json()).url;
+    await button('Share').click();
+    await button('Create link').click();
+    share = await page.getByLabel('Private link').inputValue();
   });
   await test('opens the concept for someone with the link only, labelled as unofficial', async () => {
     const guest = await browser.newContext();
