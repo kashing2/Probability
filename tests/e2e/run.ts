@@ -5,8 +5,7 @@
  *   npm run build && npm run test:e2e        E2E_DATABASE_URL (name must end in "test"), E2E_PORT
  */
 import { spawn } from 'node:child_process';
-import { cpSync, mkdirSync, rmSync } from 'node:fs';
-import path from 'node:path';
+import { mkdirSync, rmSync } from 'node:fs';
 import postgres from 'postgres';
 import { chromium, type Page } from 'playwright';
 import { migrate } from '../../scripts/migrate';
@@ -38,10 +37,8 @@ for (const [k, n, phone] of [[1, 'Klinik Gigi Permai', '+6055450001'], [2, 'Klin
     values (${`e${k}`}, 'MY', ${n}, ${n.toLowerCase()}, 'dentist', ${[phone]}, 0.95, 'none', 'e2e', 'Ipoh', 'MY-08', st_setsrid(st_point(${101.08 + k / 100}, 4.6), 4326), now())`;
 
 const sites = await startSites();
-// The same server the container runs. The build leaves it without its static files, as the Dockerfile does the copying.
-cpSync('.next/static', '.next/standalone/.next/static', { recursive: true });
-cpSync('public', '.next/standalone/public', { recursive: true });
-const web = spawn('node', ['.next/standalone/server.js'], { env: { ...process.env, NODE_ENV: 'production', PORT: String(PORT), HOSTNAME: '127.0.0.1', STORAGE_DIR: path.resolve('var/e2e-storage') }, stdio: ['ignore', 'ignore', 'inherit'] });
+// The same server the container runs. Values set here win over those in .env.
+const web = spawn('node', ['scripts/start.mjs'], { env: { ...process.env, PORT: String(PORT), HOSTNAME: '127.0.0.1' }, stdio: ['ignore', 'ignore', 'inherit'] });
 // The worker runs here, because only a test may let the website check reach a local fixture site.
 const { claim, run } = await import('../../src/worker/runner');
 const { handlers } = await import('../../src/worker/handlers');
@@ -202,6 +199,32 @@ try {
     eq(b!.concepts, 1, 'concepts');
     await page.goto(BASE);
     await page.screenshot({ path: `${OUT}/overview.png` });
+  });
+  await test('lets an invited viewer look, but not change, share or export', async () => {
+    await page.goto(`${BASE}/settings?tab=team`);
+    await page.getByLabel('Email', { exact: true }).fill('mei@example.test');
+    await page.getByLabel('Role', { exact: true }).selectOption('viewer');
+    await button('Create link').click();
+    const url = await page.getByLabel('Invitation link').inputValue();
+    const other = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const p = await other.newPage();
+    p.setDefaultTimeout(10_000);
+    watch(p);
+    await p.goto(url);
+    await p.getByLabel('Your name').fill('Mei');
+    await p.getByLabel('Password').fill('another-long-password');
+    await p.locator('button[type=submit]').click();
+    await p.waitForURL((u) => !u.pathname.startsWith('/invite'));
+    await p.goto(`${BASE}/leads/${lead}`);
+    await p.getByRole('heading', { name: 'Aircond Lama' }).waitFor();
+    for (const n of ['Check website', 'Draft a message', 'Edit', 'More actions']) eq(await button(n, p).count(), 0, `"${n}" for a viewer`);
+    const call = async (method: string, path: string, data?: unknown) => (await p.request.fetch(`${BASE}/api/${path}`, { method, data, headers: { origin: BASE } })).status();
+    eq(await call('GET', `businesses/${lead}`), 200, 'viewer reads a lead');
+    eq(await call('PATCH', `businesses/${lead}`, { name: 'Changed' }), 403, 'viewer edits a lead');
+    eq(await call('GET', 'businesses/export'), 403, 'viewer exports leads');
+    eq(await call('GET', 'workspace/export'), 403, 'viewer exports the workspace');
+    eq(await call('POST', 'invites', { email: 'x@example.test', role: 'admin' }), 403, 'viewer invites someone');
+    await other.close();
   });
   await test('opens every section on a phone without errors or sideways scrolling', async () => {
     await page.setViewportSize({ width: 390, height: 844 });

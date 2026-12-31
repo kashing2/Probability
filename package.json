@@ -11,7 +11,7 @@
     "dev": "next dev",
     "dev:worker": "tsx watch src/worker/main.ts",
     "build": "next build",
-    "start": "next start",
+    "start": "node scripts/start.mjs",
     "worker": "tsx src/worker/main.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "data:sync": "tsx scripts/sync-overture.ts",

@@ -53,3 +53,11 @@ Settings holds a full export and deletion of the workspace. A single lead can be
 ## Report a problem
 
 Write to the workspace owner privately. Do not open a public issue.
+
+## Behind a proxy
+
+Sign-in limits count per visitor address. The address is taken from `X-Forwarded-For`, counted from the right, because anything further left can be made up by the visitor. Set `TRUSTED_PROXIES` to the number of proxies in front of the app (1 by default). Do not expose the app without one: then the whole header comes from the visitor, and only the limit per email address holds.
+
+## Shared concepts
+
+Only a hash of each link is stored. Links expire, can be turned off, and stop working at once when the business is marked Do Not Contact.

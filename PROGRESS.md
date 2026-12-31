@@ -1,0 +1,45 @@
+# Progress
+
+Last updated 31 December 2026.
+
+- **Fully implemented**: built, and nothing in it is a stand-in.
+- **Tested**: automated tests cover the behaviour that matters. "Seen" means only checked by hand in a browser.
+- **Partially implemented**: the row says what is missing.
+- **Integration pending**: the code is written against the provider's documentation but has never run against the real service.
+
+| Part | Status | Checked by | Missing or unproven |
+| --- | --- | --- | --- |
+| Accounts, roles, tenant isolation, audit log | Fully implemented, Tested | Integration, browser | No password reset |
+| Discovery in English, Malay, Chinese | Fully implemented, Tested | Unit, browser | |
+| Open listings (Overture, 768,165 places) | Fully implemented, Tested | Real load | |
+| Google Places | Integration pending | Unit | No key |
+| OpenStreetMap search | Integration pending | Unit | Server not reachable from the build environment |
+| Web search to confirm "no website" | Planned | | No provider chosen |
+| Lead database, import, export, duplicates | Fully implemented, Tested | Unit, integration, browser | Some editing is desktop only |
+| Website check and screenshots | Fully implemented, Tested | Fixture sites, theserve.my | Hardly tried on real business sites, which the build network blocks |
+| Score, confidence, configurable weights | Fully implemented, Tested | Unit, integration | Not yet compared with results |
+| Business analyst, rules engine | Fully implemented, Tested | Unit, browser | |
+| Message drafts, rules engine | Fully implemented, Tested | Every template by unit test | Not read by native speakers |
+| AI for analysis, drafts and concepts | Integration pending | Guards by unit test | No key |
+| Demo Studio, links, presentation | Fully implemented, Tested | Unit, integration, browser | |
+| KODE FACTORY hand-off | Integration pending | Integration, against a stand-in | No real endpoint |
+| Pipeline, deals, follow-ups, calendar | Fully implemented, Tested | Integration, browser | |
+| Map, territories, visits | Fully implemented, Tested | Integration, seen | No browser test. Small streets need an outside map style |
+| Analytics | Fully implemented, Tested | Integration, seen | No browser test |
+| Scheduled discovery and daily report | Fully implemented, Tested | Integration, one real run | |
+| Portfolio | Fully implemented, Tested | Integration, seen | |
+| Docker | Fully implemented | Built and started once | Website check not run inside it |
+| CI | Written | The same commands pass locally | Never run on GitHub. It runs on pull requests and `main` |
+| Improving the score from results | Planned | | Needs results first |
+| Billing and plans | Planned | | |
+
+## Last full check
+
+| Check | Result |
+| --- | --- |
+| Types, lint | Clean (two harmless warnings) |
+| Unit | 124 passed |
+| Integration | 80 passed |
+| End to end, production build | 14 of 14 steps |
+| Accessibility (axe, WCAG 2.2 AA) | No findings on the 11 main screens checked last, at 1440 and 390 px |
+| `npm audit`, production packages | 0 known vulnerabilities |
