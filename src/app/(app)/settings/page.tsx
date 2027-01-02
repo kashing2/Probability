@@ -1,8 +1,8 @@
-import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { SettingsView } from '@/components/settings/settings';
+import { pageTitle } from '@/server/locale';
 
-export const metadata: Metadata = { title: 'Settings' };
+export const generateMetadata = () => pageTitle('Settings');
 export default function Page() {
   return <Suspense><SettingsView /></Suspense>;
 }

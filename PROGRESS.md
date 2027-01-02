@@ -10,6 +10,7 @@ Last updated 31 December 2026.
 | Part | Status | Checked by | Missing or unproven |
 | --- | --- | --- | --- |
 | Accounts, roles, tenant isolation, audit log | Fully implemented, Tested | Integration, browser | Password links are passed on by hand, because no email is sent |
+| Interface in English and Simplified Chinese | Fully implemented, Tested | Unit, browser | CSV export headers, licence names and text people typed stay as they are |
 | Discovery in English, Malay, Chinese | Fully implemented, Tested | Unit, browser | |
 | Open listings (Overture, 768,165 places) | Fully implemented, Tested | Real load | |
 | Google Places | Integration pending | Unit | No key |

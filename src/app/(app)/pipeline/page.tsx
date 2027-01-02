@@ -1,8 +1,8 @@
-import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { PipelineView } from '@/components/crm/board';
+import { pageTitle } from '@/server/locale';
 
-export const metadata: Metadata = { title: 'Sales Pipeline' };
+export const generateMetadata = () => pageTitle('Sales Pipeline');
 export default function Page() {
   return <Suspense><PipelineView /></Suspense>;
 }

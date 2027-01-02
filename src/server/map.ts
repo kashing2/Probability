@@ -208,7 +208,7 @@ export interface VisitResult { id: string; name: string; due_at: string; status:
  * Creates one follow-up of kind "visit" per stop, in order, spaced by `every` minutes. Leads marked do not contact are
  * refused one by one, and a lead that already has an open visit that day is left alone, so sending twice is harmless.
  */
-export async function scheduleVisits(sql: Tx, scope: Scope, b: z.output<typeof visitsBody>): Promise<{ items: VisitResult[]; scheduled: number }> {
+export async function scheduleVisits(sql: Tx, scope: Scope, b: z.output<typeof visitsBody>, title = (name: string) => `Visit ${name}`): Promise<{ items: VisitResult[]; scheduled: number }> {
   const [org] = await sql`select timezone, ${b.date}::date < (now() at time zone timezone)::date as past from organizations where id = ${scope.orgId}`;
   if (org!.past) throw badRequest('Choose today or a later date.');
   const ids = [...new Set(b.ids)];
@@ -235,7 +235,7 @@ export async function scheduleVisits(sql: Tx, scope: Scope, b: z.output<typeof v
       slot++;
       continue;
     }
-    await createFollowUp(sql, scope, { business_id: id, kind: 'visit', title: `Visit ${name}`.slice(0, 200), due_at, assigned_to: scope.userId });
+    await createFollowUp(sql, scope, { business_id: id, kind: 'visit', title: title(name).slice(0, 200), due_at, assigned_to: scope.userId });
     items.push({ id, name, due_at, status: 'scheduled' });
     slot++;
   }

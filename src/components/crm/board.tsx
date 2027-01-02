@@ -7,8 +7,7 @@ import { ChevronLeft, ChevronRight, ChevronsLeftRight, ChevronsRightLeft, GripVe
 import Link from 'next/link';
 import { memo, useMemo, useRef, useState } from 'react';
 import { api, errorText, qs, useApi } from '@/lib/client';
-import { relativeDay } from '@/lib/dates';
-import { date, money, num, place } from '@/lib/format';
+import { num } from '@/lib/format';
 import { stageById, STAGES, type StageId } from '@/lib/stages';
 import type { Member } from '@/lib/types';
 import type { PipelineCard, PipelineColumn } from '@/server/crm/pipeline';
@@ -19,6 +18,7 @@ import { FilterBar, SearchBox, useUrlFilters } from './filters';
 import { useMembers, usePreference, useWide } from './hooks';
 import { Avatar, Tag } from './pickers';
 import { StagePicker, useStageMove } from './stage-select';
+import { useTr } from '../i18n';
 
 type Board = { columns: PipelineColumn[] };
 interface Target { stage: StageId; index: number }
@@ -48,6 +48,7 @@ function withMove(d: Board, card: PipelineCard, to: Target): Board {
 }
 
 export function PipelineView() {
+  const tr = useTr();
   const { can } = useViewer();
   const wide = useWide();
   const [params, setParams] = useUrlFilters(EXTRA);
@@ -81,21 +82,21 @@ export function PipelineView() {
       const r = await api<Board>(`/api/pipeline${qs({ ...filters, sort, stage, offset: have.length })}`);
       const known = new Set(have.map((c) => c.id));
       void mutate((d) => d && { columns: d.columns.map((c) => (c.stage === stage ? { ...c, items: [...c.items, ...r.columns[0]!.items.filter((x) => !known.has(x.id))] } : c)) }, { revalidate: false });
-    } catch (e) { toast(errorText(e), { tone: 'error' }); }
+    } catch (e) { toast(tr(errorText(e)), { tone: 'error' }); }
     setLoading(null);
   };
   const shared = { members, write, onMore: more, loading };
   return (
     <div>
-      <PageHeader title="Sales Pipeline" description={data ? `${num(active.reduce((s, c) => s + c.count, 0))} active leads, ${money(active.reduce((s, c) => s + c.value, 0))} in open deals` : 'Loading your pipeline'} />
+      <PageHeader title={tr('Sales Pipeline')} description={data ? tr('{0} active leads, {1} in open deals', num(active.reduce((s, c) => s + c.count, 0)), tr.money(active.reduce((s, c) => s + c.value, 0))) : tr('Loading your pipeline')} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <SearchBox className="w-64 max-md:w-full" placeholder="Search leads" value={filters.q ?? ''} onChange={(q) => setParams({ ...params, q })} />
+        <SearchBox className="w-64 max-md:w-full" placeholder={tr('Search leads')} value={filters.q ?? ''} onChange={(q) => setParams({ ...params, q })} />
         <FilterBar filters={filters} onChange={(f) => setParams({ ...f, sort: params.sort ?? '', show })} without={WITHOUT} />
-        <span className="w-44 max-md:min-w-0 max-md:flex-1 md:ml-auto"><Select aria-label="Order cards by" value={sort} onChange={(e) => setParams({ ...params, sort: e.target.value === 'manual' ? '' : e.target.value })}><option value="manual">My own order</option><option value="score">Highest score</option><option value="value">Highest value</option><option value="recent">Moved most recently</option></Select></span>
+        <span className="w-44 max-md:min-w-0 max-md:flex-1 md:ml-auto"><Select aria-label={tr('Order cards by')} value={sort} onChange={(e) => setParams({ ...params, sort: e.target.value === 'manual' ? '' : e.target.value })}><option value="manual">{tr('My own order')}</option><option value="score">{tr('Highest score')}</option><option value="value">{tr('Highest value')}</option><option value="recent">{tr('Moved most recently')}</option></Select></span>
       </div>
-      {error && <div className="mb-3"><ErrorNote onRetry={() => mutate()}>{error.message}</ErrorNote></div>}
+      {error && <div className="mb-3"><ErrorNote onRetry={() => mutate()}>{tr(error.message)}</ErrorNote></div>}
       {!data ? !error && <div className="flex gap-2.5 overflow-hidden">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-80 w-66 shrink-0" />)}</div>
-        : !total && !Object.values(filters).some(Boolean) ? <div className="panel"><Empty title="No leads in the pipeline yet" action={<Link href="/leads?add=1" className={buttonClass('primary')}>Add leads</Link>}>Every lead you save appears here, starting in Discovered.</Empty></div>
+        : !total && !Object.values(filters).some(Boolean) ? <div className="panel"><Empty title={tr('No leads in the pipeline yet')} action={<Link href="/leads?add=1" className={buttonClass('primary')}>{tr('Add leads')}</Link>}>{tr('Every lead you save appears here, starting in Discovered.')}</Empty></div>
           : wide ? <Columns {...shared} columns={columns} onMove={go} /> : <OneStage {...shared} columns={columns} stage={(show as StageId) || firstBusy(columns)} onStage={(s) => setParams({ ...params, show: s })} onMove={go} />}
       {dialog}
     </div>
@@ -133,6 +134,7 @@ const byArrow: KeyboardCoordinateGetter = (event, { context: { active, droppable
 };
 
 function Columns({ columns, members, write, loading, onMore, onMove }: Shared) {
+  const tr = useTr();
   const [collapsed, setCollapsed] = usePreference<StageId[]>('scout.board.collapsed', ['lost', 'later', 'dnc']);
   const [drag, setDrag] = useState<PipelineCard | null>(null);
   const [target, setTarget] = useState<Target | null>(null);
@@ -156,16 +158,16 @@ function Columns({ columns, members, write, loading, onMore, onMove }: Shared) {
   const end = () => { setDrag(null); setTarget(null); };
   const say = (id: unknown) => (id ? stageById[id as StageId]?.label : undefined);
   const announcements: Announcements = {
-    onDragStart: ({ active }) => `Picked up ${find(active.id)?.name}.`,
+    onDragStart: ({ active }) => tr('Picked up {0}.', find(active.id)?.name),
     onDragOver: ({ over }) => (over ? `Over ${say(over.id)}.` : undefined),
     onDragEnd: ({ active, over }) => (over ? `Dropped ${find(active.id)?.name} in ${say(over.id)}.` : 'Dropped.'),
-    onDragCancel: ({ active }) => `Cancelled. ${find(active.id)?.name} stays where it was.`
+    onDragCancel: ({ active }) => tr('Cancelled. {0} stays where it was.', find(active.id)?.name)
   };
   return (
     <DndContext sensors={sensors} collisionDetection={byColumn} onDragStart={(e) => setDrag(find(e.active.id))} onDragMove={track} onDragCancel={end}
       onDragEnd={(e) => { const card = find(e.active.id); const t = locate(e) ?? latest.current; end(); if (card && t && e.over) onMove(card, t); }}
-      accessibility={{ announcements, screenReaderInstructions: { draggable: 'Press Space to pick up the card, arrow keys to move it between stages, Space to drop it and Escape to cancel.' } }}>
-      <div className="-mx-7 flex gap-2 overflow-x-auto px-7 pb-3" style={{ height: 'calc(100dvh - 11rem)' }}>
+      accessibility={{ announcements, screenReaderInstructions: { draggable: tr('Press Space to pick up the card, arrow keys to move it between stages, Space to drop it and Escape to cancel.') } }}>
+      <div className="relative -mx-7 flex gap-2 overflow-x-auto px-7 pb-3" style={{ height: 'calc(100dvh - 11rem)' }}>
         {columns.map((c) => (
           <Column key={c.stage} column={c} members={members} write={write} dragging={drag?.id ?? null} line={target?.stage === c.stage && drag ? target.index : null} loading={loading === c.stage} onMore={onMore}
             collapsed={COLLAPSIBLE.includes(c.stage) && collapsed.includes(c.stage)} onCollapse={COLLAPSIBLE.includes(c.stage) ? () => setCollapsed(collapsed.includes(c.stage) ? collapsed.filter((s) => s !== c.stage) : [...collapsed, c.stage]) : undefined} />
@@ -177,15 +179,16 @@ function Columns({ columns, members, write, loading, onMore, onMove }: Shared) {
 }
 
 const Column = memo(function Column({ column: c, members, write, collapsed, onCollapse, dragging, line, loading, onMore }: { column: PipelineColumn; members: Member[]; write: boolean; collapsed: boolean; onCollapse?: () => void; dragging: string | null; line: number | null; loading: boolean; onMore: (s: StageId) => void }) {
+  const tr = useTr();
   const { setNodeRef } = useDroppable({ id: c.stage, disabled: !write });
   const s = stageById[c.stage];
   const over = line !== null;
   if (collapsed)
     return (
-      <section ref={setNodeRef} data-stage={c.stage} aria-label={s.label} className={cx('flex w-10 shrink-0 flex-col items-center rounded-lg border transition-colors', over ? 'border-violet-hi bg-violet-tint' : 'border-line bg-coal')}>
+      <section ref={setNodeRef} data-stage={c.stage} aria-label={tr(s.label)} className={cx('flex w-10 shrink-0 flex-col items-center rounded-lg border transition-colors', over ? 'border-violet-hi bg-violet-tint' : 'border-line bg-coal')}>
         <button type="button" onClick={onCollapse} aria-expanded={false} className="flex h-full w-full flex-col items-center gap-3 rounded-lg py-3 text-fg-3 hover:text-fg">
           <ChevronsLeftRight className="size-3.5" aria-hidden /><span className="tnum text-xs">{num(c.count)}</span>
-          <span className="flex items-center gap-2 text-xs font-medium [writing-mode:vertical-rl]"><span className="size-1.5 rounded-full" style={{ background: s.color }} aria-hidden />{s.label}</span><span className="sr-only">Open this column</span>
+          <span className="flex items-center gap-2 text-xs font-medium [writing-mode:vertical-rl]"><span className="size-1.5 rounded-full" style={{ background: s.color }} aria-hidden />{tr(s.label)}</span><span className="sr-only">{tr('Open this column')}</span>
         </button>
       </section>
     );
@@ -194,35 +197,37 @@ const Column = memo(function Column({ column: c, members, write, collapsed, onCo
   const before = line === null ? null : (rest[line]?.id ?? 'end');
   const still = line !== null && c.items[line]?.id === dragging;
   return (
-    <section ref={setNodeRef} data-stage={c.stage} aria-label={`${s.label}, ${c.count} leads`} className={cx('flex w-66 shrink-0 flex-col rounded-lg border bg-coal transition-colors', over ? 'border-line-strong bg-[#0f0f13]' : 'border-line')}>
+    <section ref={setNodeRef} data-stage={c.stage} aria-label={tr('{0}, {1} leads', tr(s.label), c.count)} className={cx('flex w-66 shrink-0 flex-col rounded-lg border bg-coal transition-colors', over ? 'border-line-strong bg-[#0f0f13]' : 'border-line')}>
       <header className="flex h-11 shrink-0 items-center gap-2 px-3">
         <span className="size-2 shrink-0 rounded-full" style={{ background: s.color }} aria-hidden />
-        <h2 className="min-w-0 truncate text-sm">{s.label}</h2>
+        <h2 className="min-w-0 truncate text-sm">{tr(s.label)}</h2>
         <span className="tnum text-xs text-fg-3">{num(c.count)}</span>
-        <span className="tnum ml-auto text-xs text-fg-2">{c.value ? money(c.value) : ''}</span>
-        {onCollapse && <IconButton label={`Collapse ${s.label}`} onClick={onCollapse} className="-mr-1.5 size-6 [&_svg]:size-3.5"><ChevronsRightLeft /></IconButton>}
+        <span className="tnum ml-auto text-xs text-fg-2">{c.value ? tr.money(c.value) : ''}</span>
+        {onCollapse && <IconButton label={tr('Collapse {0}', tr(s.label))} onClick={onCollapse} className="-mr-1.5 size-6 [&_svg]:size-3.5"><ChevronsRightLeft /></IconButton>}
       </header>
       <ul className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
         {c.items.map((card) => <Card key={card.id} card={card} members={members} write={write} line={before === card.id && !still} />)}
         <li aria-hidden className={cx('mx-1 h-0.5 rounded-full', before === 'end' && !still ? 'bg-violet-hi' : 'bg-transparent')} />
-        {!c.items.length && !over && <li className="px-2 py-6 text-center text-xs text-fg-3">No leads</li>}
-        {c.items.length < c.count && <li className="p-1.5"><Button size="sm" variant="ghost" className="w-full" busy={loading} onClick={() => onMore(c.stage)}>Show {num(Math.min(100, c.count - c.items.length))} more of {num(c.count)}</Button></li>}
+        {!c.items.length && !over && <li className="px-2 py-6 text-center text-xs text-fg-3">{tr('No leads')}</li>}
+        {c.items.length < c.count && <li className="p-1.5"><Button size="sm" variant="ghost" className="w-full" busy={loading} onClick={() => onMore(c.stage)}>{tr('Show {0} more of {1}', num(Math.min(100, c.count - c.items.length)), num(c.count))}</Button></li>}
       </ul>
     </section>
   );
 });
 
 const Card = memo(function Card({ card, members, write, line }: { card: PipelineCard; members: Member[]; write: boolean; line: boolean }) {
-  const { setNodeRef, setActivatorNodeRef, listeners, attributes, isDragging } = useDraggable({ id: card.id, disabled: !write });
+  const tr = useTr();
+  const { setNodeRef, setActivatorNodeRef, listeners, attributes, isDragging } = useDraggable({ id: card.id, disabled: !write, attributes: { roleDescription: tr('draggable') } });
   const { onKeyDown, ...pointer } = (listeners ?? {}) as Record<string, (e: unknown) => void>;
   return (
     <li ref={setNodeRef} data-card={card.id} {...pointer} className={cx('relative pb-1.5 before:absolute before:inset-x-1 before:-top-1 before:h-0.5 before:rounded-full', line ? 'before:bg-violet-hi' : 'before:bg-transparent', isDragging && 'opacity-30')}>
-      <CardBody card={card} members={members} handle={write && <button ref={setActivatorNodeRef} type="button" {...attributes} aria-label={`Move ${card.name}`} onKeyDown={onKeyDown} className="-mr-1 -mt-0.5 flex size-6 shrink-0 cursor-grab items-center justify-center rounded text-fg-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"><GripVertical className="size-3.5" /></button>} />
+      <CardBody card={card} members={members} handle={write && <button ref={setActivatorNodeRef} type="button" {...attributes} aria-label={tr('Move {0}', card.name)} onKeyDown={onKeyDown} className="-mr-1 -mt-0.5 flex size-6 shrink-0 cursor-grab items-center justify-center rounded text-fg-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"><GripVertical className="size-3.5" /></button>} />
     </li>
   );
 });
 
 function CardBody({ card: c, members, handle, lifted, children }: { card: PipelineCard; members: Member[]; handle?: React.ReactNode; lifted?: boolean; children?: React.ReactNode }) {
+  const tr = useTr();
   const late = c.next_follow_up && new Date(c.next_follow_up) < new Date();
   const value = c.stage === 'won' ? c.won_value : c.open_value;
   return (
@@ -231,19 +236,17 @@ function CardBody({ card: c, members, handle, lifted, children }: { card: Pipeli
         <Link href={`/leads/${c.id}`} draggable={false} className="min-w-0 flex-1 break-words text-sm font-medium leading-[1.15rem] hover:underline hover:decoration-fg-3 hover:underline-offset-3">{c.name}</Link>
         {handle}
       </div>
-      <p className="mt-0.5 truncate text-xs text-fg-3">{place(c)}</p>
-      <div className="mt-2 flex items-center justify-between gap-2"><span className={cx(c.opportunity_score !== null && '-ml-1.5')}><Score value={c.opportunity_score} confidence={c.score_confidence} /></span>{value > 0 && <span className="tnum text-xs font-medium">{money(value)}</span>}</div>
-      {(c.next_follow_up || c.tags.length > 0 || c.assigned_to || c.is_sample || c.lost_reason) && (
-        <div className="mt-2 flex min-w-0 items-center gap-1.5">
+      <p className="mt-0.5 truncate text-xs text-fg-3">{tr.place(c)}</p>
+      <div className="mt-2 flex items-center justify-between gap-2"><span className={cx(c.opportunity_score !== null && '-ml-1.5')}><Score value={c.opportunity_score} confidence={c.score_confidence} /></span>{value > 0 && <span className="tnum text-xs font-medium">{tr.money(value)}</span>}</div>
+      {(c.next_follow_up || c.tags.length > 0 || c.assigned_to || c.is_sample || c.lost_reason) && (<div className="mt-2 flex min-w-0 items-center gap-1.5">
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-            {c.next_follow_up && <span title={`Next follow-up ${date(c.next_follow_up)}`} className={cx('tnum text-2xs', late ? 'text-bad' : 'text-fg-2')}>{relativeDay(c.next_follow_up)}</span>}
+            {c.next_follow_up && <span title={tr('Next follow-up {0}', tr.date(c.next_follow_up))} className={cx('tnum text-2xs', late ? 'text-bad' : 'text-fg-2')}>{tr.relativeDay(c.next_follow_up)}</span>}
             {c.is_sample && <SampleBadge />}
-            {c.lost_reason && <span className="truncate text-2xs text-fg-3">{c.lost_reason}</span>}
+            {c.lost_reason && <span className="truncate text-2xs text-fg-3">{tr(c.lost_reason)}</span>}
             {c.tags.slice(0, 2).map((t) => <Tag key={t}>{t}</Tag>)}{c.tags.length > 2 && <span className="tnum text-2xs text-fg-3">+{c.tags.length - 2}</span>}
           </span>
           {c.assigned_to && <Avatar name={members.find((m) => m.id === c.assigned_to)?.name} />}
-        </div>
-      )}
+        </div>)}
       {children}
     </div>
   );
@@ -252,6 +255,7 @@ function CardBody({ card: c, members, handle, lifted, children }: { card: Pipeli
 /* ---------- phone ---------- */
 
 function OneStage({ columns, members, write, loading, onMore, onMove, stage, onStage }: Shared & { stage: StageId; onStage: (s: StageId) => void }) {
+  const tr = useTr();
   const at = columns.findIndex((c) => c.stage === stage);
   const c = columns[at] ?? columns[0]!;
   const s = stageById[c.stage];
@@ -259,22 +263,22 @@ function OneStage({ columns, members, write, loading, onMore, onMove, stage, onS
   return (
     <div>
       <div className="mb-3 flex items-center gap-1.5">
-        <IconButton label="Previous stage" disabled={!step[0]} onClick={() => onStage(step[0]!.stage)} className="size-11 border border-line-strong"><ChevronLeft /></IconButton>
+        <IconButton label={tr('Previous stage')} disabled={!step[0]} onClick={() => onStage(step[0]!.stage)} className="size-11 border border-line-strong"><ChevronLeft /></IconButton>
         <span className="relative flex h-11 min-w-0 flex-1 items-center gap-2 rounded-md border border-line-strong bg-slate px-3 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-violet-hi">
-          <span className="size-2 shrink-0 rounded-full" style={{ background: s.color }} aria-hidden /><span className="truncate text-base font-medium">{s.label}</span><span className="tnum text-sm text-fg-3">{num(c.count)}</span><span className="tnum ml-auto text-sm text-fg-2">{c.value ? money(c.value) : ''}</span>
-          <select aria-label="Stage to show" value={c.stage} onChange={(e) => onStage(e.target.value as StageId)} className="absolute inset-0 w-full opacity-0">{STAGES.map((x) => <option key={x.id} value={x.id}>{x.label} ({columns.find((y) => y.stage === x.id)?.count ?? 0})</option>)}</select>
+          <span className="size-2 shrink-0 rounded-full" style={{ background: s.color }} aria-hidden /><span className="truncate text-base font-medium">{tr(s.label)}</span><span className="tnum text-sm text-fg-3">{num(c.count)}</span><span className="tnum ml-auto text-sm text-fg-2">{c.value ? tr.money(c.value) : ''}</span>
+          <select aria-label={tr('Stage to show')} value={c.stage} onChange={(e) => onStage(e.target.value as StageId)} className="absolute inset-0 w-full opacity-0">{STAGES.map((x) => <option key={x.id} value={x.id}>{tr(x.label)} ({columns.find((y) => y.stage === x.id)?.count ?? 0})</option>)}</select>
         </span>
-        <IconButton label="Next stage" disabled={!step[1]} onClick={() => onStage(step[1]!.stage)} className="size-11 border border-line-strong"><ChevronRight /></IconButton>
+        <IconButton label={tr('Next stage')} disabled={!step[1]} onClick={() => onStage(step[1]!.stage)} className="size-11 border border-line-strong"><ChevronRight /></IconButton>
       </div>
-      {!c.items.length && <div className="panel"><Empty title={`No leads in ${s.label}`} /></div>}
+      {!c.items.length && <div className="panel"><Empty title={tr('No leads in {0}', tr(s.label))} /></div>}
       <ul className="flex flex-col gap-2">
         {c.items.map((card) => (
           <li key={card.id}><CardBody card={card} members={members}>
-            {write && <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2 text-xs text-fg-3">Move to<StagePicker className="[&>span]:h-8 [&>span]:px-2.5" stage={card.stage} label={`Move ${card.name} to`} onPick={(to) => to !== card.stage && onMove(card, { stage: to, index: 0 })} /></div>}
+            {write && <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2 text-xs text-fg-3">{tr('Move to')}<StagePicker className="[&>span]:h-8 [&>span]:px-2.5" stage={card.stage} label={tr('Move {0} to', card.name)} onPick={(to) => to !== card.stage && onMove(card, { stage: to, index: 0 })} /></div>}
           </CardBody></li>
         ))}
       </ul>
-      {c.items.length < c.count && <Button className="mt-3 h-11 w-full" busy={loading === c.stage} onClick={() => onMore(c.stage)}>Show more</Button>}
+      {c.items.length < c.count && <Button className="mt-3 h-11 w-full" busy={loading === c.stage} onClick={() => onMore(c.stage)}>{tr('Show more')}</Button>}
     </div>
   );
 }

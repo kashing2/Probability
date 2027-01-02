@@ -140,7 +140,7 @@ try {
   });
   await test('drafts a message that only a person can approve', async () => {
     await tab('Messages');
-    await page.getByLabel('Language').selectOption('ms');
+    await page.getByLabel('Language', { exact: true }).selectOption('ms');
     await button('Write a draft').click();
     await button('Approve').click();
     await page.getByRole('dialog').getByRole('button', { name: /approve/i }).click();
@@ -225,6 +225,19 @@ try {
     eq(await call('GET', 'workspace/export'), 403, 'viewer exports the workspace');
     eq(await call('POST', 'invites', { email: 'x@example.test', role: 'admin' }), 403, 'viewer invites someone');
     await other.close();
+  });
+  await test('switches the interface to Chinese and back, and leaves the business name alone', async () => {
+    await page.goto(`${BASE}/leads/${lead}`);
+    const title = await page.locator('main h1').innerText();
+    await page.getByRole('button', { name: '中文' }).first().click();
+    await page.getByRole('link', { name: '客户资料库' }).first().waitFor();
+    eq(await page.locator('html').getAttribute('lang'), 'zh-Hans', 'page language');
+    await page.reload(); // The choice has to survive a fresh page from the server.
+    await page.getByRole('link', { name: '客户资料库' }).first().waitFor();
+    eq(await page.locator('main h1').innerText(), title, 'business name');
+    await page.getByRole('button', { name: 'English' }).first().click();
+    await page.getByRole('link', { name: 'Lead Database' }).first().waitFor();
+    eq(await page.locator('html').getAttribute('lang'), 'en', 'page language');
   });
   await test('opens every section on a phone without errors or sideways scrolling', async () => {
     await page.setViewportSize({ width: 390, height: 844 });

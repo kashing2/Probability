@@ -1,26 +1,27 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AuthForm } from '@/components/auth-form';
 import { AuthFrame } from '@/components/auth-frame';
 import { signupOpen } from '@/server/auth';
+import { getTr, pageTitle } from '@/server/locale';
 
-export const metadata: Metadata = { title: 'Create workspace' };
+export const generateMetadata = () => pageTitle('Create workspace');
 export const dynamic = 'force-dynamic';
 
 export default async function Page() {
+  const tr = await getTr();
   if (!(await signupOpen()))
     return (
-      <AuthFrame title="Sign-up is closed" note="Ask an administrator of your workspace for an invitation link.">
-        <Link href="/login" className="text-sm text-violet-soft hover:underline">Go to sign in</Link>
+      <AuthFrame title={tr('Sign-up is closed')} note={tr('Ask an administrator of your workspace for an invitation link.')}>
+        <Link href="/login" className="text-sm text-violet-soft hover:underline">{tr('Go to sign in')}</Link>
       </AuthFrame>
     );
   return (
-    <AuthFrame title="Create your workspace" note={<>Already have one? <Link href="/login" className="text-violet-soft hover:underline">Sign in</Link></>}>
-      <AuthForm action="/api/auth/signup" submit="Create workspace" fields={[
-        { name: 'organisation', label: 'Company name', autoComplete: 'organization' },
-        { name: 'name', label: 'Your name', autoComplete: 'name' },
-        { name: 'email', label: 'Email', type: 'email', autoComplete: 'email' },
-        { name: 'password', label: 'Password', type: 'password', autoComplete: 'new-password', hint: 'At least 10 characters.' }
+    <AuthFrame title={tr('Create your workspace')} note={<>{tr('Already have one?')}{' '}<Link href="/login" className="text-violet-soft hover:underline">{tr('Sign in')}</Link></>}>
+      <AuthForm action="/api/auth/signup" submit={tr('Create workspace')} fields={[
+        { name: 'organisation', label: tr('Company name'), autoComplete: 'organization' },
+        { name: 'name', label: tr('Your name'), autoComplete: 'name' },
+        { name: 'email', label: tr('Email'), type: 'email', autoComplete: 'email' },
+        { name: 'password', label: tr('Password'), type: 'password', autoComplete: 'new-password', hint: tr('At least 10 characters.') }
       ]} />
     </AuthFrame>
   );

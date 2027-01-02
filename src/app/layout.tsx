@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from 'next';
 import { GeistMono } from 'geist/font/mono';
 import { GeistSans } from 'geist/font/sans';
+import { LocaleProvider } from '@/components/i18n';
+import { HTML_LANG } from '@/lib/i18n';
+import { getLocale } from '@/server/locale';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -11,10 +14,11 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { themeColor: '#050506', width: 'device-width', initialScale: 1 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const locale = await getLocale();
   return (
-    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
-      <body>{children}</body>
+    <html lang={HTML_LANG[locale]} className={`${GeistSans.variable} ${GeistMono.variable}`}>
+      <body><LocaleProvider locale={locale}>{children}</LocaleProvider></body>
     </html>
   );
 }

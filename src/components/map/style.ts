@@ -19,9 +19,9 @@ export function readFonts(): Fonts {
 const zoom = (...stops: number[]): ExpressionSpecification => ['interpolate', ['exponential', 1.5], ['zoom'], ...stops] as unknown as ExpressionSpecification;
 const linear = (...stops: (number | string)[]): ExpressionSpecification => ['interpolate', ['linear'], ['zoom'], ...stops] as unknown as ExpressionSpecification;
 
-const SEAS: [string, number, number][] = [['South China Sea', 107.6, 5.2], ['Strait of Malacca', 99.55, 3.75], ['Sulu Sea', 119.2, 7.6]];
+export const SEAS: [string, number, number][] = [['South China Sea', 107.6, 5.2], ['Strait of Malacca', 99.55, 3.75], ['Sulu Sea', 119.2, 7.6]];
 
-export function baseStyle(origin: string, version: number, f: Fonts): StyleSpecification {
+export function baseStyle(origin: string, version: number, f: Fonts, label: ExpressionSpecification = ['get', 'name']): StyleSpecification {
   const line = (id: string, filter: ExpressionSpecification, color: string, width: ExpressionSpecification, o: { source?: string; minzoom?: number; opacity?: ExpressionSpecification; dash?: number[]; blur?: number } = {}): LayerSpecification => ({
     id, type: 'line', source: 'base', 'source-layer': o.source ?? 'roads', filter, minzoom: o.minzoom ?? 0, layout: { 'line-join': 'round', 'line-cap': o.dash ? 'butt' : 'round' },
     paint: { 'line-color': color, 'line-width': width, ...(o.opacity ? { 'line-opacity': o.opacity } : {}), ...(o.dash ? { 'line-dasharray': o.dash } : {}), ...(o.blur ? { 'line-blur': o.blur } : {}) }
@@ -54,7 +54,7 @@ export function baseStyle(origin: string, version: number, f: Fonts): StyleSpeci
       { id: 'edge', type: 'line', source: 'edge', maxzoom: 7, paint: { 'line-color': C.sea, 'line-width': zoom(4, 90, 7, 300), 'line-blur': zoom(4, 60, 7, 180), 'line-opacity': linear(6.4, 1, 7, 0) } },
       {
         id: 'sea-names', type: 'symbol', source: 'seas', maxzoom: 9,
-        layout: { 'text-field': ['get', 'name'], 'text-font': f.italic, 'text-size': linear(4, 11, 8, 16), 'text-letter-spacing': 0.16, 'text-max-width': 7, 'text-line-height': 1.5 }, paint: { 'text-color': C.seaName }
+        layout: { 'text-field': label, 'text-font': f.italic, 'text-size': linear(4, 11, 8, 16), 'text-letter-spacing': 0.16, 'text-max-width': 7, 'text-line-height': 1.5 }, paint: { 'text-color': C.seaName }
       },
       {
         id: 'road-names', type: 'symbol', source: 'base', 'source-layer': 'roads', minzoom: 13, filter: ['has', 'name'],
@@ -72,7 +72,7 @@ export function baseStyle(origin: string, version: number, f: Fonts): StyleSpeci
 
 // Kuala Lumpur and Putrajaya are cities as well as territories, so they are labelled once, as towns.
 /** Place names sit above the density of open listings and below markers. Only for our own basemap: others bring theirs. */
-export function labelLayers(f: Fonts): LayerSpecification[] {
+export function labelLayers(f: Fonts, label: ExpressionSpecification = ['get', 'name']): LayerSpecification[] {
   const halo = { 'text-halo-color': C.halo, 'text-halo-width': 1.5, 'text-halo-blur': 0.3 };
   const kinds = (...k: string[]): ExpressionSpecification => ['in', ['get', 'kind'], ['literal', k]];
   const rank: ExpressionSpecification = ['-', 0, ['get', 'rank']];
@@ -80,16 +80,16 @@ export function labelLayers(f: Fonts): LayerSpecification[] {
   return [
     {
       id: 'areas', type: 'symbol', source: 'base', 'source-layer': 'labels', minzoom: 11, filter: ['all', kinds('area'), shown],
-      layout: { 'text-field': ['get', 'name'], 'text-font': f.regular, 'text-size': linear(11, 10, 16, 13), 'text-max-width': 7, 'symbol-sort-key': rank, 'text-padding': 8 }, paint: { 'text-color': C.area, ...halo }
+      layout: { 'text-field': label, 'text-font': f.regular, 'text-size': linear(11, 10, 16, 13), 'text-max-width': 7, 'symbol-sort-key': rank, 'text-padding': 8 }, paint: { 'text-color': C.area, ...halo }
     },
     {
       id: 'districts', type: 'symbol', source: 'base', 'source-layer': 'labels', minzoom: 8.6, maxzoom: 11, filter: kinds('district'),
-      layout: { 'text-field': ['get', 'name'], 'text-font': f.italic, 'text-size': linear(8, 10, 11, 13), 'text-letter-spacing': 0.1, 'text-max-width': 7, 'symbol-sort-key': rank, 'text-padding': 10 }, paint: { 'text-color': '#666673', ...halo }
+      layout: { 'text-field': label, 'text-font': f.italic, 'text-size': linear(8, 10, 11, 13), 'text-letter-spacing': 0.1, 'text-max-width': 7, 'symbol-sort-key': rank, 'text-padding': 10 }, paint: { 'text-color': '#666673', ...halo }
     },
     {
       id: 'towns', type: 'symbol', source: 'base', 'source-layer': 'labels', maxzoom: 15.5, filter: ['all', kinds('town'), shown],
       layout: {
-        'text-field': ['get', 'name'], 'text-font': f.medium, 'symbol-sort-key': rank, 'text-max-width': 8, 'text-padding': 5,
+        'text-field': label, 'text-font': f.medium, 'symbol-sort-key': rank, 'text-max-width': 8, 'text-padding': 5,
         'text-size': ['interpolate', ['linear'], ['zoom'], 5, ['case', ['>', ['get', 'rank'], 6000], 12.5, 10.5], 9, ['case', ['>', ['get', 'rank'], 6000], 16, ['>', ['get', 'rank'], 800], 12.5, 11], 13, ['case', ['>', ['get', 'rank'], 6000], 20, ['>', ['get', 'rank'], 800], 15, 12]],
         'icon-image': ['step', ['zoom'], 'town-dot', 9.5, ''], // Beside its dot when small. Later centred, or moved clear of a cluster that covers the centre.
         'text-variable-anchor-offset': ['step', ['zoom'], ['literal', ['left', [0.55, 0], 'right', [-0.55, 0], 'bottom', [0, -0.5], 'top', [0, 0.5]]], 9.5, ['literal', ['center', [0, 0], 'top', [0, 1.5], 'bottom', [0, -1.5], 'left', [1.7, 0], 'right', [-1.7, 0]]]],
@@ -99,12 +99,12 @@ export function labelLayers(f: Fonts): LayerSpecification[] {
     },
     {
       id: 'states', type: 'symbol', source: 'base', 'source-layer': 'labels', maxzoom: 8.6, filter: ['all', kinds('state'), ['!', ['in', ['get', 'name'], ['literal', ['Kuala Lumpur', 'Putrajaya']]]]],
-      layout: { 'text-field': ['get', 'name'], 'text-font': f.regular, 'text-size': linear(4, 9.5, 8, 17), 'text-letter-spacing': 0.18, 'text-max-width': 6, 'text-variable-anchor-offset': ['center', [0, 0], 'top', [0, 2], 'bottom', [0, -2]], 'symbol-sort-key': rank, 'text-padding': 3 },
+      layout: { 'text-field': label, 'text-font': f.regular, 'text-size': linear(4, 9.5, 8, 17), 'text-letter-spacing': 0.18, 'text-max-width': 6, 'text-variable-anchor-offset': ['center', [0, 0], 'top', [0, 2], 'bottom', [0, -2]], 'symbol-sort-key': rank, 'text-padding': 3 },
       paint: { 'text-color': C.stateName, 'text-opacity': linear(7.6, 1, 8.6, 0), ...halo }
     },
     {
       id: 'countries', type: 'symbol', source: 'base', 'source-layer': 'labels', maxzoom: 9, filter: kinds('country'),
-      layout: { 'text-field': ['get', 'name'], 'text-font': f.regular, 'text-size': linear(4, 10, 8, 14), 'text-letter-spacing': 0.18 }, paint: { 'text-color': C.abroadName, ...halo }
+      layout: { 'text-field': label, 'text-font': f.regular, 'text-size': linear(4, 10, 8, 14), 'text-letter-spacing': 0.18 }, paint: { 'text-color': C.abroadName, ...halo }
     }
   ];
 }

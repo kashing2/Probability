@@ -19,12 +19,14 @@ import { Option } from './pickers';
 import { Popover } from './popover';
 import { useStageMove } from './stage-select';
 import { ViewsMenu } from './views-menu';
+import { useTr } from '../i18n';
 
 const PAGE = 100;
 const EXTRA = ['sort', 'dir', 'page', 'add', 'duplicates'] as const;
 type List = { items: Business[]; total: number };
 
 export function LeadsView() {
+  const tr = useTr();
   const { can } = useViewer();
   const [params, setParams] = useUrlFilters(EXTRA);
   const { page: pageParam, add, duplicates, ...view } = params;
@@ -56,7 +58,7 @@ export function LeadsView() {
         if ('tags' in body) void refresh();
         return true;
       } catch (e) {
-        toast(errorText(e), { tone: 'error' });
+        toast(tr(errorText(e)), { tone: 'error' });
         void put(b.id, b);
         return false;
       }
@@ -67,45 +69,39 @@ export function LeadsView() {
     try {
       const r = await api<List>(`/api/businesses${qs({ ...view, sort, limit: 500 })}`);
       setSelected(new Set(r.items.map((b) => b.id)));
-    } catch (e) { toast(errorText(e), { tone: 'error' }); }
+    } catch (e) { toast(tr(errorText(e)), { tone: 'error' }); }
   };
   const total = data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE));
   const filtered = FILTER_KEYS.some((k) => view[k]);
   const goto = (n: number) => { setParams({ ...params, page: n > 1 ? String(n) : '' }); document.getElementById('leads-top')?.scrollIntoView({ block: 'nearest' }); };
-  const pager = total > 0 && (
-    <footer className="flex h-10 shrink-0 items-center justify-between gap-3 border-t border-line px-3 text-xs text-fg-3">
-      <span className="tnum">{num((page - 1) * PAGE + 1)} to {num(Math.min(page * PAGE, total))} of {num(total)}</span>
-      {pages > 1 && <span className="flex items-center gap-1"><Button size="sm" variant="ghost" disabled={page <= 1} onClick={() => goto(page - 1)}>Previous</Button><span className="tnum">{page} / {pages}</span><Button size="sm" variant="ghost" disabled={page >= pages} onClick={() => goto(page + 1)}>Next</Button></span>}
-    </footer>
-  );
-  const empty = data && !total && (filtered ? <Empty title="No lead matches these filters" action={<Button onClick={() => change({})}>Clear filters</Button>}>Try fewer filters or a shorter search.</Empty> : (
-    <Empty title="No leads yet" action={can('leads.write') && <Button variant="primary" onClick={() => setParams({ ...params, add: '1' })}>Add leads</Button>}>Import a spreadsheet, enter a business yourself, or save results from Discover.</Empty>
-  ));
+  const pager = total > 0 && (<footer className="flex h-10 shrink-0 items-center justify-between gap-3 border-t border-line px-3 text-xs text-fg-3">
+      <span className="tnum">{tr('{0} to {1} of {2}', num((page - 1) * PAGE + 1), num(Math.min(page * PAGE, total)), num(total))}</span>
+      {pages > 1 && <span className="flex items-center gap-1"><Button size="sm" variant="ghost" disabled={page <= 1} onClick={() => goto(page - 1)}>{tr('Previous')}</Button><span className="tnum">{page} / {pages}</span><Button size="sm" variant="ghost" disabled={page >= pages} onClick={() => goto(page + 1)}>{tr('Next')}</Button></span>}
+    </footer>);
+  const empty = data && !total && (filtered ? <Empty title={tr('No lead matches these filters')} action={<Button onClick={() => change({})}>{tr('Clear filters')}</Button>}>{tr('Try fewer filters or a shorter search.')}</Empty> : (<Empty title={tr('No leads yet')} action={can('leads.write') && <Button variant="primary" onClick={() => setParams({ ...params, add: '1' })}>{tr('Add leads')}</Button>}>{tr('Import a spreadsheet, enter a business yourself, or save results from Discover.')}</Empty>));
   const shell = 'panel flex min-w-0 flex-col overflow-hidden';
   return (
     <div id="leads-top">
-      <PageHeader title="Lead Database" description={data ? `${num(total)} ${total === 1 ? 'lead' : 'leads'}${filtered ? ` match${total === 1 ? 'es' : ''} your filters` : ''}` : 'Loading your leads'}
+      <PageHeader title={tr('Lead Database')} description={data ? tr(filtered ? (total === 1 ? '{0} lead matches your filters' : '{0} leads match your filters') : total === 1 ? '{0} lead' : '{0} leads', num(total)) : tr('Loading your leads')}
         actions={
           <>
-            {!!dups?.total && <Button onClick={() => setParams({ ...params, duplicates: '1' })}><Copy className="size-3.5" />{num(dups.total)} possible {dups.total === 1 ? 'duplicate' : 'duplicates'}</Button>}
+            {!!dups?.total && <Button onClick={() => setParams({ ...params, duplicates: '1' })}><Copy className="size-3.5" />{tr('{0} possible {1}', num(dups.total), dups.total === 1 ? 'duplicate' : 'duplicates')}</Button>}
             {can('leads.export') && total > 0 && <ExportButton query={view} />}
-            {can('leads.write') && <Button variant="primary" onClick={() => setParams({ ...params, add: '1' })}><Plus className="size-3.5" />Add leads</Button>}
+            {can('leads.write') && <Button variant="primary" onClick={() => setParams({ ...params, add: '1' })}><Plus className="size-3.5" />{tr('Add leads')}</Button>}
           </>
         } />
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <SearchBox className="w-64 max-md:w-full" placeholder="Search name, city, phone or domain" value={view.q ?? ''} onChange={(q) => change({ ...view, q })} />
+        <SearchBox className="w-64 max-md:w-full" placeholder={tr('Search name, city, phone or domain')} value={view.q ?? ''} onChange={(q) => change({ ...view, q })} />
         <FilterBar filters={view} onChange={change} />
         <span className="ml-auto flex gap-2"><ViewsMenu filters={view} onOpen={change} />{wide && <ColumnChooser value={columns} onChange={setColumns} />}</span>
       </div>
-      {error && <div className="mb-3"><ErrorNote onRetry={() => mutate()}>{error.message}</ErrorNote></div>}
-      {isLoading && !data ? <div className={`${shell} gap-px p-3`} aria-label="Loading">{Array.from({ length: 12 }, (_, i) => <Skeleton key={i} className="my-1 h-6" />)}</div> : (
-        <div className={shell} style={wide ? { maxHeight: selected.size ? 'calc(100dvh - 15.75rem)' : 'calc(100dvh - 11.5rem)' } : undefined}>
+      {error && <div className="mb-3"><ErrorNote onRetry={() => mutate()}>{tr(error.message)}</ErrorNote></div>}
+      {isLoading && !data ? <div className={`${shell} gap-px p-3`} aria-label={tr('Loading')}>{Array.from({ length: 12 }, (_, i) => <Skeleton key={i} className="my-1 h-6" />)}</div> : (<div className={shell} style={wide ? { maxHeight: selected.size ? 'calc(100dvh - 15.75rem)' : 'calc(100dvh - 11.5rem)' } : undefined}>
           {empty || (data && (wide ? <LeadsTable items={data.items} columns={columns} sort={sort} dir={view.dir as 'asc' | 'desc' | undefined} loading={isValidating && isLoading} selected={selected} onSelect={setSelected} actions={actions}
             onSort={(s, d) => setParams({ ...view, sort: s === 'score' && !d ? '' : s, dir: d ?? '' })} /> : <LeadsList items={data.items} actions={actions} />))}
           {pager}
-        </div>
-      )}
+        </div>)}
       {selected.size > 0 && wide && can('leads.write') && <BulkBar ids={[...selected]} members={members} total={total} onSelectAll={selectAll} onClear={() => setSelected(new Set())} onDone={() => setSelected(new Set())} />}
       {add && !form && <AddChooser canImport={can('leads.import')} onClose={() => close('add')} onOne={() => setForm('one')} onImport={() => setForm('import')} />}
       {form === 'one' && <AddLeadDialog onClose={() => { setForm(null); close('add'); }} onDuplicates={() => setParams({ ...view, duplicates: '1' })} />}
@@ -117,36 +113,36 @@ export function LeadsView() {
 }
 
 function ColumnChooser({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const tr = useTr();
   const ref = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
   return (
     <>
-      <span ref={ref} className="inline-flex"><Button onClick={() => setOpen(!open)} aria-expanded={open}><Columns3 className="size-3.5" />Columns</Button></span>
-      {open && (
-        <Popover anchor={ref} onClose={() => setOpen(false)} label="Columns" align="end" className="w-56">
-          <div className="overflow-y-auto p-1">{COLUMNS.map((c) => <Option key={c.id} checked={value.includes(c.id)} onClick={() => onChange(value.includes(c.id) ? value.filter((v) => v !== c.id) : [...value, c.id])}>{c.label}</Option>)}</div>
-          <button type="button" onClick={() => onChange(DEFAULT_COLUMNS)} className="h-9 w-full border-t border-line px-3 text-left text-xs text-fg-3 hover:text-fg">Use the standard columns</button>
-        </Popover>
-      )}
+      <span ref={ref} className="inline-flex"><Button onClick={() => setOpen(!open)} aria-expanded={open}><Columns3 className="size-3.5" />{tr('Columns')}</Button></span>
+      {open && (<Popover anchor={ref} onClose={() => setOpen(false)} label={tr('Columns')} align="end" className="w-56">
+          <div className="overflow-y-auto p-1">{COLUMNS.map((c) => <Option key={c.id} checked={value.includes(c.id)} onClick={() => onChange(value.includes(c.id) ? value.filter((v) => v !== c.id) : [...value, c.id])}>{tr(c.label)}</Option>)}</div>
+          <button type="button" onClick={() => onChange(DEFAULT_COLUMNS)} className="h-9 w-full border-t border-line px-3 text-left text-xs text-fg-3 hover:text-fg">{tr('Use the standard columns')}</button>
+        </Popover>)}
     </>
   );
 }
 
 function ExportButton({ query }: { query: Filters }) {
+  const tr = useTr();
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const run = async () => {
     setBusy(true);
     try {
       const res = await fetch(`/api/businesses/export${qs(query)}`);
-      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? 'The export failed.');
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? tr('The export failed.'));
       const url = URL.createObjectURL(await res.blob());
       Object.assign(document.createElement('a'), { href: url, download: `kode-scout-leads-${klDay()}.csv` }).click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
       const [rows, omitted] = ['x-rows', 'x-omitted'].map((h) => Number(res.headers.get(h)));
-      toast(`${num(rows!)} ${rows === 1 ? 'lead' : 'leads'} exported.${omitted ? ` ${num(omitted)} left out, because Google Places data may not be exported.` : ''}${res.headers.get('x-truncated') === 'true' ? ' The file stops at 50,000 rows. Narrow the filters to get the rest.' : ''}`);
-    } catch (e) { toast(errorText(e), { tone: 'error' }); }
+      toast(tr('{0} {1} exported.{2}{3}', num(rows!), rows === 1 ? 'lead' : 'leads', omitted ? tr(' {0} left out, because Google Places data may not be exported.', num(omitted)) : '', res.headers.get('x-truncated') === 'true' ? tr(' The file stops at 50,000 rows. Narrow the filters to get the rest.') : ''));
+    } catch (e) { toast(tr(errorText(e)), { tone: 'error' }); }
     setBusy(false);
   };
-  return <Button busy={busy} onClick={run}><Download className="size-3.5" />Export</Button>;
+  return <Button busy={busy} onClick={run}><Download className="size-3.5" />{tr('Export')}</Button>;
 }

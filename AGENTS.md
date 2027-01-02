@@ -37,6 +37,7 @@ Read this first, then `RESUME.md` for the current state and `TASKS.md` for what 
 - Client: `useApi(path)` to read, `api(path, { body })` to write, `useToast()` to report, `useViewer().can(permission)` to hide what would be refused.
 - UI: use `src/components/ui` and `src/components/lead.tsx`. Dark only. Colours come from the tokens in `globals.css`. Purple means "primary action or current place", nothing else; status colours are for status.
 - Interface text: plain, sentence case, no exclamation marks, no em dashes, no uppercase eyebrow labels. Buttons say what happens. Errors say what to do.
+- The interface is in English and Chinese. Wrap every interface text in `tr('English text {0}', value)`: `useTr()` in the browser, `await getTr()` on the server. Add the Chinese to `src/lib/i18n/zh.ts`; a test fails when it is missing. Never pass text a person typed (names, titles, notes) through `tr`.
 - Pages need loading, empty and error states, must work at 390 px wide, and must be usable by keyboard.
 - Comments explain why, not what. Match the surrounding formatting (Prettier, 120 columns; dense JSX lines are fine).
 - Tests: add a test when a mistake would mislead a user, leak data or send something. Prefer one test of real behaviour over many of shape.

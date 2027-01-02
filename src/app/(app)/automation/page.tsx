@@ -1,7 +1,7 @@
-import type { Metadata } from 'next';
 import { Automation } from '@/components/automation/automation';
+import { pageTitle } from '@/server/locale';
 
-export const metadata: Metadata = { title: 'Automation' };
+export const generateMetadata = () => pageTitle('Automation');
 export default function Page() {
   return <Automation />;
 }

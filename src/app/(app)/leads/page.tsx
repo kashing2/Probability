@@ -1,8 +1,8 @@
-import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { LeadsView } from '@/components/crm/leads-view';
+import { pageTitle } from '@/server/locale';
 
-export const metadata: Metadata = { title: 'Lead Database' };
+export const generateMetadata = () => pageTitle('Lead Database');
 export default function Page() {
   return <Suspense><LeadsView /></Suspense>;
 }

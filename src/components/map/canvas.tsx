@@ -1,13 +1,16 @@
 'use client';
 import {
   AttributionControl, GeolocateControl, Map as GLMap, NavigationControl, ScaleControl, setWorkerUrl,
-  type GeoJSONSource, type LngLatBoundsLike, type MapGeoJSONFeature, type StyleSpecification, type VectorTileSource
+  type ExpressionSpecification, type GeoJSONSource, type LngLatBoundsLike, type MapGeoJSONFeature, type StyleSpecification, type VectorTileSource
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type * as GeoJSON from 'geojson';
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { ATTRIBUTION, HOME_BOUNDS, MAX_BOUNDS, type Bbox, type LngLat } from '@/lib/geo';
-import { areaLayers, baseStyle, CLUSTER_PROPERTIES, drawIcon, labelLayers, leadLayers, listingLayers, readFonts, routeLayers } from './style';
+import { STATE_NAMES } from '@/lib/format';
+import { PLACES_ZH } from '@/lib/i18n/places';
+import { useTr, type RichTr } from '../i18n';
+import { areaLayers, baseStyle, CLUSTER_PROPERTIES, drawIcon, labelLayers, leadLayers, listingLayers, readFonts, routeLayers, SEAS } from './style';
 
 // Bundled with the app and served from this origin, as the content security policy requires.
 setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).href);
@@ -46,6 +49,9 @@ interface Props {
   onError: (message: string) => void;
 }
 
+/** Chinese names where there is a common one. Everything else keeps the name on the signposts. */
+const placeLabel = (tr: RichTr): ExpressionSpecification => (tr.locale === 'en' ? ['get', 'name'] : ['match', ['get', 'name'], ...[...new Set([...Object.keys(PLACES_ZH), ...Object.values(STATE_NAMES), ...SEAS.map((x) => x[0])])].flatMap((n) => [n, tr(n)]), ['get', 'name']] as unknown as ExpressionSpecification);
+
 const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 const boundsOf = (m: GLMap): Bbox => { const b = m.getBounds(); return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]; };
 const rectangle = (a: { lng: number; lat: number }, b: { lng: number; lat: number }): Bbox => [Math.min(a.lng, b.lng), Math.min(a.lat, b.lat), Math.max(a.lng, b.lng), Math.max(a.lat, b.lat)];
@@ -69,6 +75,7 @@ export default function MapCanvas({ ref, ...p }: Props) {
   const ready = useRef(false);
   const tileUrl = useRef('');
   const drawn = useRef(false);
+  const tr = useTr();
   const live = useRef(p);
   useEffect(() => { live.current = p; });
 
@@ -109,7 +116,11 @@ export default function MapCanvas({ ref, ...p }: Props) {
       m = new GLMap({
         container: box.current!, attributionControl: false, minZoom: 4.2, maxZoom: 18.5, maxBounds: MAX_BOUNDS as LngLatBoundsLike, dragRotate: false, pitchWithRotate: false, fadeDuration: 150,
         ...(initial ? { center: [initial.lng, initial.lat] as LngLat, zoom: initial.zoom } : { bounds: (box.current!.clientWidth < 640 ? NARROW_BOUNDS : HOME_BOUNDS) as LngLatBoundsLike, fitBoundsOptions: { padding: 24 } }),
-        ...(styleUrl ? {} : { style: baseStyle(location.origin, version, fonts) }),
+        ...(styleUrl ? {} : { style: baseStyle(location.origin, version, fonts, placeLabel(tr)) }),
+        locale: {
+          'Map.Title': tr('Map'), 'NavigationControl.ZoomIn': tr('Zoom in'), 'NavigationControl.ZoomOut': tr('Zoom out'), 'GeolocateControl.FindMyLocation': tr('Find my location'),
+          'GeolocateControl.LocationNotAvailable': tr('Location not available'), 'AttributionControl.ToggleAttribution': tr('Toggle attribution')
+        },
         localIdeographFontFamily: "'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif"
       });
     } catch {
@@ -136,7 +147,7 @@ export default function MapCanvas({ ref, ...p }: Props) {
       m.addSource('places', { type: 'vector', tiles: [tileUrl.current], minzoom: 0, maxzoom: 15, promoteId: 'id' });
       m.addSource('leads', { type: 'geojson', data: empty, cluster: true, clusterRadius: 42, clusterMaxZoom: 13, clusterProperties: CLUSTER_PROPERTIES, promoteId: 'id' });
       for (const id of ['area', 'route', 'focus']) m.addSource(id, { type: 'geojson', data: empty });
-      for (const l of [...s.below, ...(styleUrl ? [] : labelLayers(fonts)), ...s.above, ...areaLayers, ...routeLayers(fonts).slice(0, 2), ...leadLayers(fonts), ...routeLayers(fonts).slice(2)]) m.addLayer(l);
+      for (const l of [...s.below, ...(styleUrl ? [] : labelLayers(fonts, placeLabel(tr))), ...s.above, ...areaLayers, ...routeLayers(fonts).slice(0, 2), ...leadLayers(fonts), ...routeLayers(fonts).slice(2)]) m.addLayer(l);
       ready.current = true;
       Object.values(sync.current).forEach((f) => f());
     });
@@ -183,7 +194,7 @@ export default function MapCanvas({ ref, ...p }: Props) {
       map.current = null;
       m.remove();
     };
-  }, []);
+  }, [tr]);
 
   useEffect(() => { if (ready.current) sync.current.leads(); }, [p.leads, p.showLeads]);
   useEffect(() => { if (ready.current) sync.current.listings(); }, [p.showListings, p.listingQuery, p.version]);

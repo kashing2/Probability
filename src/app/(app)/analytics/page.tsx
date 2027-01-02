@@ -1,8 +1,8 @@
-import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { AnalyticsView } from '@/components/analytics/view';
+import { pageTitle } from '@/server/locale';
 
-export const metadata: Metadata = { title: 'Analytics' };
+export const generateMetadata = () => pageTitle('Analytics');
 export default function Page() {
   return <Suspense><AnalyticsView /></Suspense>;
 }

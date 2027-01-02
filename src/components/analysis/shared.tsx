@@ -3,6 +3,7 @@ import type { AnalysisScores, Area, Detected, Finding, WebsiteCheck } from '@/li
 import { WEBSITE_STATUS, type WebsiteStatus } from '@/lib/stages';
 import type { SiteMetrics } from '@/server/analyzer/types';
 import { Badge, cx, Spinner } from '../ui';
+import { useTr } from '../i18n';
 
 export interface Job { id: string; status: 'queued' | 'running'; progress: { message?: string; done?: number; total?: number } }
 export interface AnalysisSummary {
@@ -49,18 +50,20 @@ export const hostLabel = (u: string) => {
 
 /** Result of one test. "unknown" after a test means it could not be judged, which differs from never having been checked. */
 export function ResultBadge({ a }: { a: Pick<AnalysisSummary, 'status' | 'site_status'> }) {
-  if (a.status === 'failed') return <Badge color="var(--color-bad)">Test failed</Badge>;
-  if (isActive(a)) return <Badge>{a.status === 'queued' ? 'Waiting' : 'Running'}</Badge>;
+  const tr = useTr();
+  if (a.status === 'failed') return <Badge color="var(--color-bad)">{tr('Test failed')}</Badge>;
+  if (isActive(a)) return <Badge>{a.status === 'queued' ? tr('Waiting') : tr('Running')}</Badge>;
   const s = a.site_status ?? 'unknown';
-  return <Badge color={WEBSITE_STATUS[s].color}>{s === 'unknown' ? 'Could not be tested' : s === 'verified' ? 'Tested' : WEBSITE_STATUS[s].label}</Badge>;
+  return <Badge color={WEBSITE_STATUS[s].color}>{s === 'unknown' ? tr('Could not be tested') : s === 'verified' ? tr('Tested') : tr(WEBSITE_STATUS[s].label)}</Badge>;
 }
 
 export function Progress({ job, className }: { job: Job | null; className?: string }) {
+  const tr = useTr();
   const p = job?.progress;
   const share = p?.total ? Math.max(0.04, (p.done ?? 0) / p.total) : 0.04;
   return (
     <div className={cx('min-w-0', className)} role="status">
-      <p className="flex items-center gap-2 text-xs text-fg-2"><Spinner className="size-3" /><span className="truncate">{job?.status === 'running' ? (p?.message ?? 'Starting') : 'Waiting for the background worker'}</span></p>
+      <p className="flex items-center gap-2 text-xs text-fg-2"><Spinner className="size-3" /><span className="truncate">{job?.status === 'running' ? (tr(p?.message) || tr('Starting')) : tr('Waiting for the background worker')}</span></p>
       <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-steel"><div className="h-full rounded-full bg-violet transition-[width] duration-500" style={{ width: `${share * 100}%` }} /></div>
     </div>
   );

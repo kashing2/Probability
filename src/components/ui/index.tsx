@@ -5,6 +5,7 @@ import {
   createContext, useCallback, useContext, useEffect, useId, useRef, useState,
   type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes
 } from 'react';
+import { useTr } from '../i18n';
 
 export const cx = clsx;
 
@@ -73,12 +74,10 @@ export function Field({ label, hint, error, children, className }: { label: stri
 /* ---------- display ---------- */
 export const Panel = ({ title, action, children, className, bodyClass }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; bodyClass?: string }) => (
   <section className={cx('panel min-w-0', className)}>
-    {(title || action) && (
-      <header className="flex min-h-11 items-center justify-between gap-3 border-b border-line px-4 py-2">
+    {(title || action) && (<header className="flex min-h-11 items-center justify-between gap-3 border-b border-line px-4 py-2">
         <h2 className="min-w-0 truncate text-sm">{title}</h2>
         {action}
-      </header>
-    )}
+      </header>)}
     <div className={bodyClass ?? 'p-4'}>{children}</div>
   </section>
 );
@@ -97,12 +96,15 @@ export const Empty = ({ title, children, action }: { title: string; children?: R
   </div>
 );
 export const Skeleton = ({ className }: { className?: string }) => <div className={cx('skeleton', className)} aria-hidden />;
-export const ErrorNote = ({ children, onRetry }: { children: ReactNode; onRetry?: () => void }) => (
+export const ErrorNote = ({ children, onRetry }: { children: ReactNode; onRetry?: () => void }) => {
+  const tr = useTr();
+  return (
   <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#5c2226] bg-[#1f0f11] px-3 py-2 text-sm text-[#ffb3b5]">
     <span>{children}</span>
-    {onRetry && <Button size="sm" onClick={onRetry}>Try again</Button>}
+    {onRetry && <Button size="sm" onClick={onRetry}>{tr('Try again')}</Button>}
   </div>
 );
+};
 export function PageHeader({ title, description, actions }: { title: ReactNode; description?: ReactNode; actions?: ReactNode }) {
   return (
     <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
@@ -144,6 +146,7 @@ export function Segmented<T extends string>({ value, onChange, items, label }: {
 
 /* ---------- overlays, built on <dialog> for focus trapping and Escape ---------- */
 export function Dialog({ open, onClose, title, children, footer, size = 'md', side }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; size?: 'sm' | 'md' | 'lg'; /** Slide in from the right instead of centring. */ side?: boolean }) {
+  const tr = useTr();
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => {
@@ -164,7 +167,7 @@ export function Dialog({ open, onClose, title, children, footer, size = 'md', si
       <div className={cx('flex flex-col', side ? 'h-dvh' : 'max-h-[88dvh]')}>
         <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
           <h2 id={id} className="min-w-0 truncate text-base">{title}</h2>
-          <IconButton label="Close" onClick={onClose}><X /></IconButton>
+          <IconButton label={tr('Close')} onClick={onClose}><X /></IconButton>
         </header>
         <div data-dialog-body className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
         {footer && <footer className="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3">{footer}</footer>}
@@ -188,11 +191,9 @@ export function Menu({ trigger, children, align = 'end', label }: { trigger: Rea
   return (
     <div ref={ref} className="relative">
       <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen((o) => !o)}>{trigger}</button>
-      {open && (
-        <div role="menu" className={cx('absolute top-full z-40 mt-1 max-h-80 min-w-48 overflow-y-auto rounded-lg border border-line-strong bg-graphite p-1 shadow-2xl shadow-black', align === 'end' ? 'right-0' : 'left-0')}>
+      {open && (<div role="menu" className={cx('absolute top-full z-40 mt-1 max-h-80 min-w-48 overflow-y-auto rounded-lg border border-line-strong bg-graphite p-1 shadow-2xl shadow-black', align === 'end' ? 'right-0' : 'left-0')}>
           {children(() => setOpen(false))}
-        </div>
-      )}
+        </div>)}
     </div>
   );
 }

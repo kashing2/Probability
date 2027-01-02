@@ -1,7 +1,7 @@
-import type { Metadata } from 'next';
 import { Overview } from '@/components/overview/overview';
+import { pageTitle } from '@/server/locale';
 
-export const metadata: Metadata = { title: 'Overview' };
+export const generateMetadata = () => pageTitle('Overview');
 export default function Page() {
   return <Overview />;
 }

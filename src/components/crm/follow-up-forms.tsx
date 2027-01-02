@@ -7,6 +7,7 @@ import { useViewer } from '../shell';
 import { Button, Checkbox, cx, Dialog, ErrorNote, Field, Input, Select, Textarea, useToast } from '../ui';
 import { useMembers, useRefresh } from './hooks';
 import { kindOf, OUTCOMES } from './labels';
+import { useTr } from '../i18n';
 
 export const PLAN_KINDS = ['call', 'whatsapp', 'email', 'meeting', 'visit', 'task'] as const;
 const at = (day: string, time = '10:00') => `${day}T${time}`;
@@ -17,21 +18,22 @@ export const newPlan = (o: Partial<Plan> = {}): Plan => ({ kind: 'call', title: 
 
 /** The fields shared by "new follow-up", "edit" and "schedule the next step". */
 export function PlanFields({ plan, onChange, autoFocus }: { plan: Plan; onChange: (p: Plan) => void; autoFocus?: boolean }) {
+  const tr = useTr();
   const members = useMembers();
   const today = klDay();
   return (
     <div className="flex flex-col gap-3">
-      <div role="radiogroup" aria-label="Type" className="grid grid-cols-6 gap-1 rounded-md border border-line-strong bg-coal p-0.5">
+      <div role="radiogroup" aria-label={tr('Type')} className="grid grid-cols-6 gap-1 rounded-md border border-line-strong bg-coal p-0.5">
         {PLAN_KINDS.map((k) => {
           const { icon: Icon, label } = kindOf(k);
           return (
             <button key={k} type="button" role="radio" aria-checked={plan.kind === k} onClick={() => onChange({ ...plan, kind: k })}
-              className={cx('flex h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded text-2xs transition-colors', plan.kind === k ? 'bg-steel text-fg' : 'text-fg-3 hover:text-fg')}><Icon className="size-3.5" aria-hidden />{label}</button>
+              className={cx('flex h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded text-2xs transition-colors', plan.kind === k ? 'bg-steel text-fg' : 'text-fg-3 hover:text-fg')}><Icon className="size-3.5" aria-hidden />{tr(label)}</button>
           );
         })}
       </div>
-      <Field label="What needs to be done">{(id) => <Input id={id} autoFocus={autoFocus} value={plan.title} maxLength={200} placeholder={`${kindOf(plan.kind).label} about the website`} onChange={(e) => onChange({ ...plan, title: e.target.value })} />}</Field>
-      <Field label="When (Kuala Lumpur time)">
+      <Field label={tr('What needs to be done')}>{(id) => <Input id={id} autoFocus={autoFocus} value={plan.title} maxLength={200} placeholder={tr('{0} about the website', tr(kindOf(plan.kind).label))} onChange={(e) => onChange({ ...plan, title: e.target.value })} />}</Field>
+      <Field label={tr('When (Kuala Lumpur time)')}>
         {(id) => (
           <>
             <Input id={id} type="datetime-local" value={plan.due} onChange={(e) => onChange({ ...plan, due: e.target.value })} />
@@ -39,15 +41,13 @@ export function PlanFields({ plan, onChange, autoFocus }: { plan: Plan; onChange
               {QUICK.map(([label, n]) => {
                 const day = addDays(today, n);
                 const on = plan.due.slice(0, 10) === day;
-                return <button key={label} type="button" aria-pressed={on} onClick={() => onChange({ ...plan, due: at(day, plan.due.slice(11, 16) || '10:00') })} className={cx('h-6 rounded px-2 text-2xs transition-colors max-md:h-9 max-md:px-3', on ? 'bg-steel text-fg' : 'bg-slate text-fg-3 hover:text-fg')}>{label}</button>;
+                return <button key={label} type="button" aria-pressed={on} onClick={() => onChange({ ...plan, due: at(day, plan.due.slice(11, 16) || '10:00') })} className={cx('h-6 rounded px-2 text-2xs transition-colors max-md:h-9 max-md:px-3', on ? 'bg-steel text-fg' : 'bg-slate text-fg-3 hover:text-fg')}>{tr(label)}</button>;
               })}
             </div>
           </>
         )}
       </Field>
-      {members.length > 1 && (
-        <Field label="Who">{(id) => <Select id={id} value={plan.assigned_to} onChange={(e) => onChange({ ...plan, assigned_to: e.target.value })}><option value="">Me</option>{members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</Select>}</Field>
-      )}
+      {members.length > 1 && (<Field label={tr('Who')}>{(id) => <Select id={id} value={plan.assigned_to} onChange={(e) => onChange({ ...plan, assigned_to: e.target.value })}><option value="">{tr('Me')}</option>{members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</Select>}</Field>)}
     </div>
   );
 }
@@ -55,6 +55,7 @@ export const planBody = (p: Plan, me: string) => ({ kind: p.kind, title: p.title
 const complete = (p: Plan) => p.due.length >= 16;
 
 export function FollowUpDialog({ businessId, businessName, initial, editing, onClose, onSaved }: { businessId: string; businessName: string; initial?: Partial<Plan>; editing?: FollowUp; onClose: () => void; onSaved?: () => void }) {
+  const tr = useTr();
   const { userId } = useViewer();
   const [plan, setPlan] = useState(() => newPlan(editing ? { kind: editing.kind, title: editing.title, due: toInput(editing.due_at), assigned_to: editing.assigned_to ?? '' } : initial));
   const [state, set] = useState<{ busy?: boolean; error?: string }>({});
@@ -66,24 +67,25 @@ export function FollowUpDialog({ businessId, businessName, initial, editing, onC
       const body = planBody(plan, userId);
       if (editing) await api(`/api/follow-ups/${editing.id}`, { method: 'PATCH', body });
       else await api('/api/follow-ups', { body: { ...body, business_id: businessId } });
-      toast(editing ? 'Follow-up changed.' : 'Follow-up scheduled.');
+      toast(editing ? tr('Follow-up changed.') : tr('Follow-up scheduled.'));
       void refresh(businessId);
       onSaved?.();
       onClose();
     } catch (e) {
-      set({ error: errorText(e) });
+      set({ error: tr(errorText(e)) });
     }
   };
   return (
-    <Dialog open onClose={onClose} title={editing ? 'Change follow-up' : `Follow up with ${businessName}`} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" busy={state.busy} disabled={!complete(plan)} onClick={save}>{editing ? 'Save' : 'Schedule'}</Button></>}>
+    <Dialog open onClose={onClose} title={editing ? tr('Change follow-up') : tr('Follow up with {0}', businessName)} footer={<><Button onClick={onClose}>{tr('Cancel')}</Button><Button variant="primary" busy={state.busy} disabled={!complete(plan)} onClick={save}>{editing ? tr('Save') : tr('Schedule')}</Button></>}>
       <PlanFields plan={plan} onChange={setPlan} autoFocus />
-      {state.error && <div className="mt-3"><ErrorNote>{state.error}</ErrorNote></div>}
+      {state.error && <div className="mt-3"><ErrorNote>{tr(state.error)}</ErrorNote></div>}
     </Dialog>
   );
 }
 
 /** Closing a follow-up asks what happened and offers to plan the next one, so that leads do not go quiet by accident. */
 export function CompleteDialog({ item, onClose, onSaved }: { item: FollowUp & { do_not_contact?: boolean }; onClose: () => void; onSaved?: () => void }) {
+  const tr = useTr();
   const { userId } = useViewer();
   const contact = item.kind !== 'task';
   const [outcome, setOutcome] = useState('');
@@ -97,35 +99,33 @@ export function CompleteDialog({ item, onClose, onSaved }: { item: FollowUp & { 
     set({ busy: true });
     try {
       await api(`/api/follow-ups/${item.id}`, { method: 'PATCH', body: { done: true, log, outcome: outcome || (contact ? null : 'Done'), note: note.trim() || null, next: next ? planBody(next, userId) : null } });
-      toast(next ? 'Done, and the next step is scheduled.' : 'Follow-up done.');
+      toast(next ? tr('Done, and the next step is scheduled.') : tr('Follow-up done.'));
       void refresh(item.business_id);
       onSaved?.();
       onClose();
     } catch (e) {
-      set({ error: errorText(e) });
+      set({ error: tr(errorText(e)) });
     }
   };
   return (
-    <Dialog open onClose={onClose} title={item.title} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" busy={state.busy} disabled={!!next && !complete(next)} onClick={save}>{next ? 'Complete and schedule' : 'Complete'}</Button></>}>
+    <Dialog open onClose={onClose} title={item.title} footer={<><Button onClick={onClose}>{tr('Cancel')}</Button><Button variant="primary" busy={state.busy} disabled={!!next && !complete(next)} onClick={save}>{next ? tr('Complete and schedule') : tr('Complete')}</Button></>}>
       <div className="flex flex-col gap-4">
         {item.business_name && <p className="-mt-1 text-sm text-fg-3">{item.business_name}</p>}
-        {(OUTCOMES[item.kind]?.length ?? 0) > 0 && (
-          <fieldset>
-            <legend className="mb-1.5 text-xs font-medium text-fg-2">What happened?</legend>
+        {(OUTCOMES[item.kind]?.length ?? 0) > 0 && (<fieldset>
+            <legend className="mb-1.5 text-xs font-medium text-fg-2">{tr('What happened?')}</legend>
             <div className="flex flex-wrap gap-1.5">
               {OUTCOMES[item.kind]!.map((o) => (
-                <button key={o} type="button" aria-pressed={outcome === o} onClick={() => setOutcome(outcome === o ? '' : o)} className={cx('h-7.5 rounded-md border px-2.5 text-xs transition-colors max-md:h-10', outcome === o ? 'border-violet-hi bg-violet-tint text-fg' : 'border-line-strong text-fg-2 hover:bg-slate')}>{o}</button>
+                <button key={o} type="button" aria-pressed={outcome === o} onClick={() => setOutcome(outcome === o ? '' : o)} className={cx('h-7.5 rounded-md border px-2.5 text-xs transition-colors max-md:h-10', outcome === o ? 'border-violet-hi bg-violet-tint text-fg' : 'border-line-strong text-fg-2 hover:bg-slate')}>{tr(o)}</button>
               ))}
             </div>
-          </fieldset>
-        )}
-        <Field label="Note (optional)">{(id) => <Textarea id={id} value={note} maxLength={5000} onChange={(e) => setNote(e.target.value)} />}</Field>
-        <Checkbox checked={log} onChange={(e) => setLog(e.target.checked)} label={contact ? `Record it on the timeline as a contact (${kindOf(item.kind).label})` : 'Record it on the timeline as a note'} />
+          </fieldset>)}
+        <Field label={tr('Note (optional)')}>{(id) => <Textarea id={id} value={note} maxLength={5000} onChange={(e) => setNote(e.target.value)} />}</Field>
+        <Checkbox checked={log} onChange={(e) => setLog(e.target.checked)} label={contact ? tr('Record it on the timeline as a contact ({0})', tr(kindOf(item.kind).label)) : tr('Record it on the timeline as a note')} />
         <div className="border-t border-line pt-3">
-          <Checkbox checked={!!next} onChange={(e) => setNext(e.target.checked ? newPlan({ kind: item.kind, due: `${addDays(klDay(), 7)}T10:00`, assigned_to: item.assigned_to ?? '' }) : null)} label="Schedule the next step" />
+          <Checkbox checked={!!next} onChange={(e) => setNext(e.target.checked ? newPlan({ kind: item.kind, due: `${addDays(klDay(), 7)}T10:00`, assigned_to: item.assigned_to ?? '' }) : null)} label={tr('Schedule the next step')} />
           {next && <div className="mt-3"><PlanFields plan={next} onChange={setNext} autoFocus /></div>}
         </div>
-        {state.error && <ErrorNote>{state.error}</ErrorNote>}
+        {state.error && <ErrorNote>{tr(state.error)}</ErrorNote>}
       </div>
     </Dialog>
   );
