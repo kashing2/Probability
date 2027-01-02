@@ -29,7 +29,8 @@ export const settingsSchema = z.object({
       signature: z.string().max(400).default('')
     })
     .prefault({}),
-  ai: z.object({ enabled: z.boolean().default(true), monthlyBudgetUsd: z.number().min(0).max(10_000).default(10) }).prefault({}),
+  /** `conceptCopy` is off by default: in a side by side reading the built-in copy was better than a small model's. */
+  ai: z.object({ enabled: z.boolean().default(true), conceptCopy: z.boolean().default(false), monthlyBudgetUsd: z.number().min(0).max(10_000).default(10) }).prefault({}),
   retention: z
     .object({
       /** Discovered leads nobody has worked on are removed after this many days. 0 = keep. */

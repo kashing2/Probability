@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createBusiness, getBusiness, orgSettings, setStage } from '@/server/businesses';
 import { closeDb, system, withOrg, type Scope } from '@/server/db';
 import type { Session } from '@/server/auth';
@@ -143,5 +143,39 @@ describe('automation', () => {
     expect((await withOrg(o, (sql) => orgSettings(sql, o))).weights.missing_website).toBe(100);
     await rescoreAll(ctx(o));
     expect((await withOrg(o, (sql) => getBusiness(sql, id))).opportunity_score).not.toBe(before);
+  });
+});
+
+describe('a connected model', () => {
+  const connect = (reply: object, usage: object) => {
+    for (const [k, v] of Object.entries({ AI_PROVIDER: 'gemini', AI_API_KEY: 'test', AI_MODEL: '', AI_PRICE_INPUT_PER_MTOK: '', AI_PRICE_OUTPUT_PER_MTOK: '' })) vi.stubEnv(k, v);
+    const call = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ model: 'gemini-3.5-flash-lite', choices: [{ message: { content: JSON.stringify(reply) } }], usage }));
+    vi.stubGlobal('fetch', call);
+    return call;
+  };
+  const report = { summary: 'A dental clinic.', presence: 'Listed.', observed: [], assumptions: [], opportunities: [], approach: 'Call.', questions: [] };
+  const spent = (o: Scope) => withOrg(o, async (sql) => (await sql`select coalesce(sum(cost_usd), 0)::float8 as usd from usage_events`)[0]!.usd as number);
+
+  it('counts hidden thinking as output, and is not called once the budget is used up', async () => {
+    const o = await makeOrg();
+    const id = await lead(o);
+    try {
+      const call = connect(report, { prompt_tokens: 1000, completion_tokens: 100, total_tokens: 401_100 });
+      expect((await analyse(o, id)).engine).toBe('gemini');
+      expect(await spent(o)).toBeCloseTo((1000 * 0.3 + 400_100 * 2.5) / 1e6, 6);
+      await system`update organizations set settings = ${system.json({ ai: { monthlyBudgetUsd: 1 } })} where id = ${o.orgId}`;
+      expect((await analyse(o, id)).engine).toBe('rules');
+      expect(call).toHaveBeenCalledTimes(1);
+    } finally { vi.unstubAllEnvs(); vi.unstubAllGlobals(); }
+  });
+  it('never uses a first message that leaves out the way to say no', async () => {
+    const o = await makeOrg();
+    const id = await lead(o);
+    try {
+      connect({ subject: null, body: 'Hi, Kai here from Studio Ujian. Want a website?', evidence: [] }, { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 });
+      const m = await draftMessage(o, session(o), id, body);
+      expect(m.engine).toBe('rules');
+      expect(m.note).toContain('opt-out');
+    } finally { vi.unstubAllEnvs(); vi.unstubAllGlobals(); }
   });
 });

@@ -51,6 +51,7 @@ export function DataTab({ settings, save, write }: { settings: OrgSettings; save
             <p className="mb-4 text-sm">{usage.data.ai.configured ? <>{tr('Connected to {0}, model {1}.', usage.data.ai.provider, usage.data.ai.model)}</> : <><span className="text-fg-2">{tr('Not connected. {0}', tr(usage.data.ai.reason))}</span> <span className="text-fg-3">{tr('Set AI_PROVIDER and AI_API_KEY on the server to connect one.')}</span></>}</p>
             <div className="grid items-end gap-4 sm:grid-cols-2">
               <Checkbox label={tr('Use the language model when it is connected')} disabled={!write} checked={ai.enabled} onChange={(e) => setAi({ ...ai, enabled: e.target.checked })} />
+              <Checkbox label={tr('Also let it rewrite the copy of website concepts')} disabled={!write || !ai.enabled} checked={ai.conceptCopy} onChange={(e) => setAi({ ...ai, conceptCopy: e.target.checked })} />
               <Field label={tr('Monthly budget (USD)')} hint={tr('When it is used up, the rules engine takes over until next month.')}>{(id) => <Input id={id} type="number" min={0} max={10000} disabled={!write} value={ai.monthlyBudgetUsd} onChange={(e) => setAi({ ...ai, monthlyBudgetUsd: Math.max(0, Math.min(10000, Number(e.target.value) || 0)) })} />}</Field>
             </div>
             <SaveRow write={write} dirty={JSON.stringify(ai) !== JSON.stringify(settings.ai)} onSave={() => save({ settings: { ai } })} />

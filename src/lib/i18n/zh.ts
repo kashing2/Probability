@@ -2241,6 +2241,7 @@ export const ZH: Record<string, string> = {
   '{0} may be the website of this business, but the page does not prove it. Open it and decide.': '{0} 可能是这家商家的网站，但页面上没有足够的证据。请打开看看再决定。',
   'The name is too short to compare with search results. Look for the website by hand.': '名称太短，无法和搜索结果比对。请人工查找网站。',
   'Web search': '网页搜索',
+  'Also let it rewrite the copy of website concepts': '也让它改写网站概念的文案',
   'website search': '搜索网站',
   'Confirms whether a business has a website. Without it, a missing website stays "unknown".': '用来确认商家有没有网站。没有连接时，找不到的网站会保持“未知”。',
   'Connected to {0}. {1} of {2} searches used this month.': '已连接 {0}。这个月用了 {1} 次搜索，共 {2} 次。',

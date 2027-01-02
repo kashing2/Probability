@@ -5,7 +5,7 @@ import { conceptContent, type ConceptContent, type ConceptFacts, type DirectionI
 import { stateName } from '@/lib/format';
 import type { Business } from '@/lib/types';
 import { audit } from '../audit';
-import { getBusiness } from '../businesses';
+import { getBusiness, orgSettings } from '../businesses';
 import { json, withOrg, type Scope, type Tx } from '../db';
 import { env } from '../env';
 import { badRequest, notFound } from '../errors';
@@ -48,7 +48,9 @@ export async function createConcept(scope: Scope, i: { businessId: string; direc
   const business = await withOrg(scope, (sql) => getBusiness(sql, i.businessId));
   const facts = conceptFacts(business);
   const direction = i.direction ?? suggestedDirection(facts.industry);
-  const { content, engine, note } = await refineCopy(scope, buildContent(facts, i.language, direction), facts, i.language);
+  const base = buildContent(facts, i.language, direction);
+  const { ai } = await withOrg(scope, (sql) => orgSettings(sql, scope));
+  const { content, engine, note } = ai.conceptCopy ? await refineCopy(scope, base, facts, i.language) : { content: base, engine: 'rules', note: undefined };
   const id = await withOrg(scope, async (sql) => {
     const id = await insert(sql, scope, { business_id: business.id, title: titleFor(facts, direction), direction, language: i.language, content, engine });
     await sql`insert into activities (org_id, business_id, type, body, meta, user_id) values (${scope.orgId}, ${business.id}, 'system', ${`Website concept created in the ${directionById[direction].label} direction.`}, ${sql.json({ kind: 'concept', conceptId: id })}, ${scope.userId})`;
