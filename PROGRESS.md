@@ -23,7 +23,7 @@ Last updated 31 December 2026.
 | Message drafts, rules engine | Fully implemented, Tested | Every template by unit test | Not read by native speakers |
 | AI for analysis and drafts (Gemini) | Fully implemented | Guards by test, a first live pass with gemini-3.5-flash-lite in four languages | Small sample. Not read by native speakers. Claude and other providers not run live |
 | AI for concept copy | Implemented, off by default | Three live samples | The built-in copy read better than the small model's |
-| Start and backup on Windows (`start-windows.bat`, `backup-windows.bat`) | Fully implemented | The PowerShell scripts, run from an empty Docker volume on Linux | Not yet run on a Windows computer |
+| One-command install, update, keys and backup on Windows | Fully implemented | The scripts, run with PowerShell 7 on Linux and checked for 5.1 compatibility | Not yet run on a Windows computer. The automatic Docker installation and the desktop icon have never run |
 | Demo Studio, links, presentation | Fully implemented, Tested | Unit, integration, browser | |
 | KODE FACTORY hand-off | Integration pending | Integration, against a stand-in | No real endpoint |
 | Pipeline, deals, follow-ups, calendar | Fully implemented, Tested | Integration, browser | |
