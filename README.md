@@ -52,6 +52,7 @@ All in `.env`, explained in `.env.example`. Without them the product still works
 | --- | --- |
 | `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL` | Richer analysis, drafts and concept copy. Otherwise the built-in rules write them, labelled as such. |
 | `GOOGLE_PLACES_API_KEY` | Live Google results with ratings. Billed by Google, and may not be stored. |
+| `TAVILY_API_KEY` | Web search that confirms whether a business has a website. 1,000 searches a month are free. |
 | `OVERPASS_URL` | Live OpenStreetMap search. |
 | `MAP_STYLE_URL` | Street-level map background. |
 | `KODE_FACTORY_URL`, `KODE_FACTORY_SECRET` | Hand a concept over to KODE FACTORY. |

@@ -94,7 +94,7 @@ export function aiStatus() {
   const model = c.model ?? (c.provider === 'anthropic' ? DEFAULT_ANTHROPIC_MODEL : undefined);
   if (!providers[c.provider]) return { configured: false as const, reason: `Unknown AI_PROVIDER "${c.provider}".` };
   if (!model) return { configured: false as const, reason: 'AI_MODEL is not set.' };
-  const price = c.priceIn && c.priceOut ? ([c.priceIn, c.priceOut] as [number, number]) : PRICES[model];
+  const price = c.priceIn !== undefined && c.priceOut !== undefined ? ([c.priceIn, c.priceOut] as [number, number]) : PRICES[model];
   // Without a price the monthly budget could not be enforced, so refuse rather than spend blindly.
   if (!price) return { configured: false as const, reason: `No price is known for "${model}". Set AI_PRICE_INPUT_PER_MTOK and AI_PRICE_OUTPUT_PER_MTOK.` };
   return { configured: true as const, provider: c.provider, model, price };

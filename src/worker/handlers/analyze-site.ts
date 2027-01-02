@@ -2,7 +2,8 @@ import type { WebsiteCheck } from '@/lib/intel';
 import { domainOf, parsePhone } from '@/lib/normalize';
 import { industryById } from '@/lib/taxonomy';
 import { analyzeSite, type AnalyzeOptions } from '@/server/analyzer';
-import { findWebsite, searchProviders } from '@/server/analyzer/find-website';
+import { findWebsite } from '@/server/analyzer/find-website';
+import { searchProviders } from '@/server/analyzer/web-search';
 import type { SiteReport } from '@/server/analyzer/types';
 import { addSource, isSuppressed, rescore, setStage } from '@/server/businesses';
 import { json, withOrg, type Scope, type Tx } from '@/server/db';
@@ -39,7 +40,7 @@ export async function run(ctx: JobContext, options: AnalyzeOptions = {}): Promis
     url ??= b.website_url;
     if (!url) {
       await ctx.progress('Looking for a website');
-      const found = await findWebsite(b as never, { providers: searchProviders(), onProgress: (m) => ctx.progress(m) });
+      const found = await findWebsite(b as never, { providers: searchProviders(scope), onProgress: (m) => ctx.progress(m) });
       await withOrg(scope, async (sql) => {
         const [cur] = await sql`select website_url from businesses where id = ${businessId} for update`;
         if (cur?.website_url) return; // Someone entered an address meanwhile. That one is tested next.

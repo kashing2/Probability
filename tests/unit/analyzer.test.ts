@@ -3,7 +3,8 @@ import { FINDING_IDS, type Finding, type FindingId } from '@/lib/intel';
 import { isChallenge, isLoginWall, parkedReason } from '@/server/analyzer/classify';
 import { detectBooking, detectContacts, detectLanguages, detectStore, linksToCheck } from '@/server/analyzer/detect';
 import { complete, copyrightYear, legacySigns, make } from '@/server/analyzer/findings';
-import { candidateDomains, findWebsite, matchSite, type SearchSubject } from '@/server/analyzer/find-website';
+import { candidateDomains, findWebsite, Inconclusive, matchSite, type SearchSubject } from '@/server/analyzer/find-website';
+import { pickSite } from '@/server/analyzer/web-search';
 import { parseRobots } from '@/server/analyzer/robots';
 import { computeScores, digitalMaturity } from '@/server/analyzer/score';
 import { CTA_WORDS } from '@/server/analyzer/vocab';
@@ -165,6 +166,18 @@ describe('finding a website', () => {
     expect(matchSite(b, html('Sunshine Dental', 'Tel 05-2551234'), 'name_domain').ok).toBe(false);
     expect(matchSite(b, html('klinikpergigiansinar.com is for sale', 'Klinik Pergigian Sinar Ipoh. Buy this domain'), 'name_domain').ok).toBe(false);
   });
+  it('takes a search result as the website only when its own page proves it, and leaves doubt open', async () => {
+    const hit = (url: string) => ({ url, title: 'Klinik Pergigian Sinar Ipoh', content: '' });
+    const dental = html('Klinik Pergigian Sinar Ipoh', 'Tel 05-2551234');
+    const pages: Record<string, string> = { 'https://www.sinar-gigi.my/': dental, 'https://directory.test/': html('Business directory', 'Find anything'), 'https://klinikpergigiansinaripoh.com/': html('Welcome', 'Coming') };
+    const get = async (url: string) => { if (!pages[url]) throw new NetError('refused', 'refused'); return answer(pages[url]!)(url); };
+    expect(await pickSite(b, [hit('https://www.facebook.com/sinar'), hit('https://directory.test/ipoh/klinik-sinar'), hit('https://www.sinar-gigi.my/hubungi')], get)).toBe('https://www.sinar-gigi.my/');
+    // Listings only, one of which cannot be opened, and results about somebody else.
+    expect(await pickSite(b, [hit('https://directory.test/ipoh/klinik-sinar'), hit('https://blocked.test/listing/9'), { url: 'https://other.test/', title: 'Other', content: 'x' }], get)).toBe(null);
+    await expect(pickSite(b, [hit('https://klinikpergigiansinaripoh.com/')], get)).rejects.toThrow('may be the website');
+    await expect(pickSite(b, [hit('https://blocked.test/')], get)).rejects.toThrow('may be the website');
+    await expect(pickSite({ ...b, name: 'AB' }, [], get)).rejects.toThrow('too short');
+  });
   it('stays unknown without a search service and says not found only after a search', async () => {
     const dead = async () => { throw new NetError('dns', 'does not resolve'); };
     expect((await findWebsite(b, { fetch: dead })).status).toBe('unknown');
@@ -172,6 +185,7 @@ describe('finding a website', () => {
     const search = (r: () => Promise<string | null>) => findWebsite(b, { fetch: dead, providers: [{ id: 'web', name: 'Test search', findWebsite: r }] });
     expect((await search(async () => null)).status).toBe('not_found');
     expect((await search(async () => { throw new Error('quota'); })).status).toBe('unknown');
+    expect((await search(async () => { throw new Inconclusive('sinar.com.my may be it'); })).checks.at(-1)).toMatchObject({ result: 'error', detail: 'sinar.com.my may be it' });
     expect(await search(async () => 'https://sinar.com.my/')).toMatchObject({ status: 'found', url: 'https://sinar.com.my/' });
   });
 });

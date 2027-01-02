@@ -15,7 +15,7 @@ Last updated 31 December 2026.
 | Open listings (Overture, 768,165 places) | Fully implemented, Tested | Real load | |
 | Google Places | Integration pending | Unit | No key |
 | OpenStreetMap search | Integration pending | Unit | Server not reachable from the build environment |
-| Web search to confirm "no website" | Planned | | No provider chosen |
+| Web search to confirm "no website" (Tavily) | Integration pending | Unit | Written against the official client. Needs a key for a first real search |
 | Lead database, import, export, duplicates | Fully implemented, Tested | Unit, integration, browser | Some editing is desktop only |
 | Website check and screenshots | Fully implemented, Tested | Fixture sites, theserve.my | Hardly tried on real business sites, which the build network blocks |
 | Score, confidence, configurable weights | Fully implemented, Tested | Unit, integration | Not yet compared with results |

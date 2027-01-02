@@ -15,7 +15,7 @@ export interface SearchSubject {
 
 /**
  * A service that can search the web or a business directory for a company's website. Only such a search allows
- * KODE SCOUT to say "not found". None is configured by default; a Google Places lookup would implement this.
+ * KODE SCOUT to say "not found". See web-search.ts for the one that exists.
  */
 export interface WebSearchProvider {
   id: string;
@@ -23,6 +23,9 @@ export interface WebSearchProvider {
   /** Resolves with the address, or null when the search ran and found none. Throws when it could not run. */
   findWebsite(b: SearchSubject): Promise<string | null>;
 }
+
+/** The search ran, but its best result needs a person to look at it. That is neither found nor not found. */
+export class Inconclusive extends Error {}
 
 export interface FindResult {
   url: string | null;
@@ -115,12 +118,9 @@ export async function findWebsite(b: SearchSubject, o: { providers?: WebSearchPr
       }
       note(p.id, 'not_found', `${p.name} was searched and lists no website.`);
     } catch (e) {
-      note(p.id, 'error', `${p.name} could not be searched: ${e instanceof Error ? e.message : 'unknown error'}`);
+      note(p.id, 'error', e instanceof Inconclusive ? e.message : `${p.name} could not be searched: ${e instanceof Error ? e.message : 'unknown error'}.`);
     }
   }
-  if (!searched) note('web_search', 'not_run', 'No search service is connected, so a website may exist that was not found.');
+  if (!o.providers?.length) note('web_search', 'not_run', 'No search service is connected, so a website may exist that was not found.');
   return { url: null, status: searched ? 'not_found' : 'unknown', checks };
 }
-
-/** Search services configured for this installation. Empty until one is connected. */
-export const searchProviders = (): WebSearchProvider[] => [];

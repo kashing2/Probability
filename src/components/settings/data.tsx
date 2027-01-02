@@ -14,7 +14,7 @@ interface Datasets {
   job: { id: string; status: string; progress: { message?: string }; error: string | null } | null;
   providers: ProviderInfo[];
 }
-interface Usage { ai: { configured: boolean; reason?: string; provider?: string; model?: string }; month: { provider: string; operation: string; calls: number; usd: number; input: number | null; output: number | null }[]; files: { n: number; bytes: number } }
+interface Usage { ai: { configured: boolean; reason?: string; provider?: string; model?: string }; month: { provider: string; operation: string; calls: number; usd: number; input: number | null; output: number | null }[]; files: { n: number; bytes: number }; search: { configured: boolean; used: number; limit: number } }
 const NAMES: Record<string, string> = { overture: 'Business listings', divisions: 'Boundaries', transportation: 'Roads' };
 
 export function DataTab({ settings, save, write }: { settings: OrgSettings; save: Save; write: boolean }) {
@@ -42,6 +42,9 @@ export function DataTab({ settings, save, write }: { settings: OrgSettings; save
         {!sets.data ? <Skeleton className="h-16" /> : !sets.data.syncs.length ? <p className="text-sm text-fg-3">{tr('Nothing loaded yet. Discover needs the business listings.')}</p> : (<ul>{sets.data.syncs.map((s) => <li key={`${s.dataset}${s.country}`} className="grid gap-x-4 border-t border-line py-2 text-sm first:border-t-0 sm:grid-cols-[minmax(0,1fr)_8rem_10rem]"><span>{tr(NAMES[s.dataset]) || s.dataset}, {s.country}<span className="block text-xs text-fg-3">{tr('Release {0}{1}', s.release, s.error ? `. ${s.error}` : '')}</span></span><span className="tnum text-fg-2 sm:text-right">{num(s.rows)}</span><span className="text-xs leading-5 text-fg-3 sm:text-right">{s.finished_at ? tr.date(s.finished_at, org.timezone) : tr('Not finished')}</span></li>)}</ul>)}
         {running && <p className="mt-2 text-xs text-fg-3" role="status">{tr(sets.data!.job!.progress.message) || tr('Waiting for the worker')}</p>}
         {sets.data?.job?.status === 'failed' && <p className="mt-2 text-xs text-bad">{tr('The last update failed: {0}', tr(sets.data.job.error))}</p>}
+      </Section>
+      <Section title={tr('Web search')} text={tr('Confirms whether a business has a website. Without it, a missing website stays "unknown".')}>
+        {!usage.data ? <Skeleton className="h-6" /> : usage.data.search.configured ? <p className="text-sm">{tr('Connected to {0}. {1} of {2} searches used this month.', 'Tavily', num(usage.data.search.used), num(usage.data.search.limit))}</p> : <p className="text-sm text-fg-2">{tr('Not connected. Set TAVILY_API_KEY on the server to connect one.')}</p>}
       </Section>
       <Section title={tr('AI')} text={tr('A language model can write richer analysis and drafts. Without one, a built-in rules engine does the same jobs, and every result says which was used.')}>
         {usage.error ? <ErrorNote onRetry={() => usage.mutate()}>{tr(errorText(usage.error))}</ErrorNote> : !usage.data ? <Skeleton className="h-24" /> : (<>

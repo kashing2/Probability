@@ -1,5 +1,7 @@
 /** All configuration is read here, on the server. Nothing in this file may reach the browser. */
 const get = (k: string) => process.env[k]?.trim() || undefined;
+/** Zero is a real price: some models have a free tier. */
+const price = (k: string) => { const n = Number(get(k) ?? NaN); return n >= 0 ? n : undefined; };
 
 export const env = {
   get databaseUrl() {
@@ -22,6 +24,12 @@ export const env = {
   get googleDailyLimit() {
     return Number(get('GOOGLE_PLACES_DAILY_LIMIT')) || 100;
   },
+  get tavilyKey() {
+    return get('TAVILY_API_KEY');
+  },
+  get tavilyMonthlyLimit() {
+    return Number(get('TAVILY_MONTHLY_LIMIT')) || 1000;
+  },
   get overpassUrl() {
     return get('OVERPASS_URL');
   },
@@ -43,8 +51,8 @@ export const env = {
       key,
       model: get('AI_MODEL'),
       baseUrl: get('AI_BASE_URL'),
-      priceIn: Number(get('AI_PRICE_INPUT_PER_MTOK')) || undefined,
-      priceOut: Number(get('AI_PRICE_OUTPUT_PER_MTOK')) || undefined
+      priceIn: price('AI_PRICE_INPUT_PER_MTOK'),
+      priceOut: price('AI_PRICE_OUTPUT_PER_MTOK')
     };
   }
 };
