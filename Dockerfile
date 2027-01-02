@@ -26,6 +26,8 @@ WORKDIR /app
 # The same user id as in the web image, because both write to the shared /data volume.
 ENV NODE_ENV=production STORAGE_DIR=/data HOME=/tmp
 RUN mkdir -p /data && chown 1000:1000 /data
+# pg_dump and pg_restore for scripts/backup.ts.
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client-16 && rm -rf /var/lib/apt/lists/*
 COPY --from=build --chown=1000:1000 /app/node_modules ./node_modules
 COPY --from=build --chown=1000:1000 /app/package.json /app/tsconfig.json ./
 COPY --from=build --chown=1000:1000 /app/src ./src

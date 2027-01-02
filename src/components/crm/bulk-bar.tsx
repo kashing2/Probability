@@ -41,11 +41,11 @@ export function BulkBar({ ids, members, total, onSelectAll, onClear, onDone }: {
   };
   const stage = (to: StageId) => (to === 'lost' || to === 'dnc' ? setAsk({ kind: to }) : go({ action: 'stage', stage: to }, (c) => tr('{0} moved to {1}.', num(c), tr(stageById[to].label))));
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-17 z-20 flex justify-center px-4 md:pl-60">
-      <div role="toolbar" aria-label={tr('Actions for selected leads')} className="pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-line-strong bg-steel py-1 pl-3 pr-1 shadow-2xl shadow-black [&_button]:hover:bg-[#33333c]">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 flex justify-center px-4 md:pl-60">
+      <div role="toolbar" aria-label={tr('Actions for selected leads')} className="pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg max-md:flex-wrap max-md:overflow-visible max-md:[&_button]:h-10 border border-line-strong bg-steel py-1 pl-3 pr-1 shadow-2xl shadow-black [&_button]:hover:bg-[#33333c]">
         <span className="tnum whitespace-nowrap pr-2 text-xs font-medium">{tr('{0} selected', num(n))}</span>
         {n < total && total <= MAX && <Button size="sm" variant="ghost" onClick={onSelectAll}>{tr('Select all {0}', num(total))}</Button>}
-        <span className="mx-1 h-4 w-px shrink-0 bg-line-strong" aria-hidden />
+        <span className="mx-1 h-4 w-px shrink-0 bg-line-strong max-md:hidden" aria-hidden />
         {n > MAX ? <span className="px-2 text-xs text-warn">{tr('Select up to {0} at a time.', MAX)}</span> : (<>
             <RowMenu label={tr('Move to stage')} trigger={trigger(tr('Stage'))}>{(close) => STAGES.filter((s) => s.id !== 'won').map((s) => <MenuItem key={s.id} onClick={() => { close(); stage(s.id); }}><span className="size-1.5 rounded-full" style={{ background: s.color }} aria-hidden />{tr(s.label)}</MenuItem>)}</RowMenu>
             <RowMenu label={tr('Assign to')} trigger={trigger(tr('Assign'))}>{(close) => [{ id: '', name: tr('Nobody') }, ...members].map((m) => <MenuItem key={m.id} onClick={() => { close(); go({ action: 'assign', assigned_to: m.id || null }, (c) => (m.id ? tr('{0} assigned to {1}.', num(c), m.name) : tr('{0} unassigned.', num(c)))); }}>{m.name}</MenuItem>)}</RowMenu>
@@ -53,7 +53,7 @@ export function BulkBar({ ids, members, total, onSelectAll, onClear, onDone }: {
             <Button size="sm" variant="ghost" busy={state.busy && !ask} onClick={() => go({ action: 'rescore' }, (c) => tr('{0} scored again.', num(c)))}>{tr('Score again')}</Button>
             {can('leads.delete') && <Button size="sm" variant="ghost" className="text-bad hover:text-bad" onClick={() => setAsk({ kind: 'delete' })}>{tr('Delete')}</Button>}
           </>)}
-        <button type="button" aria-label={tr('Clear selection')} onClick={onClear} className="ml-1 flex size-7 shrink-0 items-center justify-center rounded-md text-fg-3 hover:text-fg"><X className="size-3.5" /></button>
+        <button type="button" aria-label={tr('Clear selection')} onClick={onClear} className="ml-1 flex size-7 shrink-0 items-center justify-center rounded-md text-fg-3 hover:text-fg max-md:order-first max-md:-ml-2 max-md:w-10"><X className="size-3.5" /></button>
       </div>
       <div className="pointer-events-auto">
         {ask?.kind === 'lost' && <LostDialog title={tr('Mark {0} as lost', leads)} onCancel={() => setAsk(null)} onConfirm={(lost_reason) => run({ action: 'stage', stage: 'lost', lost_reason }, (c) => tr('{0} marked as lost.', num(c)))} />}

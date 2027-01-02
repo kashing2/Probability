@@ -67,7 +67,7 @@ export function Bars({ rows, total, label, format = num }: { rows: { id: string;
   const tr = useTr();
   const max = Math.max(1, ...rows.map((r) => r.n));
   return (
-    <ul aria-label={tr(label)} className="space-y-3">
+    <ul aria-label={label} className="space-y-3">
       {rows.map((r) => (
         <li key={r.id}>
           <div className="mb-1.5 flex items-baseline justify-between gap-3 text-xs"><span className="min-w-0 truncate text-fg-2">{tr(r.label)}</span><span className="tnum shrink-0 text-fg">{format(r.n)}{total ? <span className="ml-2 inline-block w-8 text-right text-fg-3">{Math.round((r.n / total) * 100)}%</span> : null}{r.note}</span></div>

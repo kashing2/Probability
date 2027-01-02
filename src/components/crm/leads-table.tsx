@@ -112,13 +112,15 @@ export function LeadsTable({ items, columns, sort, dir, onSort, selected, onSele
 }
 
 /** Phones get one line per lead with the facts that decide whether to open it. */
-export function LeadsList({ items, actions, loading }: { items: Business[]; actions: RowActions; loading?: boolean }) {
+export function LeadsList({ items, actions, loading, selected, onSelect }: { items: Business[]; actions: RowActions; loading?: boolean; selected?: Set<string>; onSelect?: (s: Set<string>) => void }) {
   const tr = useTr();
+  const toggle = (id: string) => { const next = new Set(selected); if (!next.delete(id)) next.add(id); onSelect?.(next); };
   return (
     <ul className={cx('divide-y divide-line transition-opacity', loading && 'opacity-60')}>
       {items.map((b) => (
-        <li key={b.id} className="px-3.5 py-3">
+        <li key={b.id} className={cx('px-3.5 py-3', selected?.has(b.id) && 'bg-[#1b1526]')}>
           <div className="flex items-start gap-3">
+            {selected && <label className="-my-3 -ml-3.5 flex size-11 shrink-0 cursor-pointer items-center justify-center"><input type="checkbox" aria-label={tr('Select {0}', b.name)} checked={selected.has(b.id)} onChange={() => toggle(b.id)} className="size-4.5 accent-violet" /></label>}
             <Link href={`/leads/${b.id}`} className="min-w-0 flex-1"><span className="block break-words text-base font-medium leading-5">{b.name}</span><span className="mt-0.5 block truncate text-xs text-fg-3">{[b.industry && tr(industryById.get(b.industry)?.label.en), tr.place(b)].filter(Boolean).join(tr(', '))}</span></Link>
             <Score value={b.opportunity_score} confidence={b.score_confidence} />
           </div>

@@ -69,7 +69,7 @@ export function PlaceSearch({ onPick, placeholder = 'State, district or town', l
   return (
     <div className={cx('relative', className)} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}>
       <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-fg-3" aria-hidden />
-      <input ref={input} role="combobox" aria-label={tr(label)} aria-expanded={open && !!query} aria-controls={id} aria-autocomplete="list" aria-activedescendant={open && items[at] ? `${id}-${at}` : undefined}
+      <input ref={input} role="combobox" aria-label={label} aria-expanded={open && !!query} aria-controls={id} aria-autocomplete="list" aria-activedescendant={open && items[at] ? `${id}-${at}` : undefined}
         value={open || text ? text : (value ?? '')} placeholder={tr(placeholder)} autoComplete="off" spellCheck={false}
         onFocus={() => setOpen(true)} onChange={(e) => { setText(e.target.value); setOpen(true); }}
         onKeyDown={(e) => {

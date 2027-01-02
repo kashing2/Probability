@@ -30,4 +30,4 @@ export const businessPatch = businessBody.partial().extend({
   assigned_to: z.uuid().nullish(),
   website_status: z.enum(['verified', 'not_found', 'unavailable', 'inaccessible', 'unknown']).optional()
 });
-export const stageBody = z.object({ stage: z.enum(STAGE_IDS), lost_reason: z.string().trim().max(200).nullish(), position: z.number().optional() });
+export const stageBody = z.object({ stage: z.enum(STAGE_IDS), lost_reason: z.string().trim().max(200).nullish(), position: z.number().optional(), clear_contacts: z.boolean().optional() });

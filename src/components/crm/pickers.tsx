@@ -25,7 +25,7 @@ export function AssigneePicker({ value, members, onPick, label, compact, disable
         <Avatar name={who?.name} />
         {!compact && <span className={cx('truncate', who ? 'text-fg-2' : 'text-fg-3')}>{who?.name ?? tr('Nobody')}</span>}
       </span>
-      {!disabled && (<select aria-label={tr(label)} value={value ?? ''} onChange={(e) => onPick(e.target.value || null)} className="absolute inset-0 w-full cursor-pointer opacity-0">
+      {!disabled && (<select aria-label={label} value={value ?? ''} onChange={(e) => onPick(e.target.value || null)} className="absolute inset-0 w-full cursor-pointer opacity-0">
           <option value="">{tr('Nobody')}</option>
           {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
         </select>)}
@@ -92,7 +92,7 @@ export function TagCell({ value, onSave, label, max = 2, disabled }: { value: st
         {shown.length > max && <span className="tnum text-2xs text-fg-3">+{shown.length - max}</span>}
         {!shown.length && !disabled && <span className="text-2xs text-fg-3 opacity-0 transition-opacity group-hover/t:opacity-100 group-focus-visible/t:opacity-100">{tr('Add tag')}</span>}
       </button>
-      {draft && <Popover anchor={ref} onClose={close} label={tr(label)} className="w-72"><div className="p-2.5"><TagInput autoFocus value={draft} onChange={setDraft} /></div></Popover>}
+      {draft && <Popover anchor={ref} onClose={close} label={label} className="w-72"><div className="p-2.5"><TagInput autoFocus value={draft} onChange={setDraft} /></div></Popover>}
     </>
   );
 }
@@ -116,12 +116,12 @@ export function InlineText({ value, onSave, label, placeholder, href, display, d
   };
   if (draft !== null)
     return (
-      <Input autoFocus type={type} value={draft} aria-label={tr(label)} aria-busy={busy} readOnly={busy} className="h-7 px-1.5 text-xs" onFocus={(e) => e.target.select()} onChange={(e) => setDraft(e.target.value)} onBlur={save}
+      <Input autoFocus type={type} value={draft} aria-label={label} aria-busy={busy} readOnly={busy} className="h-7 px-1.5 text-xs" onFocus={(e) => e.target.select()} onChange={(e) => setDraft(e.target.value)} onBlur={save}
         onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { e.stopPropagation(); setDraft(null); } }} />
     );
   return (
     <span className="group/i flex h-7 min-w-0 items-center gap-1">
-      <button type="button" disabled={disabled} onClick={() => setDraft(value ?? '')} aria-label={tr('{0}: {1}. Edit', tr(label), typeof display === 'string' ? display : value ?? placeholder ?? tr('empty'))} className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded text-left disabled:cursor-default">
+      <button type="button" disabled={disabled} onClick={() => setDraft(value ?? '')} aria-label={tr('{0}: {1}. Edit', label, typeof display === 'string' ? display : value ?? placeholder ?? tr('empty'))} className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded text-left disabled:cursor-default">
         {value ? <span className="truncate text-fg-2">{display ?? value}</span> : <span className="text-fg-3">{disabled ? '' : placeholder}</span>}
         {!disabled && value && <Pencil className="size-3 shrink-0 text-fg-3 opacity-0 transition-opacity group-hover/i:opacity-100" aria-hidden />}
       </button>

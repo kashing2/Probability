@@ -2687,5 +2687,11 @@ export const ZH: Record<string, string> = {
   'Your data is safe. Try again, or reload the page.': '您的资料没有丢失。请重试，或重新加载页面。',
   'Strait of Malacca': '马六甲海峡',
   'Sulu Sea': '苏禄海',
-  'Suggestions': '建议'
+  'Suggestions': '建议',
+  'This lead was marked do not contact. Move it back only if the business asked to hear from you again.': '这个客户标记为“请勿联系”。只有当对方主动要求再次联系时，才把它移回来。',
+  'Also take its phone, email and website off the do-not-contact list': '同时把它的电话、电子邮件和网站移出“请勿联系”名单',
+  'While they stay on the list, no message can be drafted for this lead. Details shared with another do-not-contact lead stay on it.': '只要还在名单上，就不能为这个客户起草信息。和其他“请勿联系”客户共用的资料会保留在名单上。',
+  'Its phone, email and website stay on the do-not-contact list until a manager removes them.': '它的电话、电子邮件和网站会留在“请勿联系”名单上，直到经理移除。',
+  '{0} active leads, {1} in open deals. {2} sample leads are not counted here.': '{0} 个跟进中的客户，进行中的交易共 {1}。另有 {2} 个示例客户没有计算在内。',
+  'Select': '选择'
 };

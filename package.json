@@ -15,6 +15,7 @@
     "worker": "tsx src/worker/main.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "data:sync": "tsx scripts/sync-overture.ts",
+    "backup": "tsx scripts/backup.ts",
     "reset-password": "tsx scripts/reset-password.ts",
     "seed:sample": "tsx scripts/seed-sample.ts",
     "typecheck": "tsc --noEmit",

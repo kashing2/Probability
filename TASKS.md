@@ -15,16 +15,13 @@ Highest value first. Move a finished item to `PROGRESS.md`.
 1. **Check real websites.** Run about 100 on an open network. Compare findings with what a person sees, and tune thresholds in `src/server/analyzer`.
 2. **Search provider.** Implement the interface returned by `searchProviders()`; the rest of the flow and its labels exist.
 3. **Real AI pass.** Run analysis, drafts and concept copy with a key in all languages. Read the results aloud with a native speaker.
-4. **Leaving Do Not Contact** keeps the phone, email and website on the suppression list. Say so in the dialog, or offer to remove them.
-5. **Phone editing.** Bulk actions, inline editing and choosing columns are desktop only.
-6. **Browser tests** for map and analytics. Both have integration tests only.
-
-7. **Sample leads in counts.** Overview and Analytics leave sample leads out; the count at the top of the pipeline includes them. Make them agree.
+4. **Native reader for the Chinese interface.** The wording was written with the product and checked on screen, not by a second reader. Corrections go in `src/lib/i18n/zh.ts`.
+5. **Load only the language in use.** The Chinese dictionary is sent to every browser, also for English.
 
 ## Later
 
 - Compare scores with outcomes (roadmap phase 4).
-- Backups, error reporting and uptime checks for a hosted installation.
+- Schedule `npm run backup` on the hosted installation and copy the result to another machine. Error reporting and uptime checks for a hosted installation.
 - Compress map tiles in the reverse proxy (`application/vnd.mapbox-vector-tile`).
 - S3 storage. `src/server/storage` has a small interface and one disk implementation.
 - Large imports: 5,000 rows take about 17 seconds in the request. Move files over 10,000 rows to a job.

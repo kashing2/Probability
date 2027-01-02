@@ -335,7 +335,7 @@ export async function rescore(sql: Tx, scope: Scope, id: string, settings?: OrgS
 }
 
 /** Moves a lead, keeps deals in step and writes the timeline. */
-export async function setStage(sql: Tx, scope: Scope, id: string, to: StageId, o: { lostReason?: string | null; position?: number } = {}) {
+export async function setStage(sql: Tx, scope: Scope, id: string, to: StageId, o: { lostReason?: string | null; position?: number; clearContacts?: boolean } = {}) {
   const [b] = await sql`select stage, name, phone_norm, email, website_domain from businesses where id = ${id} and merged_into is null for update`;
   if (!b) throw notFound('Business');
   if (o.position !== undefined) await sql`update businesses set board_position = ${o.position} where id = ${id}`;
@@ -352,6 +352,15 @@ export async function setStage(sql: Tx, scope: Scope, id: string, to: StageId, o
       if (value) await sql`insert into suppressions (org_id, kind, value, reason, created_by) values (${scope.orgId}, ${kind}, ${value}, ${`Do not contact: ${b.name}`}, ${scope.userId}) on conflict do nothing`;
     await sql`update follow_ups set done_at = now(), outcome = 'Cancelled: do not contact' where business_id = ${id} and done_at is null`;
     await sql`update message_drafts set status = 'discarded' where business_id = ${id} and status in ('draft', 'approved')`;
+  }
+  if (b.stage === 'dnc' && o.clearContacts) {
+    // A detail that another do-not-contact lead shares stays on the list, because that business did not change its mind.
+    for (const [kind, column, value] of [['phone', 'phone_norm', b.phone_norm], ['email', 'email', b.email], ['domain', 'website_domain', b.website_domain]] as const) {
+      if (!value) continue;
+      const gone = await sql`delete from suppressions where kind = ${kind} and value = ${value}
+        and not exists (select 1 from businesses x where x.id <> ${id} and x.do_not_contact and x.merged_into is null and x.${sql(column)} = ${value}) returning id`;
+      for (const s of gone) await audit(sql, scope, 'suppression.removed', 'suppression', s.id, { kind });
+    }
   }
   await sql`insert into activities (org_id, business_id, type, meta, user_id, body) values (${scope.orgId}, ${id}, 'stage', ${sql.json({ from: b.stage, to })}, ${scope.userId}, ${o.lostReason ?? null})`;
   await audit(sql, scope, 'lead.stage', 'business', id, { from: b.stage, to, reason: o.lostReason });

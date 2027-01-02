@@ -30,6 +30,20 @@ For production, use `npm run build`, then `npm start` and `npm run worker`.
 
 `npm run seed:sample` adds ten labelled sample leads to try things on. `npm run seed:sample -- --remove` takes them out.
 
+## Back up and restore
+
+```bash
+npm run backup                                   # database and files, in var/backups; keeps the newest 14
+npm run backup -- --restore=var/backups/<time>   # into an empty database and an empty STORAGE_DIR
+npm run data:sync                                # after a restore: open listings and the map are not in the backup
+```
+
+It needs `pg_dump` and `pg_restore`. The worker image has them.
+
+## Language
+
+The interface is in English and Simplified Chinese. Switch at the bottom of the menu, or in Settings under Your account. A first visit follows the browser.
+
 ## Optional keys
 
 All in `.env`, explained in `.env.example`. Without them the product still works, and says what is missing.

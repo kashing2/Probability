@@ -73,6 +73,19 @@ describe('stages', () => {
     const other = await withOrg(o, (sql) => createBusiness(sql, o, { name: 'Completely Different Trading', phone: '+60123456789' }, src));
     expect(await withOrg(o, (sql) => getBusiness(sql, other.id))).toMatchObject({ stage: 'dnc', do_not_contact: true });
   });
+  it('takes contact details off the list only when asked, and never those another do-not-contact lead shares', async () => {
+    const o = await makeOrg();
+    const add = async (name: string, email: string) => (await withOrg(o, (sql) => createBusiness(sql, o, { name, phone: '03-7725 1188', email }, src))).id;
+    const [a, b] = [await add('Klinik Haiwan Satu', 'satu@klinikhaiwan.test'), await add('Percetakan Dua Warna', 'dua@percetakan.test')];
+    for (const id of [a, b]) await withOrg(o, (sql) => setStage(sql, o, id, 'dnc'));
+    const listed = async () => (await withOrg(o, (sql) => sql`select value from suppressions order by value`)).map((r) => r.value);
+    const all = ['+60377251188', 'dua@percetakan.test', 'satu@klinikhaiwan.test'];
+    await withOrg(o, (sql) => setStage(sql, o, a, 'qualified'));
+    expect(await listed()).toEqual(all);
+    await withOrg(o, (sql) => setStage(sql, o, a, 'dnc'));
+    await withOrg(o, (sql) => setStage(sql, o, a, 'qualified', { clearContacts: true }));
+    expect(await listed()).toEqual(['+60377251188', 'dua@percetakan.test']);
+  });
   it('needs a reason for lost, and closes open deals', async () => {
     const o = await makeOrg();
     const { id } = await withOrg(o, (sql) => createBusiness(sql, o, { name: 'Kedai Perabot Jaya' }, src));

@@ -54,7 +54,7 @@ export function PerformanceTable({ rows, name, what, href, currency }: { rows: P
 export const PlainTable = ({ head, rows, label }: { head: string[]; rows: ReactNode[][]; label: string }) => {
   const tr = useTr();
   return (
-  <div className="max-h-72 overflow-auto" tabIndex={0} role="region" aria-label={tr(label)}>
+  <div className="max-h-72 overflow-auto" tabIndex={0} role="region" aria-label={label}>
     <table className="w-full text-sm">
       <thead className="sticky top-0 bg-graphite"><tr className="text-xs text-fg-3">{head.map((h, i) => <th key={h} scope="col" className={cx('pb-2 font-medium', i ? 'pl-3 text-right' : 'text-left')}>{tr(h)}</th>)}</tr></thead>
       <tbody>{rows.map((r, k) => <tr key={k} className="border-t border-line">{r.map((c, i) => (i ? <td key={i} className="tnum py-1.5 pl-3 text-right">{c}</td> : <th key={i} scope="row" className="py-1.5 text-left font-normal text-fg-2">{c}</th>))}</tr>)}</tbody>

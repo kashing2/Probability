@@ -8,7 +8,7 @@ import type { Business, Deal } from '@/lib/types';
 import type { ServiceId } from '@/lib/taxonomy';
 import { StageBadge } from '../lead';
 import { useViewer } from '../shell';
-import { Button, cx, Dialog, ErrorNote, Field, Input, Select, Skeleton, useToast } from '../ui';
+import { Button, Checkbox, cx, Dialog, ErrorNote, Field, Input, Select, Skeleton, useToast } from '../ui';
 import { useRefresh } from './hooks';
 import { useTr } from '../i18n';
 
@@ -49,7 +49,7 @@ export function useStageMove(onSettled?: (saved: Business | null, move: Move) =>
     const m = pending!;
     await save(m, () => api<Business>(`/api/businesses/${m.lead.id}/${path}`, { body: { ...body, position: m.position } }));
     setPending(null);
-    toast(tr('{0} moved to {1}.', m.lead.name, stageById[m.to].label));
+    toast(tr('{0} moved to {1}.', m.lead.name, tr(stageById[m.to].label)));
   };
   const dialog = pending && (pending.to === 'won' ? <WonDialog move={pending} onCancel={cancel} onConfirm={confirm} /> : pending.to === 'lost' ? <LostDialog title={tr('Mark {0} as lost', pending.lead.name)} onCancel={cancel} onConfirm={(r) => confirm({ stage: 'lost', lost_reason: r }, 'stage')} /> : <DncDialog move={pending} onCancel={cancel} onConfirm={confirm} />);
   return { move, dialog, busy: !!pending };
@@ -80,7 +80,7 @@ export function LostDialog({ title, onCancel, onConfirm, note = 'Open deals are 
         ))}
       </fieldset>
       <Field label={tr('Details (optional)')} className="mt-3">{(id) => <Input id={id} disabled={!reason} value={detail} maxLength={160} onChange={(e) => setDetail(e.target.value)} />}</Field>
-      <p className="mt-3 text-xs text-fg-3">{note}</p>
+      <p className="mt-3 text-xs text-fg-3">{tr(note)}</p>
       {error && <div className="mt-3"><ErrorNote>{error}</ErrorNote></div>}
     </Dialog>
   );
@@ -124,11 +124,19 @@ function WonDialog({ move, onCancel, onConfirm }: { move: Move; onCancel: () => 
 function DncDialog({ move, onCancel, onConfirm }: { move: Move; onCancel: () => void; onConfirm: (body: object, path: 'stage') => Promise<unknown> }) {
   const tr = useTr();
   const lifting = move.lead.stage === 'dnc';
-  const { busy, error, submit } = useSubmit(() => onConfirm({ stage: move.to }, 'stage'));
+  const { can } = useViewer();
+  const [clear, setClear] = useState(false);
+  const { busy, error, submit } = useSubmit(() => onConfirm({ stage: move.to, clear_contacts: clear || undefined }, 'stage'));
   return (
     <Dialog open onClose={onCancel} title={lifting ? tr('Allow contact with {0}?', move.lead.name) : tr('Do not contact {0}?', move.lead.name)} size="sm"
       footer={<><Button onClick={onCancel}>{tr('Cancel')}</Button><Button variant={lifting ? 'primary' : 'danger'} busy={busy} onClick={submit}>{lifting ? tr('Move to {0}', tr(stageById[move.to].label)) : tr('Mark do not contact')}</Button></>}>
-      {lifting ? (<p className="text-sm text-fg-2">{tr('This lead was marked do not contact. Move it back only if the business asked to hear from you again. Its phone, email and website stay on the do-not-contact list until someone removes them there.')}</p>) : (<ul className="flex list-disc flex-col gap-1.5 pl-4 text-sm text-fg-2">
+      {lifting ? (<div className="flex flex-col gap-3 text-sm text-fg-2">
+          <p>{tr('This lead was marked do not contact. Move it back only if the business asked to hear from you again.')}</p>
+          {can('leads.delete') ? (<>
+              <Checkbox checked={clear} onChange={(e) => setClear(e.target.checked)} label={tr('Also take its phone, email and website off the do-not-contact list')} />
+              <p className="text-xs text-fg-3">{tr('While they stay on the list, no message can be drafted for this lead. Details shared with another do-not-contact lead stay on it.')}</p>
+            </>) : <p>{tr('Its phone, email and website stay on the do-not-contact list until a manager removes them.')}</p>}
+        </div>) : (<ul className="flex list-disc flex-col gap-1.5 pl-4 text-sm text-fg-2">
           <li>{tr('Its phone, email and website go on your do-not-contact list, also for records found later.')}</li>
           <li>{tr('Open follow-ups are cancelled and message drafts are discarded.')}</li>
           <li>{tr('Outgoing contact can no longer be logged or planned.')}</li>
@@ -148,7 +156,7 @@ export function StagePicker({ stage, label, onPick, disabled, className }: { sta
         <span className="truncate">{tr(stageById[stage].label)}</span>
         <ChevronDown className="size-3 shrink-0 text-fg-3" aria-hidden />
       </span>
-      <select aria-label={tr(label)} value={stage} disabled={disabled} onChange={(e) => onPick(e.target.value as StageId)} className="absolute inset-0 w-full cursor-pointer opacity-0 disabled:cursor-default">
+      <select aria-label={label} value={stage} disabled={disabled} onChange={(e) => onPick(e.target.value as StageId)} className="absolute inset-0 w-full cursor-pointer opacity-0 disabled:cursor-default">
         {STAGES.map((s) => <option key={s.id} value={s.id}>{tr(s.label)}</option>)}
       </select>
     </span>

@@ -41,6 +41,7 @@ export function LeadsView() {
   const wide = useWide();
   const refresh = useRefresh();
   const toast = useToast();
+  const [picking, setPicking] = useState(false);
   const [form, setForm] = useState<'one' | 'import' | null>(null);
   const [columns, setColumns] = usePreference<string[]>('scout.leads.columns', DEFAULT_COLUMNS);
 
@@ -82,7 +83,7 @@ export function LeadsView() {
   const empty = data && !total && (filtered ? <Empty title={tr('No lead matches these filters')} action={<Button onClick={() => change({})}>{tr('Clear filters')}</Button>}>{tr('Try fewer filters or a shorter search.')}</Empty> : (<Empty title={tr('No leads yet')} action={can('leads.write') && <Button variant="primary" onClick={() => setParams({ ...params, add: '1' })}>{tr('Add leads')}</Button>}>{tr('Import a spreadsheet, enter a business yourself, or save results from Discover.')}</Empty>));
   const shell = 'panel flex min-w-0 flex-col overflow-hidden';
   return (
-    <div id="leads-top">
+    <div id="leads-top" className={picking && selected.size ? 'max-md:pb-32' : undefined}>
       <PageHeader title={tr('Lead Database')} description={data ? tr(filtered ? (total === 1 ? '{0} lead matches your filters' : '{0} leads match your filters') : total === 1 ? '{0} lead' : '{0} leads', num(total)) : tr('Loading your leads')}
         actions={
           <>
@@ -94,15 +95,15 @@ export function LeadsView() {
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <SearchBox className="w-64 max-md:w-full" placeholder={tr('Search name, city, phone or domain')} value={view.q ?? ''} onChange={(q) => change({ ...view, q })} />
         <FilterBar filters={view} onChange={change} />
-        <span className="ml-auto flex gap-2"><ViewsMenu filters={view} onOpen={change} />{wide && <ColumnChooser value={columns} onChange={setColumns} />}</span>
+        <span className="ml-auto flex gap-2"><ViewsMenu filters={view} onOpen={change} />{wide ? <ColumnChooser value={columns} onChange={setColumns} /> : can('leads.write') && total > 0 && <Button aria-pressed={picking} onClick={() => { setPicking(!picking); setSelected(new Set()); }}>{picking ? tr('Done') : tr('Select')}</Button>}</span>
       </div>
       {error && <div className="mb-3"><ErrorNote onRetry={() => mutate()}>{tr(error.message)}</ErrorNote></div>}
       {isLoading && !data ? <div className={`${shell} gap-px p-3`} aria-label={tr('Loading')}>{Array.from({ length: 12 }, (_, i) => <Skeleton key={i} className="my-1 h-6" />)}</div> : (<div className={shell} style={wide ? { maxHeight: selected.size ? 'calc(100dvh - 15.75rem)' : 'calc(100dvh - 11.5rem)' } : undefined}>
           {empty || (data && (wide ? <LeadsTable items={data.items} columns={columns} sort={sort} dir={view.dir as 'asc' | 'desc' | undefined} loading={isValidating && isLoading} selected={selected} onSelect={setSelected} actions={actions}
-            onSort={(s, d) => setParams({ ...view, sort: s === 'score' && !d ? '' : s, dir: d ?? '' })} /> : <LeadsList items={data.items} actions={actions} />))}
+            onSort={(s, d) => setParams({ ...view, sort: s === 'score' && !d ? '' : s, dir: d ?? '' })} /> : <LeadsList items={data.items} actions={actions} selected={picking ? selected : undefined} onSelect={setSelected} />))}
           {pager}
         </div>)}
-      {selected.size > 0 && wide && can('leads.write') && <BulkBar ids={[...selected]} members={members} total={total} onSelectAll={selectAll} onClear={() => setSelected(new Set())} onDone={() => setSelected(new Set())} />}
+      {selected.size > 0 && (wide || picking) && can('leads.write') && <BulkBar ids={[...selected]} members={members} total={total} onSelectAll={selectAll} onClear={() => setSelected(new Set())} onDone={() => setSelected(new Set())} />}
       {add && !form && <AddChooser canImport={can('leads.import')} onClose={() => close('add')} onOne={() => setForm('one')} onImport={() => setForm('import')} />}
       {form === 'one' && <AddLeadDialog onClose={() => { setForm(null); close('add'); }} onDuplicates={() => setParams({ ...view, duplicates: '1' })} />}
       {form === 'import' && <ImportWizard onClose={() => { setForm(null); close('add'); }} onShowTag={(tag) => change(tag ? { tag, sort: 'recent' } : { source: 'csv', sort: 'recent' })} onDuplicates={() => setParams({ duplicates: '1' })} />}

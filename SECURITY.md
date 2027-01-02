@@ -40,7 +40,8 @@ Settings holds a full export and deletion of the workspace. A single lead can be
 - [ ] Strong database password, database not reachable from outside
 - [ ] Run the worker as a normal user with `CHROMIUM_SANDBOX=true` (needs user namespaces)
 - [ ] Give the worker's network no route to internal services, as a second line of defence
-- [ ] Automatic database and file backups, and one tested restore
+- [x] Backup and restore command, with one tested restore (`scripts/backup.ts`)
+- [ ] Backups on a schedule, copied to another machine. They hold every lead and password hash, so store them encrypted
 - [ ] Have someone outside the project review it
 - [ ] Take advice on the PDPA 2010 for stored contact data and outreach
 

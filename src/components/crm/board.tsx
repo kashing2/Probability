@@ -42,7 +42,8 @@ function withMove(d: Board, card: PipelineCard, to: Target): Board {
       const items = c.items.filter((x) => x.id !== card.id);
       if (arriving) items.splice(to.index, 0, { ...card, stage: to.stage });
       const worth = card.open_value;
-      return { ...c, items, count: c.count + Number(arriving) - Number(leaving), value: c.value + (arriving && !leaving && c.stage !== 'won' ? worth : 0) - (leaving && !arriving && c.stage !== 'won' ? worth : 0) };
+      const sample = card.is_sample ? Number(arriving) - Number(leaving) : 0;
+      return { ...c, items, samples: c.samples + sample, sample_value: c.sample_value + (c.stage !== 'won' ? sample * worth : 0), count: c.count + Number(arriving) - Number(leaving), value: c.value + (arriving && !leaving && c.stage !== 'won' ? worth : 0) - (leaving && !arriving && c.stage !== 'won' ? worth : 0) };
     })
   };
 }
@@ -63,6 +64,7 @@ export function PipelineView() {
   const columns = data?.columns ?? [];
   const active = columns.filter((c) => !CLOSED.includes(c.stage));
   const total = columns.reduce((s, c) => s + c.count, 0);
+  const samples = active.reduce((s, c) => s + c.samples, 0);
 
   const go = (card: PipelineCard, to: Target) => {
     const target = columns.find((c) => c.stage === to.stage);
@@ -88,7 +90,7 @@ export function PipelineView() {
   const shared = { members, write, onMore: more, loading };
   return (
     <div>
-      <PageHeader title={tr('Sales Pipeline')} description={data ? tr('{0} active leads, {1} in open deals', num(active.reduce((s, c) => s + c.count, 0)), tr.money(active.reduce((s, c) => s + c.value, 0))) : tr('Loading your pipeline')} />
+      <PageHeader title={tr('Sales Pipeline')} description={data ? tr(samples ? '{0} active leads, {1} in open deals. {2} sample leads are not counted here.' : '{0} active leads, {1} in open deals', num(active.reduce((s, c) => s + c.count - c.samples, 0)), tr.money(active.reduce((s, c) => s + c.value - c.sample_value, 0)), num(samples)) : tr('Loading your pipeline')} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <SearchBox className="w-64 max-md:w-full" placeholder={tr('Search leads')} value={filters.q ?? ''} onChange={(q) => setParams({ ...params, q })} />
         <FilterBar filters={filters} onChange={(f) => setParams({ ...f, sort: params.sort ?? '', show })} without={WITHOUT} />

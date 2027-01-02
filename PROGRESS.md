@@ -26,7 +26,8 @@ Last updated 31 December 2026.
 | KODE FACTORY hand-off | Integration pending | Integration, against a stand-in | No real endpoint |
 | Pipeline, deals, follow-ups, calendar | Fully implemented, Tested | Integration, browser | |
 | Map, territories, visits | Fully implemented, Tested | Integration, seen | No browser test. Small streets need an outside map style |
-| Analytics | Fully implemented, Tested | Integration, seen | No browser test |
+| Analytics | Fully implemented, Tested | Integration, browser | |
+| Backup and restore (`npm run backup`) | Fully implemented | One restore into an empty database: every table and file identical | Not scheduled, and not run inside Docker |
 | Scheduled discovery and daily report | Fully implemented, Tested | Integration, one real run | |
 | Portfolio | Fully implemented, Tested | Integration, seen | |
 | Docker | Fully implemented | Built and started once | Website check not run inside it |
@@ -39,8 +40,8 @@ Last updated 31 December 2026.
 | Check | Result |
 | --- | --- |
 | Types, lint | Clean (three known warnings, no errors) |
-| Unit | 124 passed |
-| Integration | 82 passed |
-| End to end, production build | 14 of 14 steps |
+| Unit | 130 passed |
+| Integration | 84 passed |
+| End to end, production build | 18 of 18 steps |
 | Accessibility (axe, WCAG 2.2 AA) | No findings on the 11 main screens checked last, at 1440 and 390 px |
 | `npm audit`, production packages | 0 known vulnerabilities |

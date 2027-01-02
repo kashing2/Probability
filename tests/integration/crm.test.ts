@@ -134,6 +134,14 @@ describe('deals and pipeline', () => {
     await expect(withOrg(o, (sql) => winLead(sql, o, c, { deals: [] }))).rejects.toThrow('final deal value');
     expect((await get(o, c)).stage).toBe('discovered');
   });
+  it('says how much of a column is sample records', async () => {
+    const o = await makeOrg();
+    await add(o, { name: 'Perabot Alpha' }, 'proposal');
+    const b = await add(o, { name: 'Sample Hotel', is_sample: true }, 'proposal');
+    await withOrg(o, (sql) => createDeal(sql, o, b, { title: 'Booking', value: 6000 }));
+    const [col] = await withOrg(o, (sql) => pipeline(sql, o, { stage: ['proposal'] }));
+    expect(col).toMatchObject({ count: 2, value: 6000, samples: 1, sample_value: 6000 });
+  });
   it('closing and reopening one deal keeps closed_at in step', async () => {
     const o = await makeOrg();
     const id = await add(o, { name: 'Perabot Delta' });

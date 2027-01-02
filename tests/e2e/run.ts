@@ -239,6 +239,53 @@ try {
     await page.getByRole('link', { name: 'Lead Database' }).first().waitFor();
     eq(await page.locator('html').getAttribute('lang'), 'en', 'page language');
   });
+  await test('draws leads on the map and counts an area', async () => {
+    // A lead saved from the open listings has a position. The map only lists leads that do.
+    const [n] = await sql`select count(*)::int as n from businesses where geom is not null and merged_into is null`;
+    eq(n!.n > 0, true, 'a lead with a position');
+    await page.goto(`${BASE}/map`);
+    const list = page.getByRole('region', { name: 'Leads in view' }).or(page.getByLabel('Leads in view')).first();
+    await list.getByText('Klinik Gigi').first().waitFor();
+    // Hiding the leads has to change the picture, or nothing was drawn in the first place.
+    const canvas = page.locator('canvas.maplibregl-canvas');
+    const settle = async () => { let last: Buffer = Buffer.alloc(0); for (;;) { const now = await canvas.screenshot(); if (now.equals(last)) return now; last = now; await page.waitForTimeout(400); } };
+    const shown = await settle();
+    await page.getByRole('switch', { name: /My leads/ }).click();
+    await page.waitForTimeout(400);
+    eq((await settle()).equals(shown), false, 'map without leads looks the same');
+    await page.getByRole('switch', { name: /My leads/ }).click();
+    await tab('Area');
+    await button('Use current view').click();
+    await page.getByRole('group', { name: 'Show' }).or(page.getByRole('radiogroup', { name: 'Show' })).getByText('My leads').click();
+    await page.getByLabel('Leads in this area').getByText('Klinik Gigi').first().waitFor();
+    await page.screenshot({ path: `${OUT}/map.png` });
+  });
+  await test('shows analytics that match the database, and downloads them', async () => {
+    await page.goto(`${BASE}/analytics?period=all`);
+    const [n] = await sql`select count(*)::int as n from businesses where merged_into is null and not is_sample`;
+    await page.locator(`li[aria-label^="Discovered: ${n!.n},"]`).first().waitFor({ state: 'attached' });
+    await button('Download CSV').click();
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem').first().click()]);
+    eq(/\.csv$/.test(file.suggestedFilename()), true, 'file name');
+    await page.screenshot({ path: `${OUT}/analytics.png` });
+  });
+  await test('tags several leads at once on a phone', async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${BASE}/leads`);
+    await button('Select').click();
+    const boxes = page.getByRole('checkbox', { name: /^Select / });
+    await boxes.nth(0).check();
+    await boxes.nth(1).check();
+    await page.getByText('2 selected').waitFor();
+    await page.screenshot({ path: `${OUT}/phone-bulk.png` });
+    await button('Tags').click();
+    await page.getByRole('menuitem', { name: 'Add tags' }).click();
+    await page.getByRole('dialog').getByRole('textbox').fill('route-a');
+    await page.keyboard.press('Enter');
+    await page.getByRole('dialog').getByRole('button', { name: 'Add tags' }).click();
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    eq((await sql`select count(*)::int as n from businesses where 'route-a' = any(tags)`)[0]!.n, 2, 'tagged leads');
+  });
   await test('opens every section on a phone without errors or sideways scrolling', async () => {
     await page.setViewportSize({ width: 390, height: 844 });
     for (const path of ['/', '/discover', '/map', '/leads', `/leads/${lead}`, '/analysis', '/opportunities', '/studio', '/pipeline', '/follow-ups', '/portfolio', '/analytics', '/automation', '/settings']) {
