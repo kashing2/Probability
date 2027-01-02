@@ -2,13 +2,14 @@
 $ErrorActionPreference = 'Continue'
 Set-Location (Join-Path $PSScriptRoot '../..')
 function Say($t) { Write-Host "`n$t" -ForegroundColor Magenta }
-function Stop-With($t) { Write-Host "`n$t" -ForegroundColor Red; if (-not $env:SCOUT_TEST) { Read-Host '按 Enter 关闭' }; exit 1 }
+function Stop-With($t) { Write-Host "`n$t" -ForegroundColor Red; if (-not $env:SCOUT_NO_PROMPT) { Read-Host '按 Enter 关闭' }; exit 1 }
 function Docker-Ready { docker info *> $null; return $LASTEXITCODE -eq 0 }
 
 Say '1/4 检查 Docker'
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+  if ($env:SCOUT_NO_PROMPT) { Stop-With '没有 Docker Desktop。请先安装并启动它，见 DEPLOY.md。' }
   if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-    if (-not $env:SCOUT_TEST) { Start-Process 'https://www.docker.com/products/docker-desktop/' }
+    Start-Process 'https://www.docker.com/products/docker-desktop/'
     Stop-With '这台电脑不能自动安装 Docker。已打开下载页：手动安装后重新开机，再双击桌面的 KODE SCOUT。'
   }
   Write-Host '还没有 Docker Desktop，现在可以自动安装。'
@@ -36,7 +37,7 @@ else {
   $password = -join ((1..32) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
   # No byte order mark: Docker would read it as part of the first name.
   [IO.File]::WriteAllLines((Join-Path (Get-Location) '.env'), @("POSTGRES_PASSWORD=$password", 'APP_URL=http://localhost:3000'))
-  if (-not $env:SCOUT_TEST) { & (Join-Path $PSScriptRoot 'keys.ps1') -FromStart }
+  if (-not $env:SCOUT_NO_PROMPT) { & (Join-Path $PSScriptRoot 'keys.ps1') -FromStart }
 }
 
 Say '3/4 启动系统（第一次要下载和安装，可能需要 10 到 20 分钟）'
@@ -58,4 +59,4 @@ if ("$loaded".Trim() -eq '0') {
 
 Say '好了。系统在 http://localhost:3000 ，第一次请先建立账号。'
 Write-Host '资料保存在这台电脑。关机后要再用，双击同一个启动文件。'
-if (-not $env:SCOUT_TEST) { Start-Process 'http://localhost:3000'; Read-Host '按 Enter 关闭这个窗口（系统会继续运行）' }
+if (-not $env:SCOUT_NO_PROMPT) { Start-Process 'http://localhost:3000'; Read-Host '按 Enter 关闭这个窗口（系统会继续运行）' }
