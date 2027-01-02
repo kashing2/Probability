@@ -7,8 +7,20 @@ function Docker-Ready { docker info *> $null; return $LASTEXITCODE -eq 0 }
 
 Say '1/4 检查 Docker'
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-  Start-Process 'https://www.docker.com/products/docker-desktop/'
-  Stop-With '还没安装 Docker Desktop。已打开下载页：安装后重新开机，再双击启动文件。'
+  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+    if (-not $env:SCOUT_TEST) { Start-Process 'https://www.docker.com/products/docker-desktop/' }
+    Stop-With '这台电脑不能自动安装 Docker。已打开下载页：手动安装后重新开机，再双击桌面的 KODE SCOUT。'
+  }
+  Write-Host '还没有 Docker Desktop，现在可以自动安装。'
+  Write-Host '安装表示您同意它的条款：https://www.docker.com/legal/docker-subscription-service-agreement/'
+  Read-Host '同意就按 Enter（不同意请直接关闭窗口）。Windows 询问权限时，请按“是”'
+  wsl --status *> $null
+  if ($LASTEXITCODE -ne 0) { Start-Process wsl -ArgumentList '--install', '--no-distribution' -Verb RunAs -Wait }
+  winget install --exact --id Docker.DockerDesktop --accept-source-agreements --accept-package-agreements
+  if ($LASTEXITCODE -ne 0) { Stop-With 'Docker 没有安装成功。请截图发给 Claude。' }
+  Say 'Docker 装好了。请重新开机，打开 Docker Desktop 按 Accept，再双击桌面的 KODE SCOUT。'
+  Read-Host '按 Enter 关闭'
+  exit 0
 }
 if (-not (Docker-Ready)) {
   $app = "$env:ProgramFiles\Docker\Docker\Docker Desktop.exe"
@@ -19,22 +31,12 @@ if (-not (Docker-Ready)) {
 }
 
 Say '2/4 设置'
-if (Test-Path .env) { Write-Host '沿用原来的设置（.env 文件）。' }
+if (Test-Path .env) { Write-Host '沿用原来的设置。要更换密钥，双击 keys-windows.bat。' }
 else {
-  function Ask($t) {
-    $s = Read-Host $t -AsSecureString
-    return [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)).Trim()
-  }
-  Write-Host '密钥只保存在这台电脑的 .env 文件里。没有就直接按 Enter，以后可以再加。'
-  $gemini = if ($env:SCOUT_TEST) { '' } else { Ask 'Gemini 密钥' }
-  $tavily = if ($env:SCOUT_TEST) { '' } else { Ask 'Tavily 密钥（免费，用来确认商家有没有网站）' }
   $password = -join ((1..32) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
-  $lines = @("POSTGRES_PASSWORD=$password", 'APP_URL=http://localhost:3000')
-  if ($gemini) { $lines += 'AI_PROVIDER=gemini', "AI_API_KEY=$gemini" }
-  if ($tavily) { $lines += "TAVILY_API_KEY=$tavily" }
   # No byte order mark: Docker would read it as part of the first name.
-  [IO.File]::WriteAllLines((Join-Path (Get-Location) '.env'), $lines)
-  Write-Host '设置已保存。'
+  [IO.File]::WriteAllLines((Join-Path (Get-Location) '.env'), @("POSTGRES_PASSWORD=$password", 'APP_URL=http://localhost:3000'))
+  if (-not $env:SCOUT_TEST) { & (Join-Path $PSScriptRoot 'keys.ps1') -FromStart }
 }
 
 Say '3/4 启动系统（第一次要下载和安装，可能需要 10 到 20 分钟）'

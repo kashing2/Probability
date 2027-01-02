@@ -6,7 +6,13 @@ It never contacts anyone. Messages are drafts that a person approves and sends f
 
 ## Start on Windows
 
-Install [Docker Desktop](https://www.docker.com/products/docker-desktop/), download this repository as a ZIP, extract it and double-click `start-windows.bat`. It asks for the optional keys, starts everything and loads the listings. Double-click it again after a restart or an update. `backup-windows.bat` saves the database and files to `backups`.
+Open PowerShell and run this. It installs Docker Desktop when it is missing, puts KODE SCOUT in your user folder with a desktop icon, asks for the optional keys and starts. Run it again to update.
+
+```powershell
+irm https://raw.githubusercontent.com/kashing2/Probability/claude/quirky-maxwell-ntfapz/scripts/windows/install.ps1 | iex
+```
+
+In that folder, `keys-windows.bat` changes the keys and `backup-windows.bat` saves the database and files to `backups`.
 
 ## Start with Docker
 
