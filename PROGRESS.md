@@ -21,13 +21,15 @@ Last updated 31 December 2026.
 | Score, confidence, configurable weights | Fully implemented, Tested | Unit, integration | Not yet compared with results |
 | Business analyst, rules engine | Fully implemented, Tested | Unit, browser | |
 | Message drafts, rules engine | Fully implemented, Tested | Every template by unit test | Not read by native speakers |
-| AI for analysis, drafts and concepts | Integration pending | Guards by unit test | No key |
+| AI for analysis and drafts (Gemini) | Fully implemented | Guards by test, a first live pass with gemini-3.5-flash-lite in four languages | Small sample. Not read by native speakers. Claude and other providers not run live |
+| AI for concept copy | Implemented, off by default | Three live samples | The built-in copy read better than the small model's |
+| Start and backup on Windows (`start-windows.bat`, `backup-windows.bat`) | Fully implemented | The PowerShell scripts, run from an empty Docker volume on Linux | Not yet run on a Windows computer |
 | Demo Studio, links, presentation | Fully implemented, Tested | Unit, integration, browser | |
 | KODE FACTORY hand-off | Integration pending | Integration, against a stand-in | No real endpoint |
 | Pipeline, deals, follow-ups, calendar | Fully implemented, Tested | Integration, browser | |
 | Map, territories, visits | Fully implemented, Tested | Integration, seen | No browser test. Small streets need an outside map style |
 | Analytics | Fully implemented, Tested | Integration, browser | |
-| Backup and restore (`npm run backup`) | Fully implemented | One restore into an empty database: every table and file identical | Not scheduled, and not run inside Docker |
+| Backup and restore (`npm run backup`) | Fully implemented | One restore into an empty database: every table and file identical | Not scheduled. A backup also ran inside Docker; the restore did not |
 | Scheduled discovery and daily report | Fully implemented, Tested | Integration, one real run | |
 | Portfolio | Fully implemented, Tested | Integration, seen | |
 | Docker | Fully implemented | Built and started once | Website check not run inside it |

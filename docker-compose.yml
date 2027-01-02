@@ -1,16 +1,16 @@
 # Local installation: docker compose up --build, then open http://localhost:3000
 services:
   db:
-    image: postgis/postgis:16-3.4
+    # The Alpine image: the Debian ones ship a GEOS older than 3.12, which cannot build the map.
+    image: postgis/postgis:16-3.5-alpine
     environment:
       POSTGRES_USER: scout
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-scout}
       POSTGRES_DB: scout
     volumes: [db:/var/lib/postgresql/data]
-    # Reachable from this computer only.
-    ports: ['127.0.0.1:5432:5432']
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U scout -d scout']
+      # Over TCP: during first-time setup the image runs a temporary server that only answers on the socket.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U scout -d scout']
       interval: 3s
       timeout: 3s
       retries: 20

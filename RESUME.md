@@ -25,6 +25,9 @@ Before committing: `npm run typecheck && npm run lint && npm run test:unit && np
 - **Do not put temporary files in `tests/`.** Another running test process picks them up.
 - **Migrations 0004 to 0006** were adjusted before release. A database made from an earlier commit of this branch should be recreated.
 
+- **The Docker start must be run from an empty volume to be tested.** It had two faults that only showed there: a health check that passed during first-time setup, and a database image whose GEOS was too old to build the map.
+- **Gemini answers a wrong key with 400**, and bills hidden thinking that appears only in `total_tokens`.
+
 ## Limits of the build environment so far
 
-The network allows package registries, GitHub, cloud storage and theserve.my. Other business websites, Overpass and map tile hosts are blocked, and no AI, Google or search key was available. Whatever depends on them is marked in `PROGRESS.md`.
+The network allows package registries, GitHub, cloud storage and theserve.my. Other business websites, Overpass and map tile hosts are blocked, and no Google Places or search key was available. A Gemini key is saved as a network secret for this environment: set `AI_PROVIDER=gemini`, `AI_API_KEY=proxy-injected` and `NODE_USE_ENV_PROXY=1` to use it. Whatever depends on them is marked in `PROGRESS.md`.

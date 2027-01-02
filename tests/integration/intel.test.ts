@@ -168,6 +168,17 @@ describe('a connected model', () => {
       expect(call).toHaveBeenCalledTimes(1);
     } finally { vi.unstubAllEnvs(); vi.unstubAllGlobals(); }
   });
+  it('says so when the key is wrong, and still writes the draft', async () => {
+    const o = await makeOrg();
+    const id = await lead(o);
+    try {
+      connect(report, {});
+      vi.stubGlobal('fetch', async () => new Response('[{"error":{"code":400,"message":"Please pass a valid API key"}}]', { status: 400 }));
+      const m = await draftMessage(o, session(o), id, body);
+      expect(m.engine).toBe('rules');
+      expect(m.note).toContain('rejected the API key');
+    } finally { vi.unstubAllEnvs(); vi.unstubAllGlobals(); }
+  });
   it('never uses a first message that leaves out the way to say no', async () => {
     const o = await makeOrg();
     const id = await lead(o);

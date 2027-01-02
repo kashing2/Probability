@@ -4,6 +4,10 @@ Finds local businesses whose online presence could be better, shows the evidence
 
 It never contacts anyone. Messages are drafts that a person approves and sends from their own app.
 
+## Start on Windows
+
+Install [Docker Desktop](https://www.docker.com/products/docker-desktop/), download this repository as a ZIP, extract it and double-click `start-windows.bat`. It asks for the optional keys, starts everything and loads the listings. Double-click it again after a restart or an update. `backup-windows.bat` saves the database and files to `backups`.
+
 ## Start with Docker
 
 ```bash
@@ -15,7 +19,7 @@ Then open Settings, Data sources and AI, and press **Update now** to load Malays
 
 ## Start without Docker
 
-Needs Node 22 and PostgreSQL 16 with PostGIS.
+Needs Node 22 and PostgreSQL 16 with PostGIS (GEOS 3.12 or newer, for the map).
 
 ```bash
 cp .env.example .env          # set DATABASE_URL
@@ -50,7 +54,7 @@ All in `.env`, explained in `.env.example`. Without them the product still works
 
 | Key | Adds |
 | --- | --- |
-| `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL` | Richer analysis, drafts and concept copy. Otherwise the built-in rules write them, labelled as such. |
+| `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL` | Richer analysis and drafts (`gemini`, `anthropic` or any OpenAI-compatible service). Concept copy only when switched on in Settings. Otherwise the built-in rules write them, labelled as such. |
 | `GOOGLE_PLACES_API_KEY` | Live Google results with ratings. Billed by Google, and may not be stored. |
 | `TAVILY_API_KEY` | Web search that confirms whether a business has a website. 1,000 searches a month are free. |
 | `OVERPASS_URL` | Live OpenStreetMap search. |

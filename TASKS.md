@@ -6,15 +6,14 @@ Highest value first. Move a finished item to `PROGRESS.md`.
 
 1. Decide whether the GitHub repository should be private. It is public.
 2. Create a free Tavily key. Until then nothing can confirm automatically that a business has no website.
-3. Provide an AI key, with a monthly budget, to test real model output.
-4. Confirm permission to show FAMINA in messages.
-5. Check the prices and durations in `src/lib/catalogue.ts`.
+3. Confirm permission to show FAMINA in messages.
+4. Check the prices and durations in `src/lib/catalogue.ts`.
 
 ## Next
 
 1. **Check real websites.** Run about 100 on an open network. Compare findings with what a person sees, and tune thresholds in `src/server/analyzer`.
 2. **First real searches.** With a Tavily key, run 50 businesses with a known answer and compare. `src/server/analyzer/web-search.ts` decides what counts as proof.
-3. **Real AI pass.** Run analysis, drafts and concept copy with a key in all languages. Read the results aloud with a native speaker.
+3. **Read AI output with native speakers.** The first live Gemini pass worked in all four languages, but nobody fluent in Malay has read it.
 4. **Native reader for the Chinese interface.** The wording was written with the product and checked on screen, not by a second reader. Corrections go in `src/lib/i18n/zh.ts`.
 5. **Load only the language in use.** The Chinese dictionary is sent to every browser, also for English.
 

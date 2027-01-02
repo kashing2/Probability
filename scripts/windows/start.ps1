@@ -51,7 +51,7 @@ $loaded = docker compose exec -T db psql -U scout -d scout -tAc "select count(*)
 if ("$loaded".Trim() -eq '0') {
   Write-Host '第一次使用，正在下载马来西亚的公开商家资料，约几分钟。'
   docker compose exec -T worker node --import tsx scripts/sync-overture.ts
-  if ($LASTEXITCODE -ne 0) { Write-Host '资料没有下载完成。系统可以先用，以后在"设置 → 数据来源和 AI"按"立即更新"。' -ForegroundColor Yellow }
+  if ($LASTEXITCODE -ne 0) { Write-Host '资料没有下载完成。系统可以先用，以后在"设置 → 数据来源和 AI"按"马上更新"。' -ForegroundColor Yellow }
 }
 
 Say '好了。系统在 http://localhost:3000 ，第一次请先建立账号。'

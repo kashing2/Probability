@@ -63,7 +63,12 @@ const chat = async (c: AiConfig, r: JsonRequest<unknown>, extra: object = {}): P
       response_format: { type: 'json_schema', json_schema: { name: 'result', strict: true, schema: z.toJSONSchema(r.schema, { target: 'draft-7' }) } }
     })
   });
-  if (!res.ok) throw new AiUnavailable(`The AI provider responded ${res.status}.`);
+  if (!res.ok) {
+    // Gemini answers a wrong key with 400, not 401.
+    if ([401, 403].includes(res.status) || (res.status === 400 && /api key/i.test(await res.text()))) throw new AiUnavailable('The AI provider rejected the API key.');
+    if (res.status === 429) throw new AiUnavailable('The AI provider is rate limiting requests.');
+    throw new AiUnavailable(`The AI provider responded ${res.status}.`);
+  }
   const j = (await res.json()) as { model?: string; choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } };
   let data: unknown;
   try {
